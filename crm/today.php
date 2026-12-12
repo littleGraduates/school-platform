@@ -185,10 +185,12 @@ require __DIR__ . '/../includes/header.php';
 </div>
 
 <div class="call-queues" id="call-overview">
-    <?php foreach ($queues as $key => [$label, $rows, , $icon]): ?>
+    <?php foreach ($queues as $key => [$label, $rows, , $icon]):
+        $familyCount = count(crm_group_reminders($rows)); ?>
         <a href="#queue-<?= $key ?>">
             <span><?= $navIcon($icon) ?><?= e($label) ?></span>
-            <strong><?= count($rows) ?><?= count($rows) === 100 ? '+' : '' ?></strong>
+            <strong><?= $familyCount ?><?= count($rows) === 100 ? '+' : '' ?></strong>
+            <small><?= $familyCount === 1 ? 'family' : 'families' ?><?php if ($key !== 'quiet'): ?> · <?= count($rows) ?><?= count($rows) === 100 ? '+' : '' ?> <?= count($rows) === 1 ? 'reminder' : 'reminders' ?><?php endif; ?></small>
         </a>
     <?php endforeach; ?>
 </div>
@@ -269,13 +271,16 @@ require __DIR__ . '/../includes/header.php';
 <?php
 function render_followup_card(string $key, string $heading, array $rows, string $emptyText, array $waVarsByFam): void
 {
-    if (!$rows && $emptyText === '') return;
+    $families = crm_group_reminders($rows);
     ?>
     <section class="card call-queue" id="queue-<?= e($key) ?>" tabindex="-1">
         <div class="queue-title">
-            <h3><?= e($heading) ?> <span class="muted small">(<?= count($rows) === 100 ? 'First 100' : count($rows) ?>)</span></h3>
+            <h3><?= e($heading) ?> <span class="muted small">(<?= count($families) ?> <?= count($families) === 1 ? 'family' : 'families' ?>)</span></h3>
             <a href="#call-overview">Back to counts ↑</a>
         </div>
+        <?php if (count($rows) === 100): ?>
+            <p class="muted small">Showing the first 100 <?= $key === 'quiet' ? 'families' : 'reminders' ?>.</p>
+        <?php endif; ?>
         <?php if ($key === 'quiet' && $rows): ?>
             <p class="muted small">No contact in the last 7 days, or no first contact after 3 days.</p>
         <?php endif; ?>
@@ -283,7 +288,7 @@ function render_followup_card(string $key, string $heading, array $rows, string 
             <p class="muted"><?= e($emptyText) ?></p>
         <?php else: ?>
             <ul class="today-list" role="list">
-                <?php foreach ($rows as $r): ?>
+                <?php foreach ($families as $reminders): $r = $reminders[0]; ?>
                     <li class="today-row">
                         <div class="today-row-head">
                             <a href="/crm/view.php?id=<?= (int)$r['family_id'] ?>" class="today-name"><?= e($r['primary_name']) ?></a>
@@ -299,6 +304,15 @@ function render_followup_card(string $key, string $heading, array $rows, string 
                         </div>
                         <?php if (!empty($r['body'])): ?>
                             <div class="muted small today-body"><?= e(mb_strimwidth((string)$r['body'], 0, 180, '…')) ?></div>
+                        <?php endif; ?>
+                        <?php if (count($reminders) > 1): ?>
+                            <details class="family-reminders">
+                                <summary><?= count($reminders) - 1 ?> more <?= count($reminders) === 2 ? 'reminder' : 'reminders' ?> for this family</summary>
+                                <?php foreach (array_slice($reminders, 1) as $other): ?>
+                                    <p><strong><?= e(fu_when($other['follow_up_at'])) ?></strong>
+                                    <?= e(mb_strimwidth((string)($other['body'] ?? ''), 0, 180, '…')) ?></p>
+                                <?php endforeach; ?>
+                            </details>
                         <?php endif; ?>
                         <?php if (!empty($r['primary_phone'])): ?>
                             <div class="today-phone"><?= crm_phone_actions($r['primary_phone'], (int)$r['family_id'], $waVarsByFam[(int)$r['family_id']] ?? []) ?></div>

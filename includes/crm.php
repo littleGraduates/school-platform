@@ -1233,6 +1233,16 @@ function crm_bot_direct_chat_link(string $phone, string $parentName = ''): strin
     return 'https://wa.me/' . $wa . '?text=' . rawurlencode($msg);
 }
 
+/** Preserve chronological order and all notes while offering one call per family per queue. */
+function crm_group_reminders(array $rows): array
+{
+    $families = [];
+    foreach ($rows as $row) {
+        $families[(int)$row['family_id']][] = $row;
+    }
+    return $families;
+}
+
 /**
  * One shared row of view tabs for the Admissions pages, so every screen
  * offers the same few places to go: Home (dashboard), Board, Leads, Calls,
