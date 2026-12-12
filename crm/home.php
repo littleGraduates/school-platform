@@ -165,7 +165,7 @@ require __DIR__ . '/../includes/header.php';
     <div class="admissions-board-heading">
         <div>
             <h1>Admissions</h1>
-            <p><?= e($plural($openTotal, 'open family', 'open families')) ?> · <?= e($plural($callsDue, 'call', 'calls')) ?> to make today · <?= e($plural($visitsWeek, 'visit', 'visits')) ?> booked this week</p>
+            <p><?= e($plural($openTotal, 'open family', 'open families')) ?> · <?= e($plural($callsDue, 'family', 'families')) ?> to call by today · <?= e($plural($visitsWeek, 'visit', 'visits')) ?> booked this week</p>
         </div>
         <div class="admissions-board-actions">
             <?= crm_views_nav('home') ?>
@@ -182,7 +182,7 @@ require __DIR__ . '/../includes/header.php';
 
     <section class="adm-home-kpis" aria-label="This week in numbers">
         <a class="adm-kpi<?= $callsOverdue > 0 ? ' is-alert' : '' ?>" href="/crm/today.php">
-            <span>Calls due today</span><strong><?= $callsDue ?></strong>
+            <span>Families to call by today</span><strong><?= $callsDue ?></strong>
             <small><?= $callsOverdue > 0 ? e($plural($callsOverdue, 'family', 'families')) . ' overdue' : 'Nothing overdue' ?></small>
         </a>
         <a class="adm-kpi" href="/crm/leads.php">
