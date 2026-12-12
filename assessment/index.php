@@ -97,7 +97,7 @@ require __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if (!$students): ?>
-    <div class="empty">
+    <div class="empty"><img class="school-spot" src="/assets/img/school-supplies.svg" alt="">
         <p>No students assigned to you yet.<?= $user['role'] === 'admin' ? ' Add one from <a href="admin.php?tab=students">Admin → Students</a>.' : ' Ask an admin to assign you students.' ?></p>
     </div>
 <?php else: ?>

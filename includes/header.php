@@ -12,6 +12,7 @@ $navPath = parse_url($_SERVER['REQUEST_URI'] ?? '/index.php', PHP_URL_PATH) ?: '
 if ($navPath === '/') $navPath = '/index.php';
 $navAllApps = $navPath === '/index.php' && isset($_GET['all']);
 $navIcons = [
+    'camera' => 'M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
     'grid' => 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     'arrow' => 'm9 6 6 6-6 6',
     'clock' => 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2',
@@ -65,7 +66,7 @@ if ($user) {
         'transport' => ['Transport', '/transport/index.php', 'bus'],
         'wacrm' => ['WhatsApp', '/wacrm/index.php', 'chat'],
         'n8n' => ['n8n', '/n8n/index.php', 'list'],
-        'postiz' => ['Social media', '/postiz/index.php', 'calendar'],
+        'postiz' => ['Social media', '/postiz/index.php', 'camera'],
     ] as $module => $link) {
         if ($module === 'plans' ? plan_can_access($user) : user_has_module($user, $module)) {
             $moduleLinks[$module] = $link;
@@ -158,6 +159,10 @@ if ($user) {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="/assets/css/tasks.css?v=<?= e($v) ?>">
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= e($v) ?>">
+    <?php if (in_array($navPath, ['/postiz/index.php', '/postiz/'], true)): ?>
+    <link rel="stylesheet" href="/assets/css/social.css?v=<?= e($v) ?>">
+    <script src="/assets/js/social.js?v=<?= e($v) ?>" defer></script>
+    <?php endif; ?>
     <?php if (!empty($schoolHome)): ?>
     <link rel="stylesheet" href="/assets/css/school-home.css?v=<?= e($v) ?>">
     <?php endif; ?>
@@ -180,7 +185,7 @@ if ($user) {
 <button class="workspace-backdrop" type="button" data-nav-close aria-label="Close navigation" hidden></button>
 <aside class="workspace-sidebar" id="workspace-navigation" aria-label="School navigation">
     <div class="workspace-sidebar-brand"><a href="<?= e($navHome) ?>" class="brand"><img src="/assets/img/logo.png" alt="" class="brand-logo"><span class="brand-mark"><?= e(app_name()) ?></span></a><button class="workspace-icon-button workspace-drawer-close" type="button" data-nav-close aria-label="Close navigation" hidden><?= $navIcon('close') ?></button></div>
-    <?php if ($canNavSearch): ?><button type="button" class="workspace-search-trigger" data-search-open hidden><?= $navIcon('search') ?><span>Search school</span><kbd>⌘ K</kbd></button><?php endif; ?>
+    <?php if ($canNavSearch): ?><button type="button" class="workspace-search-trigger" data-search-open hidden><?= $navIcon('search') ?><span>Search school</span><kbd>Ctrl K</kbd></button><?php endif; ?>
     <nav class="workspace-navigation<?= $isNavAdmin ? ' workspace-admin' : '' ?>" aria-label="<?= $isNavAdmin ? 'Admin' : ($isNavTeacher ? 'Teacher' : 'Staff') ?>">
         <?php foreach ($navGroups as $group => $links): if (!$links) continue; ?>
             <?php if ($isNavAdmin && $group !== 'Today'): ?>
@@ -214,7 +219,7 @@ if ($user) {
 </nav>
 <dialog class="workspace-search-dialog" id="workspace-search" aria-labelledby="workspace-search-title">
     <div class="workspace-search-head"><label id="workspace-search-title" for="workspace-search-input">Search school</label><button type="button" class="workspace-icon-button" data-search-close aria-label="Close search"><?= $navIcon('close') ?></button></div>
-    <div class="workspace-search-field"><?= $navIcon('search') ?><input id="workspace-search-input" type="search" placeholder="Search children, families or staff…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="workspace-search-results" aria-describedby="workspace-search-status"></div>
+    <div class="workspace-search-field"><?= $navIcon('search') ?><input id="workspace-search-input" type="search" placeholder="Find an app, child, family or staff member…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="workspace-search-results" aria-describedby="workspace-search-status"></div>
     <p id="workspace-search-status" class="workspace-search-status" role="status">Type at least 2 characters to search.</p>
     <div id="workspace-search-results" role="listbox" aria-label="Search results"></div>
     <div class="workspace-search-help"><span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span></div>

@@ -54,7 +54,7 @@ require __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if (!$board): ?>
-    <div class="card">
+    <div class="card"><img class="school-spot" src="/assets/img/school-bus.svg" alt="">
         <p class="muted">No active routes yet.</p>
         <?php if ($isAdmin): ?>
             <a class="btn btn-primary" href="/transport/setup.php">Add a cab and a route</a>

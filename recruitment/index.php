@@ -115,7 +115,7 @@ require __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <?php if (!$rows): ?>
-    <div class="empty">
+    <div class="empty"><img class="school-spot" src="/assets/img/school-check.svg" alt="">
         <p>No candidates yet. <a href="/recruitment/edit.php">Add your first candidate</a> to start the hiring pipeline.</p>
     </div>
 <?php else: ?>

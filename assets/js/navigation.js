@@ -11,6 +11,30 @@
     const input = document.getElementById('workspace-search-input');
     const results = document.getElementById('workspace-search-results');
     const status = document.getElementById('workspace-search-status');
+    // Only offer destinations that PHP already rendered for this user.
+    const aliases = {
+        '/postiz/index.php': 'facebook instagram postiz schedule photo',
+        '/crm/home.php': 'inquiries enquiries leads calls visits',
+        '/students/index.php': 'children class roster',
+        '/staff/payroll.php': 'salary payslips',
+        '/fees/index.php': 'payments tuition calculator',
+        '/transport/index.php': 'bus cab routes',
+        '/notifications.php': 'notifications',
+        '/admin.php': 'settings permissions'
+    };
+    const apps = [...sidebar.querySelectorAll('a.workspace-nav-link')].map(link => ({
+        type: 'app',
+        label: link.querySelector('span').textContent.trim(),
+        url: link.getAttribute('href'),
+        icon: link.querySelector('svg'),
+        detail: link.closest('details')?.querySelector('summary')?.textContent.trim()
+    }));
+    function matchingApps(query) {
+        const term = query.toLowerCase();
+        return apps.filter(app => (app.label + ' ' + (aliases[app.url] || '')).toLowerCase().includes(term));
+    }
+    const hint = sidebar.querySelector('kbd');
+    if (hint && /Mac|iPad|iPhone/.test(navigator.platform)) hint.textContent = '⌘ K';
     let drawerOpener = null;
     let searchOpener = null;
     let drawerOpen = false;
@@ -61,11 +85,18 @@
         request = null;
         generation++;
     }
+    function quickLinks() {
+        renderResults(apps.filter(app => app.url !== location.pathname).slice(0, 5));
+        status.textContent = 'Quick links · Type to search apps and people';
+    }
     function openSearch(opener) {
         if (isEmbedded()) return;
         closeDrawer(false);
         searchOpener = opener || document.activeElement;
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) {
+            dialog.showModal();
+            quickLinks();
+        }
         input.focus();
         input.select();
     }
@@ -89,45 +120,59 @@
         const url = new URL(matches[index].url, window.location.origin);
         if (url.origin === window.location.origin && /^https?:$/.test(url.protocol)) window.location.assign(url.href);
     }
+    function renderResults(items) {
+        matches = items;
+        selected = -1;
+        input.removeAttribute('aria-activedescendant');
+        results.replaceChildren();
+        const typeLabels = {app: 'App', child: 'Child', family: 'Family', staff: 'Staff'};
+        matches.forEach((item, index) => {
+            const option = document.createElement('div');
+            option.className = 'workspace-search-result';
+            option.id = 'workspace-result-' + index;
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', 'false');
+            const initials = document.createElement('span');
+            if (item.type === 'app' && item.icon instanceof SVGElement) {
+                initials.className = 'app-result-icon';
+                initials.append(item.icon.cloneNode(true));
+            } else initials.textContent = item.label.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+            initials.setAttribute('aria-hidden', 'true');
+            const copy = document.createElement('span');
+            const label = document.createElement('strong');
+            label.textContent = item.label;
+            const detail = document.createElement('small');
+            detail.textContent = [typeLabels[item.type] || 'Result', typeof item.detail === 'string' ? item.detail : ''].filter(Boolean).join(' · ');
+            copy.append(label, detail);
+            option.append(initials, copy);
+            option.addEventListener('pointerdown', event => event.preventDefault());
+            option.addEventListener('click', () => openResult(index));
+            results.append(option);
+        });
+        input.setAttribute('aria-expanded', String(matches.length > 0));
+        status.textContent = matches.length ? matches.length + (matches.length === 1 ? ' result. Use arrow keys to choose.' : ' results. Use arrow keys to choose.') : 'No matches. Try another name or app.';
+        if (matches.length) selectResult(0);
+    }
+    function searchFailure(query, message) {
+        const links = matchingApps(query);
+        renderResults(links);
+        status.textContent = message;
+    }
     async function search(query, sequence) {
         request = new AbortController();
         try {
             const response = await fetch('/search.php?q=' + encodeURIComponent(query), {signal: request.signal, credentials: 'same-origin', headers: {'Accept': 'application/json'}});
             if (sequence !== generation || !dialog.open) return;
             if (!response.ok) {
-                resetResults(response.status === 401 ? 'Your session expired. Sign in again to search.' : response.status === 403 ? 'Search is unavailable for your current access.' : 'Search could not load. Please try again.');
+                searchFailure(query, response.status === 401 ? 'Your session expired. Sign in again to search.' : response.status === 403 ? 'Search is unavailable for your current access.' : 'Search could not load. Please try again.');
                 return;
             }
             const data = await response.json();
             if (sequence !== generation || !dialog.open) return;
-            matches = Array.isArray(data.results) ? data.results.filter(item => typeof item.label === 'string' && typeof item.url === 'string' && item.url.startsWith('/') && !item.url.startsWith('//')) : [];
-            results.replaceChildren();
-            const typeLabels = {child: 'Child', family: 'Family', staff: 'Staff'};
-            matches.forEach((item, index) => {
-                const option = document.createElement('div');
-                option.className = 'workspace-search-result';
-                option.id = 'workspace-result-' + index;
-                option.setAttribute('role', 'option');
-                option.setAttribute('aria-selected', 'false');
-                const initials = document.createElement('span');
-                initials.textContent = item.label.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-                initials.setAttribute('aria-hidden', 'true');
-                const copy = document.createElement('span');
-                const label = document.createElement('strong');
-                label.textContent = item.label;
-                const detail = document.createElement('small');
-                detail.textContent = [typeLabels[item.type] || 'Result', typeof item.detail === 'string' ? item.detail : ''].filter(Boolean).join(' · ');
-                copy.append(label, detail);
-                option.append(initials, copy);
-                option.addEventListener('pointerdown', event => event.preventDefault());
-                option.addEventListener('click', () => openResult(index));
-                results.append(option);
-            });
-            input.setAttribute('aria-expanded', String(matches.length > 0));
-            status.textContent = matches.length ? matches.length + (matches.length === 1 ? ' result. Use arrow keys to choose.' : ' results. Use arrow keys to choose.') : 'No matches. Try another name.';
-            if (matches.length) selectResult(0);
+            const people = Array.isArray(data.results) ? data.results.filter(item => typeof item.label === 'string' && typeof item.url === 'string' && item.url.startsWith('/') && !item.url.startsWith('//')) : [];
+            renderResults([...matchingApps(query), ...people]);
         } catch (error) {
-            if (error.name !== 'AbortError' && sequence === generation && dialog.open) resetResults('Search could not load. Please try again.');
+            if (error.name !== 'AbortError' && sequence === generation && dialog.open) searchFailure(query, 'People search could not load. Try again.');
         }
     }
     document.body.classList.add('nav-ready');
@@ -151,6 +196,7 @@
         cancelRequest();
         const query = input.value.trim();
         resetResults(query.length < 2 ? 'Type at least 2 characters to search.' : 'Searching…');
+        if (!query) quickLinks();
         if (query.length >= 2) { const sequence = generation; debounce = setTimeout(() => search(query, sequence), 250); }
     });
     input.addEventListener('keydown', event => {

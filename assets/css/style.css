@@ -3862,3 +3862,45 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .admissions-future[open] > summary::before { content:'▾'; }
 .page-admissions-board .adm-board .crm-col.is-empty { flex:0 0 150px; }
 .adm-board .crm-col.is-empty .crm-col-head h2 { white-space:normal; }
+
+/* School tools and first-use illustrations */
+.workspace-search-result > .app-result-icon:first-child { background:#e9f0ff; color:#36579b; }
+.workspace-search-result:nth-child(3n+2) > .app-result-icon:first-child { background:#def5ec; color:#186654; }
+.workspace-search-result:nth-child(3n) > .app-result-icon:first-child { background:#fff0d5; color:#8f5308; }
+.school-spot { display:block; width:138px; height:90px; max-width:100%; object-fit:contain; margin:0 0 12px; }
+.empty .school-spot { margin-inline:auto; }
+
+/* Admissions call queues */
+.call-queues { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 18px; }
+.call-queues a { background:white; color:var(--ink); text-decoration:none; border:1px solid var(--line); border-radius:16px; padding:16px; }
+.call-queues a:hover, .call-queues a:focus-visible, .call-queue:target { border-color:var(--accent); }
+.call-queues span, .queue-title { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; }
+.call-queues svg { box-sizing:content-box; padding:7px; flex:none; width:18px; height:18px; border-radius:10px; background:#ffede3; color:#9c391b; }
+.call-queues a:nth-child(2) svg { background:#e6f1ff; color:#215898; }
+.call-queues a:nth-child(3) svg { background:#e0f6ed; color:#126451; }
+.call-queues a:nth-child(4) svg { background:#f2ecff; color:#624399; }
+.call-queues strong { display:block; font-size:26px; margin-top:6px; }
+.call-queues strong::after { content:'↓'; float:right; font-size:18px; color:var(--muted); }
+.call-queue, .call-queues { scroll-margin-top:82px; }
+.queue-title { justify-content:space-between; flex-wrap:wrap; }
+.queue-title h3 { margin:0; font-size:17px; }
+.queue-title a { font-size:12px; padding-block:9px; }
+.call-queue .today-phone .phone-btn { display:inline-flex; align-items:center; justify-content:center; min-height:42px; font-size:13px; padding:6px 14px; }
+.call-queue .today-row { overflow-wrap:anywhere; }
+.call-queue .phone-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+@media(max-width:1080px) {
+ .call-queues { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .call-queues a { padding:10px; }
+ .call-queues span { font-size:12px; }
+ .page-admission-calls .visit-list table, .page-admission-calls .visit-list tbody { display:block; }
+ .page-admission-calls .visit-list thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+ .page-admission-calls .visit-list tr { display:flex; flex-wrap:wrap; gap:6px 12px; border-top:1px solid var(--line); padding:12px 0; }
+ .page-admission-calls .visit-list td { display:block; padding:0; white-space:normal!important; border:0; overflow-wrap:anywhere; }
+ .page-admission-calls .visit-list td:last-child { flex-basis:100%; }
+ .page-admission-calls .visit-list button { min-height:44px; }
+}
+@media(max-width:650px) {
+ .page-admission-calls .page-head .actionbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+ .page-admission-calls .page-head .btn { padding-inline:5px; font-size:13px; }
+ .page-admission-calls .page-head p { margin-bottom:0; }
+}
