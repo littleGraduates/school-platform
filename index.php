@@ -92,6 +92,8 @@ if ($inStaffRoster) {
 // Persona homes take precedence over single-module shortcuts. All apps remains
 // available to every signed-in user, including people with just one module.
 $showAllApps = isset($_GET['all']);
+$schoolHome = true;
+$bodyClass = 'school-home';
 if (!$showAllApps && in_array($user['role'], ['teacher', 'non_teaching'], true)) {
     redirect('/today.php');
 }
@@ -172,57 +174,61 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         WHERE c.is_done = 0 AND t.deleted_at IS NULL AND t.due_date >= :day
         ORDER BY t.due_date, t.id LIMIT 3", [':day' => $homeDate]);
     $homeQueues = [
-        ['tag' => 'LV', 'tone' => 'info', 'count' => $homeLeave['total'] ?? null, 'title' => 'Leave requests', 'meta' => 'Pending your decision', 'href' => '/staff/leave.php', 'action' => 'Review'],
-        ['tag' => 'PL', 'tone' => 'ok', 'count' => $homePlans['total'] ?? null, 'title' => 'Weekly plans', 'meta' => 'Submitted for review', 'href' => '/plans/index.php', 'action' => 'Review'],
-        ['tag' => 'AD', 'tone' => 'info', 'count' => $homeFollowups['total'] ?? null, 'title' => 'Admissions follow-ups', 'meta' => 'Due now or earlier', 'href' => '/crm/today.php', 'action' => 'Open'],
-        ['tag' => '₹', 'tone' => 'warn', 'count' => $homeDues['children'] ?? null, 'title' => 'Children with overdue fees', 'meta' => $homeDues === null ? 'Summary unavailable' : $homeMoney($homeDues['amount']) . ' outstanding past its due date', 'href' => '/money.php', 'action' => 'View'],
-        ['tag' => 'EX', 'tone' => 'warn', 'count' => $homeExpenses['total'] ?? null, 'title' => 'Expense claims', 'meta' => $homeExpenses === null ? 'Summary unavailable' : $homeMoney($homeExpenses['amount']) . ' submitted for review', 'href' => '/expenses/index.php?status=submitted', 'action' => 'Review'],
+        ['icon' => 'calendar', 'tone' => 'info', 'count' => $homeLeave['total'] ?? null, 'title' => 'Leave requests', 'meta' => 'Pending your decision', 'href' => '/staff/leave.php', 'action' => 'Review'],
+        ['icon' => 'book', 'tone' => 'ok', 'count' => $homePlans['total'] ?? null, 'title' => 'Weekly plans', 'meta' => 'Submitted for review', 'href' => '/plans/index.php', 'action' => 'Review'],
+        ['icon' => 'chat', 'tone' => 'info', 'count' => $homeFollowups['total'] ?? null, 'title' => 'Admissions follow-ups', 'meta' => 'Due now or earlier', 'href' => '/crm/today.php', 'action' => 'Open'],
+        ['icon' => 'money', 'tone' => 'warn', 'count' => $homeDues['children'] ?? null, 'title' => 'Children with overdue fees', 'meta' => $homeDues === null ? 'Summary unavailable' : $homeMoney($homeDues['amount']) . ' outstanding past its due date', 'href' => '/money.php', 'action' => 'View'],
+        ['icon' => 'list', 'tone' => 'warn', 'count' => $homeExpenses['total'] ?? null, 'title' => 'Expense claims', 'meta' => $homeExpenses === null ? 'Summary unavailable' : $homeMoney($homeExpenses['amount']) . ' submitted for review', 'href' => '/expenses/index.php?status=submitted', 'action' => 'Review'],
     ];
     $homeWaiting = array_values(array_filter($homeQueues, static fn(array $queue): bool => $queue['count'] === null || (int)$queue['count'] > 0));
     $homeHour = (int)date('G');
     $homeGreeting = $homeHour < 12 ? 'Good morning' : ($homeHour < 17 ? 'Good afternoon' : 'Good evening');
-    $pageTitle = 'School today — Little Graduates';
+    $pageTitle = 'School today — ' . app_name();
     require __DIR__ . '/includes/header.php';
     ?>
     <div class="home-admin">
-        <div class="home-admin-head">
-            <div>
-                <p class="home-admin-date"><?= e(date('l, j F')) ?></p>
-                <h1><span class="home-admin-desktop-title"><?= e($homeGreeting) ?>, <?= e(first_name($user['name'])) ?></span><span class="home-admin-phone-title">School today</span></h1>
-            </div>
-            <div class="home-admin-actions"><a class="btn" href="/index.php?all=1">All apps</a><a class="btn btn-primary" href="/students/edit.php">+ New child</a></div>
-        </div>
+        <header class="school-welcome">
+            <p><?= $navIcon('calendar') ?> <?= e(date('l, j F')) ?></p>
+            <h1><?= e($homeGreeting) ?>, <?= e(first_name($user['name'])) ?>!</h1>
+            <?php require __DIR__ . '/includes/home_checkin.php'; ?>
+        </header>
+        <nav class="home-shortcuts" aria-label="Quick actions">
+            <a href="/students/attendance.php"><?= $navIcon('check') ?><span><span class="action-verb">Mark </span>attendance</span></a>
+            <a href="/students/edit.php"><?= $navIcon('add') ?><span>Add child</span></a>
+            <a href="/crm/edit.php"><?= $navIcon('write') ?><span>New inquiry</span></a>
+            <a href="/index.php?all=1"><?= $navIcon('grid') ?><span>All apps</span></a>
+        </nav>
         <div class="home-admin-kpis" aria-label="School summary">
             <a class="home-admin-kpi" href="/students/attendance.php">
-                <span class="home-admin-label">Children in today</span>
+                <span class="home-admin-label"><span class="home-symbol"><?= $navIcon('users') ?></span>Children present</span>
                 <strong class="home-admin-value"><?= $homeClasses === null ? '—' : $homeChildrenIn ?><small><?= $homeClasses === null ? '' : ' / ' . $homeChildrenTotal ?></small></strong>
                 <span class="home-admin-note <?= $homeUnmarkedClasses > 0 ? 'home-admin-warn' : '' ?>"><?= $homeClasses === null ? 'Summary unavailable' : ($homeUnmarkedClasses > 0 ? $homeUnmarkedClasses . ' class' . ($homeUnmarkedClasses === 1 ? '' : 'es') . ' not fully marked' : ($homeChildrenTotal > 0 ? 'All classes marked' : 'No enrolled children')) ?></span>
             </a>
-            <a class="home-admin-kpi" href="/money.php">
-                <span class="home-admin-label">Fees collected, <?= e(date('F')) ?></span>
-                <strong class="home-admin-value home-admin-money"><?= $homeFees === null ? '—' : e($homeMoney($homeFees['collected'])) ?></strong>
+            <a class="home-admin-kpi" href="/money.php" title="Fees collected this month">
+                <span class="home-admin-label"><span class="home-symbol"><?= $navIcon('money') ?></span>Fees collected</span>
+                <strong class="home-admin-value home-admin-money"><?= $homeFees === null ? '—' : e($homeMoney($homeFees['collected'])) ?> <small><?= e(date('M')) ?></small></strong>
                 <span class="home-admin-note <?= (float)($homeDues['amount'] ?? 0) > 0 ? 'home-admin-danger' : '' ?>"><?= $homeDues === null ? 'Overdue summary unavailable' : e($homeMoney($homeDues['amount'])) . ' overdue' ?></span>
             </a>
             <a class="home-admin-kpi" href="/crm/home.php">
-                <span class="home-admin-label">Admissions open</span>
+                <span class="home-admin-label"><span class="home-symbol"><?= $navIcon('chat') ?></span>Open inquiries</span>
                 <strong class="home-admin-value"><?= $homeAdmissions === null ? '—' : (int)$homeAdmissions['total'] ?></strong>
                 <span class="home-admin-note"><?= $homeFollowups === null ? 'Follow-ups unavailable' : (int)$homeFollowups['total'] . ' follow-up' . ((int)$homeFollowups['total'] === 1 ? '' : 's') . ' due' ?></span>
             </a>
             <a class="home-admin-kpi" href="/staff/attendance.php">
-                <span class="home-admin-label">Staff in today</span>
+                <span class="home-admin-label"><span class="home-symbol"><?= $navIcon('person') ?></span>Staff present</span>
                 <strong class="home-admin-value"><?= $homeStaff === null ? '—' : (int)$homeStaff['checked_in'] ?><small><?= $homeStaff === null ? '' : ' / ' . (int)$homeStaff['total'] ?></small></strong>
-                <span class="home-admin-note"><?= $homeStaff === null ? 'Summary unavailable' : (int)$homeStaff['on_leave'] . ' marked on leave' ?></span>
+                <span class="home-admin-note"><?= $homeStaff === null ? 'Summary unavailable' : (int)$homeStaff['on_leave'] . ' on leave' ?></span>
             </a>
         </div>
         <div class="home-admin-main-grid">
             <section class="home-admin-panel" aria-labelledby="home-waiting-title">
-                <div class="home-admin-section-head"><h2 id="home-waiting-title">Waiting on you</h2><span class="home-admin-note">Review and decide</span></div>
-                <?php if (!$homeWaiting): ?><p class="home-admin-empty">Nothing waiting for review. Your queues are clear.</p><?php endif; ?>
+                <div class="home-admin-section-head"><h2 id="home-waiting-title">Needs your attention</h2></div>
+                <?php if (!$homeWaiting): ?><p class="home-admin-empty"><?= $navIcon('check') ?> All caught up for now.</p><?php endif; ?>
                 <ul class="home-admin-queue">
                     <?php foreach ($homeWaiting as $queue): ?>
                         <li>
-                            <span class="home-admin-tag home-admin-tag-<?= e($queue['tone']) ?>" aria-hidden="true"><?= e($queue['tag']) ?></span>
-                            <div class="home-admin-queue-copy"><strong><?= $queue['count'] === null ? '—' : (int)$queue['count'] ?> <?= e($queue['title']) ?></strong><span><?= e($queue['count'] === null ? 'Summary unavailable' : $queue['meta']) ?></span></div>
+                            <span class="home-admin-tag home-admin-tag-<?= e($queue['tone']) ?>" aria-hidden="true"><?= $navIcon($queue['icon']) ?></span>
+                            <div class="home-admin-queue-copy"><strong><?= e($queue['title']) ?><?= $queue['count'] === null ? '' : ' (' . (int)$queue['count'] . ')' ?></strong><span><?= e($queue['count'] === null ? 'Summary unavailable' : $queue['meta']) ?></span></div>
                             <a class="btn" href="<?= e($queue['href']) ?>" aria-label="<?= e($queue['action'] . ' ' . strtolower($queue['title'])) ?>"><?= e($queue['action']) ?></a>
                         </li>
                     <?php endforeach; ?>
@@ -231,7 +237,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
             <section class="home-admin-panel" aria-labelledby="home-attendance-title">
                 <div class="home-admin-section-head"><h2 id="home-attendance-title">Attendance by class</h2><a href="/students/attendance.php">Open register</a></div>
                 <?php if ($homeClasses === null): ?><p class="home-admin-empty">Attendance summary is unavailable. Open the register to check the latest records.</p>
-                <?php elseif (!$homeClasses): ?><p class="home-admin-empty">No active enrolled children yet.</p>
+                <?php elseif (!$homeClasses): ?><p class="home-admin-empty">No enrolled children yet. <a href="/students/edit.php">Add a child</a></p>
                 <?php else: ?>
                     <div class="home-admin-classes">
                         <?php foreach ($homeClasses as $class):
@@ -255,38 +261,33 @@ if ($user['role'] === 'admin' && !$showAllApps) {
             </section>
         </div>
         <div class="home-admin-operations">
-            <section class="home-admin-panel home-admin-inbox" aria-labelledby="home-inbox-title">
-                <p class="home-admin-eyebrow">Your inbox</p>
-                <h2 id="home-inbox-title"><?= $homeInbox === null ? 'Inbox summary unavailable' : (int)$homeInbox['total'] . ' unread notification' . ((int)$homeInbox['total'] === 1 ? '' : 's') ?></h2>
-                <p>School updates and requests sent to you.</p>
-                <a class="btn" href="/notifications.php">Open inbox</a>
-            </section>
-            <section class="home-admin-panel" aria-labelledby="home-transport-title">
-                <p class="home-admin-eyebrow">Transport today</p>
-                <h2 id="home-transport-title"><?= $homeTrips === null ? 'Trip summary unavailable' : ((int)$homeTrips['total'] === 0 ? 'No trips created today' : (int)$homeTrips['running'] . ' trip' . ((int)$homeTrips['running'] === 1 ? '' : 's') . ' running') ?></h2>
-                <p class="home-admin-note"><?= $homeTrips === null ? 'Open the board for route details.' : (int)$homeTrips['completed'] . ' completed · ' . (int)$homeTrips['scheduled'] . ' scheduled · ' . (int)$homeTrips['total'] . ' total' ?></p>
-                <a class="home-admin-link" href="/transport/index.php">Open transport board <span aria-hidden="true">→</span></a>
-            </section>
-            <section class="home-admin-panel" aria-labelledby="home-upcoming-title">
-                <p class="home-admin-eyebrow">Coming up</p><h2 id="home-upcoming-title">Tasks due next</h2>
-                <?php if ($homeTasks === null): ?><p class="home-admin-note">Task summary unavailable.</p>
-                <?php elseif (!$homeTasks): ?><p class="home-admin-note">No open tasks with an upcoming due date.</p>
-                <?php else: ?><ul class="home-admin-upcoming"><?php foreach ($homeTasks as $task): ?><li><a href="/tasks/tasks.php?edit=<?= (int)$task['id'] ?>"><time datetime="<?= e($task['due_date']) ?>"><?= e(date('D j M', strtotime($task['due_date']))) ?></time><span><?= e($task['title']) ?></span></a></li><?php endforeach; ?></ul><?php endif; ?>
-                <a class="home-admin-link" href="/tasks/tasks.php">All tasks <span aria-hidden="true">→</span></a>
-            </section>
+            <a href="/notifications.php">
+                <?= $navIcon('inbox') ?>
+                <span><strong>Inbox</strong><?= $homeInbox === null ? 'Summary unavailable' : ((int)$homeInbox['total'] ? (int)$homeInbox['total'] . ' unread' : 'No unread messages') ?></span>
+                <?= $navIcon('arrow') ?>
+            </a>
+            <a href="/transport/index.php">
+                <?= $navIcon('bus') ?>
+                <span><strong>Transport today</strong>
+                <?php if ($homeTrips === null): ?>Summary unavailable
+                <?php elseif (!(int)$homeTrips['total']): ?>No trips today
+                <?php else: ?><?= (int)$homeTrips['running'] ?> running · <?= (int)$homeTrips['scheduled'] ?> scheduled · <?= (int)$homeTrips['completed'] ?> done · <?= (int)$homeTrips['total'] ?> total<?php endif; ?>
+                </span><?= $navIcon('arrow') ?>
+            </a>
+            <div>
+                <a href="/tasks/tasks.php">
+                    <?= $navIcon('list') ?>
+                    <span><strong>Upcoming tasks</strong><?= $homeTasks === null ? 'Summary unavailable' : (!$homeTasks ? 'No upcoming deadlines' : 'View all tasks') ?></span>
+                    <?= $navIcon('arrow') ?>
+                </a>
+                <?php foreach ($homeTasks ?? [] as $task): ?>
+                    <a class="home-task" href="/tasks/tasks.php?edit=<?= (int)$task['id'] ?>">
+                        <time datetime="<?= e($task['due_date']) ?>"><?= e(date('D j M', strtotime($task['due_date']))) ?></time>
+                        <span><?= e($task['title']) ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </div>
         </div>
-        <?php if ($inStaffRoster):
-            $homeCheckIn = $todayAttendance['check_in'] ?? null;
-            $homeCheckOut = $todayAttendance['check_out'] ?? null;
-        ?>
-            <section class="home-admin-self" aria-label="My attendance">
-                <div><strong>My attendance</strong><p class="home-admin-note"><?php if (!$homeCheckIn): ?>Not checked in yet<?php else: ?>In <?= e(substr($homeCheckIn, 0, 5)) ?><?= $homeCheckOut ? ' · Out ' . e(substr($homeCheckOut, 0, 5)) : '' ?><?php endif; ?></p></div>
-                <form method="post" action="/staff/attendance.php">
-                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="return_to" value="/index.php">
-                    <?php if (!$homeCheckIn || !$homeCheckOut): ?><input type="hidden" name="op" value="<?= $homeCheckIn ? 'self_out' : 'self_in' ?>"><button class="btn" type="submit"><?= $homeCheckIn ? 'Check out' : 'Check in' ?></button><?php else: ?><a class="btn" href="/staff/attendance.php">View attendance</a><?php endif; ?>
-                </form>
-            </section>
-        <?php endif; ?>
     </div>
     <?php
     require __DIR__ . '/includes/footer.php';
@@ -294,7 +295,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
 }
 
 // Single-module users go straight in.
-$moduleCount = (int)$hasTasks + (int)$hasMontess + (int)$hasStudents + (int)$hasCrm + (int)$hasRecruit + (int)$hasStaff + (int)$hasExpenses + (int)$hasFees + (int)$hasLogbook + (int)$hasInventory + (int)$hasMaterials + (int)$hasWacrm + (int)$hasN8n + (int)$hasDaycare + (int)$hasPlans + (int)$hasTransport;
+$moduleCount = (int)$hasTasks + (int)$hasMontess + (int)$hasStudents + (int)$hasCrm + (int)$hasRecruit + (int)$hasStaff + (int)$hasExpenses + (int)$hasFees + (int)$hasLogbook + (int)$hasInventory + (int)$hasMaterials + (int)$hasWacrm + (int)$hasN8n + (int)$hasPostiz + (int)$hasDaycare + (int)$hasPlans + (int)$hasTransport;
 if ($moduleCount === 1 && !$showAllApps) {
     if ($hasTasks)     redirect('/tasks/index.php');
     if ($hasMontess)   redirect('/assessment/index.php');
@@ -452,56 +453,17 @@ if ($hasMontess) {
     } catch (Throwable $e) { /* tables may not exist yet */ }
 }
 
-$pageTitle = 'Home — Little Graduates';
+$pageTitle = 'All apps — ' . app_name();
 require __DIR__ . '/includes/header.php';
 ?>
-
-<div class="page-head">
-    <div>
-        <h1>Welcome, <?= e(first_name($user['name'])) ?> 👋</h1>
-        <p class="muted"><?= e(date('l, j M')) ?>
-            <?php if ($hasMontess): ?> · Assessment month: <strong><?= e(month_year_label(current_month_year())) ?></strong><?php endif; ?>
-        </p>
-    </div>
-</div>
-
-<?php if ($inStaffRoster):
-    $in  = $todayAttendance['check_in']  ?? null;
-    $out = $todayAttendance['check_out'] ?? null;
-?>
-<div class="card checkin-card">
-    <div class="checkin-body">
+<div class="school-directory">
+    <header class="directory-head">
         <div>
-            <div class="checkin-label">My attendance</div>
-            <?php if (!$in): ?>
-                <div class="checkin-status muted">Not checked in yet — <?= e(date('H:i')) ?> now</div>
-            <?php elseif (!$out): ?>
-                <div class="checkin-status">Checked in at <strong><?= e(substr($in, 0, 5)) ?></strong></div>
-            <?php else: ?>
-                <div class="checkin-status">
-                    In <strong><?= e(substr($in, 0, 5)) ?></strong>
-                    · Out <strong><?= e(substr($out, 0, 5)) ?></strong>
-                    <span class="pill pill-ok">Done for today</span>
-                </div>
-            <?php endif; ?>
+            <h1>All apps</h1>
+            <?php if ($hasMontess): ?><p class="muted">Assessment month · <?= e(month_year_label(current_month_year())) ?></p><?php endif; ?>
         </div>
-        <form method="post" action="/staff/attendance.php" class="checkin-action">
-            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-            <input type="hidden" name="return_to" value="/index.php">
-            <?php if (!$in): ?>
-                <input type="hidden" name="op" value="self_in">
-                <button class="btn btn-primary btn-big">Check in now</button>
-            <?php elseif (!$out): ?>
-                <input type="hidden" name="op" value="self_out">
-                <button class="btn btn-big">Check out</button>
-            <?php else: ?>
-                <a class="btn btn-ghost" href="/staff/attendance.php">View attendance</a>
-            <?php endif; ?>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
-
+        <?php require __DIR__ . '/includes/home_checkin.php'; ?>
+    </header>
 <?php
 $staffStats = ['pending_leave' => 0, 'open_msgs' => 0];
 if ($hasStaff) {
@@ -516,12 +478,15 @@ $apps = [];
 if ($hasStudents) {
     $stats = [['label' => $studentsStats['active'] . ' active', 'tone' => '']];
     if ($studentsStats['total'] !== $studentsStats['active']) $stats[] = ['label' => $studentsStats['total'] . ' total', 'tone' => ''];
-    $apps[] = ['key' => 'students', 'name' => 'Students', 'subtitle' => 'Roster · Parents · Attendance', 'href' => '/students/index.php', 'stats' => $stats];
+    $apps[] = ['key' => 'students', 'name' => 'Students', 'subtitle' => 'Roster · Parents · Class details', 'href' => '/students/index.php', 'stats' => $stats];
+}
+if ($hasStudents || $hasMontess) {
+    $apps[] = ['key' => 'attendance', 'name' => 'Attendance', 'subtitle' => 'Mark class attendance', 'href' => '/students/attendance.php', 'stats' => []];
 }
 if ($hasMontess) {
     $stats = [['label' => $mttStats['students'] . ' student' . ($mttStats['students'] === 1 ? '' : 's'), 'tone' => '']];
     if ($mttStats['pending_this_month'] > 0) $stats[] = ['label' => $mttStats['pending_this_month'] . ' pending', 'tone' => 'warn'];
-    $apps[] = ['key' => 'assessment', 'name' => 'Assessment', 'subtitle' => 'Trainee teacher progress', 'href' => '/assessment/index.php', 'stats' => $stats];
+    $apps[] = ['key' => 'assessment', 'name' => 'Assessment', 'subtitle' => 'Observations · Student progress', 'href' => '/assessment/index.php', 'stats' => $stats];
 }
 if ($hasTasks) {
     $stats = [['label' => $tasksStats['todo'] . ' open', 'tone' => '']];
@@ -532,7 +497,7 @@ if ($hasTasks) {
 if ($hasCrm) {
     $stats = [['label' => $crmStats['open'] . ' inquiries', 'tone' => '']];
     if ($crmStats['weighted'] > 0) $stats[] = ['label' => '₹' . number_format($crmStats['weighted'], 0) . '/mo', 'tone' => ''];
-    $apps[] = ['key' => 'admissions', 'name' => 'Admissions', 'subtitle' => 'Pipeline · Tours · Follow-ups', 'href' => '/crm/index.php', 'stats' => $stats];
+    $apps[] = ['key' => 'admissions', 'name' => 'Admissions', 'subtitle' => 'Pipeline · Tours · Follow-ups', 'href' => '/crm/home.php', 'stats' => $stats];
 }
 if ($hasRecruit) {
     $stats = [['label' => $recruitStats['open'] . ' candidates', 'tone' => '']];
@@ -636,7 +601,7 @@ if ($hasPlans) {
     $stats = $planPending > 0
         ? [['label' => ($user['role'] ?? '') === 'admin' ? ($planPending . ' to review') : 'Needs submit', 'tone' => 'warn']]
         : [];
-    $apps[] = ['key' => 'plans', 'name' => 'Weekly Plans', 'subtitle' => 'Mon–Sat · Materials · Principal note', 'href' => '/plans/index.php', 'stats' => $stats];
+    $apps[] = ['key' => 'plans', 'name' => 'Weekly plans', 'subtitle' => 'Mon–Sat · Materials · Principal note', 'href' => '/plans/index.php', 'stats' => $stats];
 }
 if ($hasTransport) {
     $stats = [];
@@ -648,16 +613,19 @@ if ($hasTransport) {
     } catch (Throwable $e) { /* transport tables may lag migration */ }
     $apps[] = ['key' => 'transport', 'name' => 'Transport', 'subtitle' => 'Daily cab · Pickup order · Parent alerts', 'href' => '/transport/index.php', 'stats' => $stats];
 }
+if ($hasDaycare) {
+    $apps[] = ['key' => 'daycare', 'name' => 'Daycare', 'subtitle' => 'Child and staff attendance', 'href' => '/daycare/index.php', 'stats' => []];
+}
 // External apps (wacrm, n8n, postiz) — driven by external_apps_registry() in
-// includes/functions.php. Each tile shows the configured host as a hint,
-// or "Not configured" prompting admin to set the URL.
+// includes/functions.php. Keep server names out of the app directory.
 foreach (external_apps_registry() as $appKey => $appMeta) {
     if (!user_has_module($user, $appKey)) continue;
-    $url   = external_app_url($appKey);
-    $host  = $url !== '' ? (parse_url($url, PHP_URL_HOST) ?: 'configured') : '';
-    $stats = $host !== ''
-        ? [['label' => $host, 'tone' => '']]
-        : [['label' => 'Not configured', 'tone' => 'warn']];
+    $configured = external_app_url($appKey) !== '';
+    if ($appKey === 'postiz') {
+        require_once __DIR__ . '/includes/postiz.php';
+        $configured = postiz_configured();
+    }
+    $stats = $configured ? [] : [['label' => 'Setup needed', 'tone' => 'warn']];
     $apps[] = [
         'key'      => $appKey,
         'name'     => $appMeta['name'],
@@ -669,6 +637,8 @@ foreach (external_apps_registry() as $appKey => $appMeta) {
 
 // SVG glyphs — simple line icons (24x24, 1.8 stroke). Each module key maps here.
 $icons = [
+    'attendance' => '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    'daycare' => '<path d="M3 11 12 3l9 8v10H3z"/><path d="M8 14q4 6 8 0"/>',
     'students'    => '<path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     'assessment'  => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
     'tasks'       => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10l2 2 4-4M8 16l2 2 4-4"/>',
@@ -690,13 +660,13 @@ $icons = [
 foreach (external_apps_registry() as $extKey => $extMeta) {
     $icons[$extKey] = $extMeta['svg'];
 }
-// Group the tiles by what they're for, so the home screen reads as four
-// short shelves instead of one 12-tile wall. Keys not listed land in Ops.
+// Only group entries that passed their existing module gates.
 $GROUPS = [
-    'children'   => ['label' => 'Children',   'keys' => ['students', 'assessment', 'logbook']],
-    'admissions' => ['label' => 'Admissions', 'keys' => ['admissions']],
-    'money'      => ['label' => 'Money',      'keys' => ['money', 'fees', 'expenses']],
-    'ops'        => ['label' => 'School Ops', 'keys' => ['staff', 'duties', 'duties_admin', 'tasks', 'inventory', 'materials', 'plans', 'transport', 'recruitment', 'wacrm', 'n8n', 'postiz']],
+    'children' => ['label' => 'Children', 'keys' => ['students', 'attendance', 'assessment', 'daycare', 'logbook', 'plans']],
+    'communications' => ['label' => 'Admissions & communication', 'keys' => ['admissions', 'wacrm', 'postiz']],
+    'people' => ['label' => 'People & tasks', 'keys' => ['staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
+    'ops' => ['label' => 'Operations', 'keys' => ['inventory', 'materials', 'transport', 'n8n']],
+    'money' => ['label' => 'Money', 'keys' => ['money', 'fees', 'expenses']],
 ];
 $grouped = array_fill_keys(array_keys($GROUPS), []);
 foreach ($apps as $app) {
@@ -707,9 +677,18 @@ foreach ($apps as $app) {
 }
 ?>
 
+<?php if ($apps): ?>
+    <div class="directory-search" hidden>
+        <?= $navIcon('search') ?>
+        <input id="app-filter" type="search" placeholder="Find an app or task" aria-label="Find an app or task" autocomplete="off">
+        <button type="button" aria-label="Clear app search" hidden><?= $navIcon('close') ?></button>
+    </div>
+    <p role="status" class="directory-result"></p>
+    <script src="/assets/js/app-filter.js?v=<?= e($v) ?>" defer></script>
+<?php endif; ?>
 <?php foreach ($GROUPS as $gk => $g): if (!$grouped[$gk]) continue; ?>
 <details class="app-group" open>
-    <summary><?= e($g['label']) ?> <span class="muted small">(<?= count($grouped[$gk]) ?>)</span></summary>
+    <summary><?= e($g['label']) ?> <span class="muted small"><?= count($grouped[$gk]) ?></span></summary>
     <ul class="app-grid" role="list">
         <?php foreach ($grouped[$gk] as $app): ?>
             <li>
@@ -743,4 +722,5 @@ foreach ($apps as $app) {
     </div>
 <?php endif; ?>
 
+</div>
 <?php require __DIR__ . '/includes/footer.php'; ?>

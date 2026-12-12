@@ -1173,6 +1173,8 @@ a.admin-tile:hover {
 /* ============================================================================
    Logbook module — type chips + entry list
    ============================================================================ */
+.log-filters { margin-bottom: 1rem; }
+.log-filters summary { cursor: pointer; font-weight: 700; color: var(--accent-dark); padding: 12px 0; border-top: 1px solid var(--line); }
 .log-type-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .log-chip {
     display: inline-flex; align-items: center; gap: .4rem;
@@ -1735,6 +1737,23 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
     }
 }
 
+/* Keep the form controls for each grade together on narrow screens. */
+.grade-actions { white-space: nowrap; }
+@media screen and (max-width: 850px), screen and (min-width: 901px) and (max-width: 1100px) {
+    .card > table.grade-editor, .grade-editor tbody { display: block; overflow: visible; }
+    .grade-editor thead { display: none; }
+    .grade-editor .grade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grade-editor .grade-row + .grade-row { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px; }
+    table.grade-editor tbody .grade-row td { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; }
+    .grade-editor [data-field]::before { content: attr(data-field); color: var(--muted); font-size: 14px; }
+    .grade-editor .grade-name { order: -2; font-weight: 700; overflow-wrap: anywhere; }
+    .grade-editor [data-field="Students"] { order: -1; justify-content: end; }
+    .grade-editor td[data-field]:not([data-field="Students"]) { grid-column: 1 / -1; justify-content: space-between; }
+    .grade-editor input[type="text"], .grade-editor select { width: 60%; min-width: 0; }
+    .grade-editor .grade-actions { justify-content: end; flex-wrap: wrap; }
+    .grade-actions .link-btn { color: var(--danger); }
+    .grade-actions button { min-height: 44px; min-width: 44px; }
+}
 /* ----- Phone polish ----- */
 @media (max-width: 720px) {
     body { font-size: 15px; }
@@ -1940,6 +1959,40 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .workspace-nav-link svg { flex-shrink: 0; width: 18px; height: 18px; }
 .workspace-nav-link:hover { background: var(--bg-soft); color: var(--ink); text-decoration: none; }
 .workspace-nav-link[aria-current="page"] { background: var(--accent-50); color: var(--accent-dark); }
+/* Admin sections use native disclosure so the menu works without scripts. */
+@font-face {
+    font-family: 'School Nunito';
+    src: url('../fonts/nunito.woff2') format('woff2');
+    font-weight: 200 1000;
+    font-display: swap;
+}
+.workspace-sidebar, .workspace-topbar, .workspace-tabs {
+    --font: 'School Nunito', system-ui, sans-serif;
+    font-family: var(--font);
+}
+.workspace-sidebar .brand-mark { font-size: 16px; }
+.workspace-sidebar .brand-logo { width: 40px; height: 40px; }
+.workspace-sidebar .workspace-search-trigger { border-color: var(--line); background: #fafafa; }
+.workspace-admin { gap: 3px; }
+.workspace-admin > .workspace-nav-group {
+    padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px;
+}
+.workspace-admin > .workspace-nav-group h2 { display: none; }
+.workspace-admin .workspace-nav-link, .workspace-section summary {
+    font-size: 15px; font-weight: 700; gap: 12px; padding-inline: 14px;
+}
+.workspace-section summary {
+    display: flex; align-items: center; min-height: 46px; border-radius: 10px;
+    list-style: none; cursor: pointer; color: var(--ink-soft);
+}
+.workspace-section summary::-webkit-details-marker { display: none; }
+.workspace-section summary:hover { background: var(--bg-soft); }
+.workspace-section summary svg:last-child { margin-left: auto; width: 16px; color: var(--muted); }
+.workspace-section[open] summary svg:last-child { transform: rotate(90deg); }
+.workspace-section .workspace-nav-group { padding-left: 20px; }
+.workspace-section .workspace-nav-link { font-size: 14px; min-height: 44px; }
+.workspace-admin .workspace-nav-link[aria-current] { font-weight: 800; }
+.nav-unread { margin-left: auto; border-radius: 12px; background: var(--accent); padding: 1px 8px; color: white; font-size: 12px; }
 .workspace-more > summary { min-height: 44px; cursor: pointer; padding: 12px 10px; font-size: 13px; font-weight: 700; }
 .workspace-account { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 14px; gap: 2px; }
 .workspace-person { display: flex; align-items: center; gap: 10px; padding: 0 10px 8px; }
@@ -1997,95 +2050,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
     .has-workspace-nav { padding-left: 0; }
     .has-workspace-nav > main.container { margin: 0; padding: 0; max-width: none; }
     .has-workspace-nav > .footer { padding-bottom: 0; }
-}
-/* Phase 3: admin home. Operational summaries use the same school records as
-   their destination pages; quiet secondary actions leave one pink primary. */
-.home-admin{display:flex;flex-direction:column;gap:22px;max-width:1240px;margin:0 auto;min-width:0}
-.home-admin-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.home-admin-date{margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
-.home-admin-head h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
-.home-admin-phone-title{display:none}
-.home-admin-actions{display:flex;gap:10px;flex-wrap:wrap}
-.home-admin .btn{min-height:44px;white-space:nowrap}
-.home-admin-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.home-admin-kpi{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--bg-card);color:var(--ink);text-decoration:none;min-width:0}
-.home-admin-kpi:hover{color:var(--ink);border-color:#B7B7AF;background:#FCFCFA;text-decoration:none}
-.home-admin-label{color:var(--muted);font-size:13px;font-weight:600}
-.home-admin-value{font-size:30px;line-height:1.3;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.home-admin-value small{font-size:16px;letter-spacing:normal;color:var(--muted);font-weight:700}
-.home-admin-note{margin:0;font-size:12px;line-height:1.55;font-weight:600;color:var(--muted)}
-.home-admin-warn{color:var(--warn-ink)}
-.home-admin-danger{color:var(--danger)}
-.home-admin-main-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-.home-admin-panel{background:var(--bg-card);border:1px solid var(--line);border-radius:20px;padding:20px;min-width:0}
-.home-admin-panel h2{font-size:17px;line-height:1.4;font-weight:700;margin:0;letter-spacing:normal}
-.home-admin-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
-.home-admin-section-head>a{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:700;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px}
-.home-admin-queue{list-style:none;padding:0;margin:0}
-.home-admin-queue li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line-soft)}
-.home-admin-queue li:last-child{padding-bottom:0}
-.home-admin-tag{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;border-radius:11px;font-size:12px;font-weight:800}
-.home-admin-tag-info{background:var(--info-50);color:var(--info-ink)}
-.home-admin-tag-ok{background:var(--ok-50);color:var(--ok-ink)}
-.home-admin-tag-warn{background:var(--warn-50);color:var(--warn-ink)}
-.home-admin-queue-copy{flex:1;min-width:0;overflow-wrap:anywhere}
-.home-admin-queue-copy strong{display:block;font-size:14px;line-height:1.45;font-weight:600}
-.home-admin-queue-copy>span{display:block;font-size:12px;color:var(--muted);line-height:1.5;margin-top:2px}
-.home-admin-queue .btn{font-size:13px;padding:8px 12px;flex-shrink:0}
-.home-admin-empty{font-size:14px;color:var(--muted);margin:14px 0 6px;line-height:1.6}
-.home-admin-classes{display:flex;flex-direction:column;gap:18px;padding-top:5px}
-.home-admin-class{display:flex;flex-direction:column;gap:7px}
-.home-admin-class-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.home-admin-class-head strong{font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
-.home-admin-class-head strong span{color:var(--muted);font-weight:600}
-.home-admin-attendance-bar{height:10px;display:flex;border-radius:10px;background:var(--bg-sunk);overflow:hidden}
-.home-admin-attendance-bar span{height:100%;flex-shrink:0}
-.home-admin-bar-present{background:var(--ok)}
-.home-admin-bar-late{background:#F5B342}
-.home-admin-bar-absent{background:#E57373}
-.home-admin-bar-other{background:#8B99AE}
-.home-admin-operations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
-.home-admin-operations .home-admin-panel{display:flex;flex-direction:column;gap:10px}
-.home-admin-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
-.home-admin-inbox{background:var(--ink);border-color:var(--ink);color:#FFF}
-.home-admin-inbox h2{color:inherit}
-.home-admin-inbox .home-admin-eyebrow,.home-admin-inbox>p{color:#D2D2D8}
-.home-admin-inbox>p:not(.home-admin-eyebrow){font-size:13px;line-height:1.55;margin:0}
-.home-admin-inbox .btn{align-self:flex-start;background:#FFF;color:var(--ink);margin-top:auto;border-color:#FFF}
-.home-admin-link{font-size:13px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;gap:6px;align-self:flex-start;color:var(--ink-soft);margin-top:auto;text-decoration:underline;text-underline-offset:3px}
-.home-admin-upcoming{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}
-.home-admin-upcoming a{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:5px 0;color:var(--ink);text-decoration:none;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.home-admin-upcoming a:hover{text-decoration:underline}
-.home-admin-upcoming time{font-size:11px;font-weight:700;color:var(--muted)}
-.home-admin-self{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--bg-soft);border:1px solid var(--line);border-radius:16px;font-size:14px}
-.home-admin-self form{margin:0}
-.home-admin-self .home-admin-note{margin-top:3px}
-@media(max-width:1100px) and (min-width:761px){
-  .home-admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .home-admin-operations{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .home-admin-operations>.home-admin-panel:last-child{grid-column:1/-1}
-}
-@media(max-width:760px){
-  .home-admin{gap:16px}
-  .home-admin-head{gap:12px;align-items:center}
-  .home-admin-head h1{font-size:26px}
-  .home-admin-desktop-title{display:none}
-  .home-admin-phone-title{display:inline}
-  .home-admin-actions{gap:8px}
-  .home-admin-actions .btn{font-size:13px;padding:8px 12px}
-  .home-admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .home-admin-kpi{padding:14px;gap:5px}
-  .home-admin-label{font-size:12px}
-  .home-admin-value{font-size:26px}
-  .home-admin-money{font-size:23px}
-  .home-admin-kpi .home-admin-note{font-size:11px}
-  .home-admin-main-grid,.home-admin-operations{grid-template-columns:minmax(0,1fr)}
-  .home-admin-panel{padding:16px}
-  .home-admin-panel h2{font-size:16px}
-  .home-admin-queue li{gap:10px}
-  .home-admin-queue-copy strong{font-size:13px}
-  .home-admin-tag{width:32px;height:32px;flex-basis:32px;font-size:11px}
-  .home-admin-self{padding:14px 16px}
 }
 /* Calm Classroom personal homes. All selectors stay within the Today screen. */
 .today-home { max-width: 1180px; margin: 0 auto; }

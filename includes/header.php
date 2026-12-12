@@ -9,7 +9,16 @@ $unreadCount = $user ? unread_count((int)$user['id']) : 0;
 $navGroups = [];
 $phoneItems = [];
 $navPath = parse_url($_SERVER['REQUEST_URI'] ?? '/index.php', PHP_URL_PATH) ?: '/index.php';
+if ($navPath === '/') $navPath = '/index.php';
+$navAllApps = $navPath === '/index.php' && isset($_GET['all']);
 $navIcons = [
+    'grid' => 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    'arrow' => 'm9 6 6 6-6 6',
+    'clock' => 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2',
+    'add' => 'M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 9h6m-3-3v6',
+    'more' => 'M5 12h.1M12 12h.1M19 12h.1',
+    'chat' => 'M21 11a9 9 0 0 1-12 8.5L3 21l1.6-5.4A9 9 0 1 1 21 11ZM8 9h8M8 13h5',
+
     'home' => 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
     'users' => 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4',
     'check' => 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
@@ -54,7 +63,7 @@ if ($user) {
         'plans' => ['Weekly plans', '/plans/index.php', 'calendar'],
         'daycare' => ['Daycare', '/daycare/index.php', 'users'],
         'transport' => ['Transport', '/transport/index.php', 'bus'],
-        'wacrm' => ['WhatsApp', '/wacrm/index.php', 'inbox'],
+        'wacrm' => ['WhatsApp', '/wacrm/index.php', 'chat'],
         'n8n' => ['n8n', '/n8n/index.php', 'list'],
         'postiz' => ['Social media', '/postiz/index.php', 'calendar'],
     ] as $module => $link) {
@@ -66,14 +75,16 @@ if ($user) {
         return array_values(array_intersect_key($moduleLinks, array_flip($keys)));
     };
     if ($isNavAdmin) {
+        $sectionIcons = ['Children' => 'users', 'Admissions' => 'chat', 'People' => 'person',
+            'Operations' => 'box', 'Money' => 'money', 'More' => 'more'];
         $navGroups = [
-            'Today' => [['Home', '/index.php', 'home'], ['Inbox', '/notifications.php', 'inbox']],
-            'Children' => array_merge($takeModules(['students']), [['Attendance', '/students/attendance.php', 'check']], $takeModules(['montessori', 'plans'])),
-            'Admissions' => $takeModules(['crm', 'wacrm']),
-            'People' => array_merge($takeModules(['staff']), [['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $takeModules(['recruitment'])),
-            'Operations' => array_merge([['My duties', '/duties/index.php', 'check']], $takeModules(['tasks', 'transport', 'materials', 'inventory', 'logbook', 'daycare', 'n8n', 'postiz'])),
-            'Money' => $takeModules(['fees', 'expenses']),
-            'More' => [['Feedback', '/feedback/index.php', 'inbox'], ['Surveys', '/surveys/index.php', 'list'], ['Grades', '/grades.php', 'book'], ['MCP API', '/mcp_admin.php', 'list'], ['Admin', '/admin.php', 'person']],
+            'Today' => [['Home', '/index.php', 'home'], ['Inbox', '/notifications.php', 'inbox'], ['All apps', '/index.php?all=1', 'grid']],
+            'Children' => array_merge($takeModules(['students']), [['Attendance', '/students/attendance.php', 'check']], $takeModules(['montessori', 'plans', 'logbook', 'daycare'])),
+            'Admissions' => $takeModules(['crm', 'wacrm', 'postiz']),
+            'People' => array_merge($takeModules(['staff']), [['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $takeModules(['recruitment', 'tasks']), [['My duties', '/duties/index.php', 'check']]),
+            'Operations' => $takeModules(['transport', 'materials', 'inventory', 'n8n']),
+            'Money' => array_merge([['Money overview', '/money.php', 'money']], $takeModules(['fees', 'expenses'])),
+            'More' => [['Feedback', '/feedback/index.php', 'inbox'], ['Surveys', '/surveys/index.php', 'list'], ['Grades', '/grades.php', 'book'], ['MCP API', '/mcp_admin.php', 'list'], ['Users & access', '/admin.php', 'person']],
         ];
     } else {
         $daily = [['Today', $navHome, 'home']];
@@ -124,11 +135,12 @@ if ($user) {
             }
         }
     }
-    $navActive = static function (array $link) use ($activeNavLink): bool {
+    $navActive = static function (array $link) use ($activeNavLink, $navAllApps): bool {
+        if ($navAllApps) return $link[1] === '/index.php?all=1';
         return $activeNavLink !== null && $link === $activeNavLink;
     };
-    $renderNavLink = static function (array $link) use ($navActive, $navIcon): void {
-        ?><a class="workspace-nav-link" href="<?= e($link[1]) ?>"<?= $navActive($link) ? ' aria-current="page"' : '' ?><?= isset($link[3]) ? ' title="' . e($link[3]) . '"' : '' ?>><?= $navIcon($link[2]) ?><span><?= e($link[0]) ?></span></a><?php
+    $renderNavLink = static function (array $link) use ($navActive, $navIcon, $unreadCount): void {
+        ?><a class="workspace-nav-link" href="<?= e($link[1]) ?>"<?= $navActive($link) ? ' aria-current="page"' : '' ?><?= isset($link[3]) ? ' title="' . e($link[3]) . '"' : '' ?>><?= $navIcon($link[2]) ?><span><?= e($link[0]) ?></span><?php if ($link[1] === '/notifications.php' && $unreadCount): ?><span class="nav-unread"><?= (int)$unreadCount ?></span><?php endif; ?></a><?php
     };
 }
 ?>
@@ -146,6 +158,9 @@ if ($user) {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="/assets/css/tasks.css?v=<?= e($v) ?>">
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= e($v) ?>">
+    <?php if (!empty($schoolHome)): ?>
+    <link rel="stylesheet" href="/assets/css/school-home.css?v=<?= e($v) ?>">
+    <?php endif; ?>
     <?php if ($user): ?><script src="/assets/js/navigation.js?v=<?= e($v) ?>" defer></script><?php endif; ?>
     <?php if (!empty($_SESSION['_app_workspace'])): ?>
     <link rel="stylesheet" href="/assets/css/app-workspace.css?v=<?= e($v) ?>">
@@ -165,10 +180,15 @@ if ($user) {
 <button class="workspace-backdrop" type="button" data-nav-close aria-label="Close navigation" hidden></button>
 <aside class="workspace-sidebar" id="workspace-navigation" aria-label="School navigation">
     <div class="workspace-sidebar-brand"><a href="<?= e($navHome) ?>" class="brand"><img src="/assets/img/logo.png" alt="" class="brand-logo"><span class="brand-mark"><?= e(app_name()) ?></span></a><button class="workspace-icon-button workspace-drawer-close" type="button" data-nav-close aria-label="Close navigation" hidden><?= $navIcon('close') ?></button></div>
-    <?php if ($canNavSearch): ?><button type="button" class="workspace-search-trigger" data-search-open hidden><?= $navIcon('search') ?><span>Search anything</span><kbd>⌘ K</kbd></button><?php endif; ?>
-    <nav class="workspace-navigation" aria-label="<?= $isNavAdmin ? 'Admin' : ($isNavTeacher ? 'Teacher' : 'Staff') ?>">
+    <?php if ($canNavSearch): ?><button type="button" class="workspace-search-trigger" data-search-open hidden><?= $navIcon('search') ?><span>Search school</span><kbd>⌘ K</kbd></button><?php endif; ?>
+    <nav class="workspace-navigation<?= $isNavAdmin ? ' workspace-admin' : '' ?>" aria-label="<?= $isNavAdmin ? 'Admin' : ($isNavTeacher ? 'Teacher' : 'Staff') ?>">
         <?php foreach ($navGroups as $group => $links): if (!$links) continue; ?>
-            <?php if ($group === 'More'): ?>
+            <?php if ($isNavAdmin && $group !== 'Today'): ?>
+                <details class="workspace-section"<?= array_filter($links, $navActive) ? ' open' : '' ?>>
+                    <summary><?= $navIcon($sectionIcons[$group]) ?><span><?= e($group) ?></span><?= $navIcon('arrow') ?></summary>
+                    <div class="workspace-nav-group"><?php foreach ($links as $link) $renderNavLink($link); ?></div>
+                </details>
+            <?php elseif ($group === 'More'): ?>
                 <details class="workspace-more"<?= array_filter($links, $navActive) ? ' open' : '' ?>><summary>More</summary><div class="workspace-nav-group"><?php foreach ($links as $link) $renderNavLink($link); ?></div></details>
             <?php else: ?>
                 <div class="workspace-nav-group"><h2><?= e($group) ?></h2><?php foreach ($links as $link) $renderNavLink($link); ?></div>
@@ -184,7 +204,7 @@ if ($user) {
 </aside>
 <nav class="workspace-tabs" aria-label="Quick navigation">
     <?php foreach ($phoneItems as $link):
-        $phoneCurrent = $navPath === $link[1];
+        $phoneCurrent = !$navAllApps && $navPath === $link[1];
         if (in_array($link[0], ['Class', 'Children'], true)) $phoneCurrent = strpos($navPath, '/students/') === 0;
         if ($link[0] === 'Duties') $phoneCurrent = strpos($navPath, '/duties/') === 0;
         if ($link[0] === 'Observe') $phoneCurrent = strpos($navPath, '/assessment/') === 0;
