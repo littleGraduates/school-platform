@@ -58,13 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $whenUtc = null;
         if (($_POST['when'] ?? 'now') === 'schedule') {
             $local = DateTimeImmutable::createFromFormat('Y-m-d\TH:i', (string)($_POST['at'] ?? ''), $tz);
-            if (!$local) throw new RuntimeException('Choose the date and time to post.');
+            if (!$local || $local->format('Y-m-d\TH:i') !== $_POST['at']) throw new RuntimeException('Choose the date and time to post.');
             if ($local < new DateTimeImmutable('+2 minutes', $tz)) throw new RuntimeException('Pick a time in the future.');
             $whenUtc = $local->setTimezone($utc);
         }
 
         // Photos: images only, a few per post, checked by content not name.
         $images = [];
+        $uploads = [];
         $files  = $_FILES['photos'] ?? null;
         if (is_array($files) && is_array($files['name'] ?? null)) {
             $n = count($files['name']);
@@ -77,13 +78,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mime = (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmp);
                 $ext  = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
                 if ($ext === null || !is_uploaded_file($tmp)) throw new RuntimeException('Photos must be JPG, PNG or WebP.');
-                $images[] = postiz_upload($tmp, 'lg-' . bin2hex(random_bytes(6)) . '.' . $ext, $mime);
+                $uploads[] = [$tmp, $ext, $mime];
             }
         }
-        if (!$images && array_filter($channels, static fn($c) => str_starts_with($c['identifier'], 'instagram'))) {
+        if (!$uploads && array_filter($channels, static fn($c) => str_starts_with($c['identifier'], 'instagram'))) {
             throw new RuntimeException('Instagram needs at least one photo.');
         }
 
+        // Validate the whole selection before sending any photos to Postiz.
+        foreach ($uploads as [$tmp, $ext, $mime]) {
+            $images[] = postiz_upload($tmp, 'lg-' . bin2hex(random_bytes(6)) . '.' . $ext, $mime);
+        }
         postiz_create_post($content, $channels, $whenUtc, $images);
         $names = implode(', ', array_map(static fn($c) => $c['name'], $channels));
         flash_set('ok', $whenUtc
@@ -94,7 +99,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash_set('error', $action === 'setup'
             ? 'Social media setup failed. Check the Postiz address and account settings, then try again.'
             : $ex->getMessage());
-        $_SESSION['postiz_draft'] = ['content' => (string)($_POST['content'] ?? ''), 'channels' => (array)($_POST['channels'] ?? [])];
+        if ($action === 'create') {
+            $_SESSION['postiz_draft'] = [
+                'content' => (string)($_POST['content'] ?? ''),
+                'channels' => (array)($_POST['channels'] ?? []),
+                'at' => ($_POST['when'] ?? '') === 'schedule' ? (string)($_POST['at'] ?? '') : '',
+                'hadPhotos' => !empty($_FILES['photos']['name'][0]),
+            ];
+        }
         redirect($self);
     }
 }
@@ -134,7 +146,8 @@ if (postiz_configured()) {
 }
 
 $defaultAt = (new DateTimeImmutable('tomorrow 10:00', $tz))->format('Y-m-d\TH:i');
-$minAt     = (new DateTimeImmutable('+5 minutes', $tz))->format('Y-m-d\TH:i');
+$minAt     = (new DateTimeImmutable('+3 minutes', $tz))->format('Y-m-d\TH:i');
+if (($draft['at'] ?? '') >= $minAt) $defaultAt = $draft['at'];
 $pageTitle = 'Social media';
 require __DIR__ . '/../includes/header.php';
 
@@ -148,11 +161,12 @@ $stateLabel = static function (string $s): array {
 };
 ?>
 
-<div class="page-head">
+<div class="page-head social-head">
     <div>
         <h1>Social media</h1>
-        <p class="muted">Write once, post to the school's Facebook, Instagram and other pages.</p>
+        <p class="muted"><?= $channels ? 'Choose your pages, add photos and set a time.' : 'Share school updates with families.' ?></p>
     </div>
+    <?php if ($channels && $isAdmin): ?><a class="btn btn-ghost" href="#connect-page">Connect another page</a><?php endif; ?>
 </div>
 
 <?php if (!postiz_configured()): ?>
@@ -177,53 +191,109 @@ $stateLabel = static function (string $s): array {
     </div>
 <?php else: ?>
 
-<?php if (!$channels): ?>
-    <div class="empty">
-        <p>No social pages are connected yet.<?= $isAdmin ? ' Connect the school\'s pages below.' : ' Ask an admin to connect the school\'s pages.' ?></p>
+<?php if (!$channels && !$isAdmin): ?>
+    <p class="card">Ask an admin to connect a school page before you create a post.</p>
+<?php endif; ?>
+<?php if ($channels): ?>
+<form method="post" class="social-compose" enctype="multipart/form-data">
+    <div class="card social-fields">
+        <h2>Create a post</h2>
+        <?php if (!empty($draft['hadPhotos'])): ?><p class="flash flash-error">Choose your photos again before submitting.</p><?php endif; ?>
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+        <input type="hidden" name="action" value="create">
+        <div class="field">
+            <label for="sc-content">Post</label>
+            <textarea id="sc-content" name="content" rows="5" maxlength="2200" required
+                      placeholder="What happened at school today?"><?= e((string)$draft['content']) ?></textarea>
+            <span id="sc-length" class="muted small"></span>
+        </div>
+        <div class="field">
+            <label for="sc-photos">Photos</label>
+            <input id="sc-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple
+                   data-limit="<?= POSTIZ_MAX_PHOTOS ?>" data-bytes="<?= POSTIZ_MAX_BYTES ?>" aria-describedby="sc-help sc-error">
+            <div class="muted small" id="sc-help">Up to <?= POSTIZ_MAX_PHOTOS ?> JPG, PNG or WebP photos, 10 MB each. Instagram needs a photo.</div>
+            <div id="sc-error" role="alert"></div>
+        </div>
+        <fieldset class="social-channels">
+            <legend>Post to</legend>
+            <?php foreach ($channels as $ch):
+                $checked = !$draft['channels'] || in_array($ch['id'], (array)$draft['channels'], true); ?>
+                <label class="social-opt social-channel">
+                    <input type="checkbox" name="channels[]" data-platform="<?= e(postiz_platform_label($ch['identifier'])) ?>" value="<?= e($ch['id']) ?>" <?= $checked ? 'checked' : '' ?>>
+                    <?php if ($ch['picture'] !== ''): ?><img src="<?= e($ch['picture']) ?>" alt="" width="24" height="24" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
+                    <span><?= e($ch['name']) ?> <span class="muted small"><?= e(postiz_platform_label($ch['identifier'])) ?></span></span>
+                </label>
+            <?php endforeach; ?>
+        </fieldset>
+        <fieldset class="social-when">
+            <legend>When · <?= e($tz->getName()) ?></legend>
+            <label class="social-opt"><input type="radio" name="when" value="now"> <span>Post now</span></label>
+            <label class="social-opt"><input type="radio" name="when" value="schedule" checked> <span>Schedule for</span></label>
+            <input type="datetime-local" name="at" value="<?= e($defaultAt) ?>" min="<?= e($minAt) ?>" aria-label="Date and time to post">
+        </fieldset>
+        <div class="actions">
+            <button class="btn btn-primary" type="submit">Schedule post</button>
+        </div>
     </div>
-<?php else: ?>
-<form method="post" class="card social-compose" enctype="multipart/form-data">
-    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-    <input type="hidden" name="action" value="create">
-    <div class="field">
-        <label for="sc-content">Post</label>
-        <textarea id="sc-content" name="content" rows="5" maxlength="2200" required
-                  placeholder="What happened at Little Graduates today?"><?= e((string)$draft['content']) ?></textarea>
-    </div>
-    <div class="field">
-        <label for="sc-photos">Photos <span class="muted small">(up to <?= POSTIZ_MAX_PHOTOS ?>, JPG/PNG, needed for Instagram)</span></label>
-        <input id="sc-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple>
-    </div>
-    <fieldset class="social-channels">
-        <legend>Post to</legend>
-        <?php foreach ($channels as $ch):
-            $checked = !$draft['channels'] || in_array($ch['id'], (array)$draft['channels'], true); ?>
-            <label class="social-opt social-channel">
-                <input type="checkbox" name="channels[]" value="<?= e($ch['id']) ?>" <?= $checked ? 'checked' : '' ?>>
-                <?php if ($ch['picture'] !== ''): ?><img src="<?= e($ch['picture']) ?>" alt="" width="24" height="24" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
-                <span><?= e($ch['name']) ?> <span class="muted small"><?= e(postiz_platform_label($ch['identifier'])) ?></span></span>
-            </label>
-        <?php endforeach; ?>
-    </fieldset>
-    <fieldset class="social-when">
-        <legend>When</legend>
-        <label class="social-opt"><input type="radio" name="when" value="now"> <span>Post now</span></label>
-        <label class="social-opt"><input type="radio" name="when" value="schedule" checked> <span>Schedule for</span></label>
-        <input type="datetime-local" name="at" value="<?= e($defaultAt) ?>" min="<?= e($minAt) ?>" aria-label="Date and time to post">
-    </fieldset>
-    <div class="actions">
-        <button class="btn btn-primary" type="submit">Save post</button>
-    </div>
+    <aside class="card social-preview" hidden>
+        <h2>Preview</h2>
+        <div class="sc-byline"><img src="/assets/img/logo.png" alt="" width="42" height="42"><div><strong><?= e(app_name()) ?></strong><div id="sc-to" class="small muted"></div></div></div>
+        <div id="sc-gallery"></div>
+        <p id="sc-copy"></p>
+        <p class="small muted">Only use photos cleared for public sharing.</p>
+    </aside>
 </form>
 <?php endif; ?>
 
-<h2 class="section-h-spaced">Scheduled</h2>
+<?php if ($isAdmin): ?>
+<section id="connect-page" class="card">
+    <div class="sc-intro">
+        <div>
+            <h2><?= $channels ? 'Connect another page' : 'Connect your first page' ?></h2>
+            <p>Sign in with the Facebook account that manages the school Page. Select only the school’s accounts, then return here.</p>
+        </div>
+        <img src="/assets/img/social-camera.svg" width="190" height="122" alt="">
+    </div>
+    <div class="sc-networks">
+        <?php foreach (['facebook' => 'Facebook Page', 'instagram' => 'Instagram via Facebook'] as $prov => $label): ?>
+        <form method="post" class="sc-network">
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="action" value="connect">
+            <input type="hidden" name="provider" value="<?= e($prov) ?>">
+            <button type="submit">
+                <span class="sc-symbol sc-<?= e($prov) ?>" aria-hidden="true"><?php if ($prov === 'facebook'): ?>f<?php else: ?><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="5"/><circle cx="18" cy="6" r=".6"/></svg><?php endif; ?></span>
+                <span><strong><?= e($label) ?></strong><small><?= $prov === 'facebook' ? 'Choose the school Page' : 'Use a linked professional account' ?></small></span>
+                <span aria-hidden="true">→</span>
+            </button>
+        </form>
+        <?php endforeach; ?>
+    </div>
+    <details>
+    <summary>Other networks and standalone Instagram</summary>
+    <p class="muted small">These connections need separate app credentials in Postiz.</p>
+    <div class="social-connect">
+        <?php foreach (array_diff_key(postiz_connectable(), ['facebook' => true, 'instagram' => true]) as $prov => $label): ?>
+            <form method="post">
+                <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                <input type="hidden" name="action" value="connect">
+                <input type="hidden" name="provider" value="<?= e($prov) ?>">
+                <button class="btn btn-ghost" type="submit">+ <?= e($label) ?></button>
+            </form>
+        <?php endforeach; ?>
+    </div>
+    </details>
+</section>
+<?php endif; ?>
+
+<?php if ($channels || $upcoming || $recent): ?>
+<h2 class="section-h-spaced">Scheduled · <?= count($upcoming) ?></h2>
 <?php if (!$upcoming): ?>
     <p class="muted">Nothing scheduled.</p>
 <?php else: ?>
     <ul class="card social-list">
         <?php foreach ($upcoming as $p): [$label, $tone] = $stateLabel($p['state']); ?>
             <li class="social-item">
+                <?php if ($p['picture'] !== ''): ?><img src="<?= e($p['picture']) ?>" width="36" height="36" alt="" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
                 <div>
                     <strong><?= e($p['t']->setTimezone($tz)->format('D j M, g:i A')) ?></strong>
                     · <?= e($p['channel'] ?: postiz_platform_label($p['identifier'])) ?>
@@ -241,13 +311,14 @@ $stateLabel = static function (string $s): array {
     </ul>
 <?php endif; ?>
 
-<h2 class="section-h-spaced">Recent</h2>
+<h2 class="section-h-spaced">Recent · Last 14 days</h2>
 <?php if (!$recent): ?>
     <p class="muted">No posts in the last two weeks.</p>
 <?php else: ?>
     <ul class="card social-list">
         <?php foreach ($recent as $p): [$label, $tone] = $stateLabel($p['state'] ?: 'PUBLISHED'); ?>
             <li class="social-item">
+                <?php if ($p['picture'] !== ''): ?><img src="<?= e($p['picture']) ?>" width="36" height="36" alt="" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
                 <div>
                     <strong><?= e($p['t']->setTimezone($tz)->format('D j M, g:i A')) ?></strong>
                     · <?= e($p['channel'] ?: postiz_platform_label($p['identifier'])) ?>
@@ -259,19 +330,6 @@ $stateLabel = static function (string $s): array {
     </ul>
 <?php endif; ?>
 
-<?php if ($isAdmin): ?>
-    <h2 class="section-h-spaced">Connect a page</h2>
-    <p class="muted small">Admins only. You sign in to the network once and come straight back here.</p>
-    <div class="social-connect">
-        <?php foreach (postiz_connectable() as $prov => $label): ?>
-            <form method="post">
-                <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-                <input type="hidden" name="action" value="connect">
-                <input type="hidden" name="provider" value="<?= e($prov) ?>">
-                <button class="btn btn-ghost" type="submit">+ <?= e($label) ?></button>
-            </form>
-        <?php endforeach; ?>
-    </div>
 <?php endif; ?>
 <?php endif; ?>
 

@@ -90,7 +90,7 @@ include __DIR__ . '/../includes/header.php';
                 <span class="tasks-home-shown"><?= count($mine) ?> shown</span>
             </div>
             <?php if (!$mine): ?>
-                <div class="tasks-home-empty"><strong>You have no open tasks</strong><p>No open tasks are assigned to you right now.</p><a class="tasks-home-text-link" href="/tasks/tasks.php?view=list">Browse all tasks <span aria-hidden="true">→</span></a></div>
+                <div class="tasks-home-empty"><img class="school-spot" src="/assets/img/school-check.svg" alt=""><strong>You have no open tasks</strong><p>No open tasks are assigned to you right now.</p><a class="tasks-home-text-link" href="/tasks/tasks.php?view=list">Browse all tasks <span aria-hidden="true">→</span></a></div>
             <?php else: ?>
                 <ol class="tasks-home-list">
                     <?php foreach ($mine as $t):

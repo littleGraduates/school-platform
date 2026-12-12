@@ -172,7 +172,7 @@ function external_apps_registry(): array
         ],
         'postiz' => [
             'name'        => 'Social media',
-            'subtitle'    => 'Write and schedule posts for the school pages',
+            'subtitle'    => 'Facebook · Instagram · Schedule posts',
             'settings_key'=> 'postiz_url',
             'route'       => '/postiz/index.php',
             'tile_gradient' => 'linear-gradient(135deg, #8b5cf6 0%, #612ad5 100%)',

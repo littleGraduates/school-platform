@@ -193,7 +193,14 @@ $viewTitle = ['low' => 'Reorder (low stock)', 'due' => 'Due for stock check', 'a
 </form>
 
 <?php if (!$rows): ?>
-    <div class="empty"><p>No items match this filter.</p></div>
+    <div class="empty">
+        <img class="school-spot" src="/assets/img/school-supplies.svg" alt="">
+        <?php if ($where): ?>
+            <p>No items match these filters.</p><a class="btn" href="/inventory/index.php">Clear filters</a>
+        <?php else: ?>
+            <p>Your inventory is empty.</p><a class="btn" href="/inventory/edit.php">Add the first item</a>
+        <?php endif; ?>
+    </div>
 <?php else: ?>
 <div class="card" style="padding: 0; overflow-x: auto;">
 <table class="data-table" style="margin:0;">

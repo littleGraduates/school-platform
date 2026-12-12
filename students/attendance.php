@@ -169,7 +169,7 @@ require __DIR__ . '/../includes/header.php';
     </details>
 
     <?php if (!$students): ?>
-    <div class="classroom-empty"><h2>No children in this view</h2><p><?= $ownClass ? 'No active students match your assigned class and grade.' : 'No active students match this class and grade.' ?></p><?php if ($canSeeAll && $ownClass): ?><a class="btn" href="/students/attendance.php?scope=all">Choose another class</a><?php endif; ?></div>
+    <div class="classroom-empty"><img class="school-spot" src="/assets/img/school-day.svg" alt=""><h2>No children in this view</h2><p><?= $ownClass ? 'No active students match your assigned class and grade.' : 'No active students match this class and grade.' ?></p><?php if ($canSeeAll && $ownClass): ?><a class="btn" href="/students/attendance.php?scope=all">Choose another class</a><?php endif; ?></div>
     <?php else: ?>
     <form method="post" id="attendanceForm">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="date" value="<?= e($date) ?>"><input type="hidden" name="grade" value="<?= e($grade) ?>"><input type="hidden" name="return_to" value="<?= e($attendanceUrl($date)) ?>">

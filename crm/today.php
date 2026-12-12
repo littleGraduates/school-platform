@@ -161,24 +161,36 @@ try {
         WHERE flag_reason IS NOT NULL AND reviewed_at IS NULL")->fetchColumn();
 } catch (Throwable $e) { /* table not migrated yet */ }
 
-$pageTitle = "Today — Admissions";
+$pageTitle = "Calls and visits — Admissions";
+$bodyClass = 'page-admission-calls';
+$queues = [
+    'overdue' => ['Overdue', $overdue, 'No overdue follow-ups.', 'clock'],
+    'today' => ['Due today', $today, 'No calls due today.', 'chat'],
+    'week' => ['Next 7 days', $week, 'No calls scheduled in the next 7 days.', 'calendar'],
+    'quiet' => ['Needs contact', $stagnant, 'No families waiting for contact.', 'users'],
+];
 require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="adm-views-row"><?= crm_views_nav('calls') ?></div>
 <div class="page-head">
     <div>
-        <h1>Today</h1>
-        <p class="muted">
-            <?= count($apptToday) ?> visit<?= count($apptToday) === 1 ? '' : 's' ?> today ·
-            <?= count($overdue) ?> overdue · <?= count($today) ?> due today ·
-            <?= count($week) ?> this week · <?= count($stagnant) ?> stagnant
-        </p>
+        <h1>Calls and visits</h1>
+        <p class="muted"><?= e(date('l, j F')) ?> · <?= count($apptToday) ?> school visit<?= count($apptToday) === 1 ? '' : 's' ?> today</p>
     </div>
     <div class="actionbar">
         <a class="btn" href="/crm/book_visit.php" target="_blank" title="The public booking page — open it to book on a parent's behalf">+ Book a visit</a>
-        <a class="btn" href="/crm/home.php">Admissions home</a>
+        <a class="btn btn-primary" href="/crm/edit.php">+ New inquiry</a>
     </div>
+</div>
+
+<div class="call-queues" id="call-overview">
+    <?php foreach ($queues as $key => [$label, $rows, , $icon]): ?>
+        <a href="#queue-<?= $key ?>">
+            <span><?= $navIcon($icon) ?><?= e($label) ?></span>
+            <strong><?= count($rows) ?><?= count($rows) === 100 ? '+' : '' ?></strong>
+        </a>
+    <?php endforeach; ?>
 </div>
 
 <?php if ($botToCheck > 0): ?>
@@ -189,8 +201,8 @@ require __DIR__ . '/../includes/header.php';
 </section>
 <?php endif; ?>
 
-<section class="card">
-    <h3>🗓️ School visits today <span class="muted small">(<?= count($apptToday) ?>)</span></h3>
+<section class="card visit-list">
+    <h3>School visits today <span class="muted small">(<?= count($apptToday) ?>)</span></h3>
     <?php if (!$apptToday): ?>
         <p class="muted">No visits booked for today.</p>
     <?php else: ?>
@@ -228,8 +240,8 @@ require __DIR__ . '/../includes/header.php';
 </section>
 
 <?php if ($apptUpcoming): ?>
-<section class="card">
-    <h3>📅 Visits in the next 7 days <span class="muted small">(<?= count($apptUpcoming) ?>)</span></h3>
+<section class="card visit-list">
+    <h3>Visits in the next 7 days <span class="muted small">(<?= count($apptUpcoming) ?>)</span></h3>
     <table class="table">
         <tbody>
         <?php foreach ($apptUpcoming as $a): ?>
@@ -255,12 +267,18 @@ require __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <?php
-function render_followup_card(string $heading, array $rows, string $emptyText, array $waVarsByFam, ?array $statusLabels = null): void
+function render_followup_card(string $key, string $heading, array $rows, string $emptyText, array $waVarsByFam): void
 {
     if (!$rows && $emptyText === '') return;
     ?>
-    <section class="card">
-        <h3><?= e($heading) ?> <span class="muted small">(<?= count($rows) ?>)</span></h3>
+    <section class="card call-queue" id="queue-<?= e($key) ?>" tabindex="-1">
+        <div class="queue-title">
+            <h3><?= e($heading) ?> <span class="muted small">(<?= count($rows) === 100 ? 'First 100' : count($rows) ?>)</span></h3>
+            <a href="#call-overview">Back to counts ↑</a>
+        </div>
+        <?php if ($key === 'quiet' && $rows): ?>
+            <p class="muted small">No contact in the last 7 days, or no first contact after 3 days.</p>
+        <?php endif; ?>
         <?php if (!$rows): ?>
             <p class="muted"><?= e($emptyText) ?></p>
         <?php else: ?>
@@ -293,10 +311,9 @@ function render_followup_card(string $heading, array $rows, string $emptyText, a
     <?php
 }
 
-render_followup_card('Overdue',     $overdue, 'No overdue follow-ups. Nice.',                        $waVarsByFam);
-render_followup_card('Due today',   $today,   'Nothing scheduled for today.',                       $waVarsByFam);
-render_followup_card('Due this week', $week,  'Nothing scheduled for the next 7 days.',             $waVarsByFam);
-render_followup_card('Stagnant',    $stagnant,'No stagnant inquiries — everyone is being chased.',  $waVarsByFam);
+foreach ($queues as $key => [$label, $rows, $emptyText]) {
+    render_followup_card($key, $label, $rows, $emptyText, $waVarsByFam);
+}
 ?>
 
 <?php if ($waTemplates): ?>

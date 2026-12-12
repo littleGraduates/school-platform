@@ -196,7 +196,7 @@ require __DIR__ . '/../includes/header.php';
     <p class="students-filter-context">Grade counts use your other filters.<?= $gradeFilter !== '' ? ' Showing ' . e($gradeFilter) . '.' : '' ?></p>
 
     <?php if (!$students): ?>
-        <div class="students-empty"><h2>No children match these filters</h2><p>Try another grade or clear your filters to see more children.</p><a class="btn" href="/students/index.php">Reset filters</a><?php if ($canEdit): ?> <a class="students-text-link" href="/students/add.php">Add a child</a><?php endif; ?></div>
+        <div class="students-empty"><img class="school-spot" src="/assets/img/school-day.svg" alt=""><h2>No children match these filters</h2><p>Try another grade or clear your filters to see more children.</p><a class="btn" href="/students/index.php">Reset filters</a><?php if ($canEdit): ?> <a class="students-text-link" href="/students/add.php">Add a child</a><?php endif; ?></div>
     <?php else: ?>
         <div class="students-table-wrap">
             <table class="students-table">

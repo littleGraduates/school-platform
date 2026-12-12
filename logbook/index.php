@@ -114,7 +114,7 @@ require __DIR__ . '/../includes/header.php';
 </details>
 
 <?php if (!$rows): ?>
-    <div class="empty"><p><?php if ($params): ?>No entries match these filters. <a href="/logbook/index.php">Clear filters</a>.<?php else: ?>No entries yet. <a href="/logbook/add.php">Add the first one</a>.<?php endif; ?></p></div>
+    <div class="empty"><img class="school-spot" src="/assets/img/school-supplies.svg" alt=""><p><?php if ($params): ?>No entries match these filters. <a href="/logbook/index.php">Clear filters</a>.<?php else: ?>No entries yet. <a href="/logbook/add.php">Add the first one</a>.<?php endif; ?></p></div>
 <?php else: ?>
     <ul class="log-list" role="list">
         <?php foreach ($rows as $r):
