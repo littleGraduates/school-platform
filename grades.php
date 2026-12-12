@@ -142,8 +142,7 @@ require __DIR__ . '/includes/header.php';
     <div>
         <h1>Grades</h1>
         <p class="muted">
-            One list, used by every module — students, assessment, admissions, fees,
-            attendance and reports all read from here.
+            Manage grade names and year-end promotions across the school.
         </p>
     </div>
     <div class="actionbar">
@@ -173,7 +172,7 @@ foreach ($rows as $g): ?>
 <?php endforeach; ?>
 
 <div class="card">
-    <table class="admin-table">
+    <table class="admin-table grade-editor">
         <thead>
             <tr>
                 <th>Order</th>
@@ -190,11 +189,11 @@ foreach ($rows as $g): ?>
                 <tr><td colspan="7" class="muted">No grades configured.</td></tr>
             <?php endif; ?>
             <?php foreach ($rows as $g): $fid = 'g' . (int)$g['id']; $n = $counts[$g['name']] ?? 0; ?>
-                <tr>
-                    <td><input form="<?= $fid ?>" name="sort_order" type="number" value="<?= (int)$g['sort_order'] ?>" style="width:5rem;" aria-label="Sort order"></td>
-                    <td><code><?= e($g['name']) ?></code></td>
-                    <td><input form="<?= $fid ?>" name="label" value="<?= e($g['label']) ?>" maxlength="80" aria-label="Label"></td>
-                    <td>
+                <tr class="grade-row">
+                    <td data-field="Order"><input form="<?= $fid ?>" name="sort_order" type="number" value="<?= (int)$g['sort_order'] ?>" style="width:5rem;" aria-label="Sort order"></td>
+                    <td class="grade-name"><code><?= e($g['name']) ?></code></td>
+                    <td data-field="Label"><input type="text" form="<?= $fid ?>" name="label" value="<?= e($g['label']) ?>" maxlength="80" aria-label="Label"></td>
+                    <td data-field="Promotes to">
                         <select form="<?= $fid ?>" name="promotes_to" aria-label="Promotes to">
                             <option value="">— stays put —</option>
                             <?php foreach ($allNames as $nm): if ($nm === $g['name']) continue; ?>
@@ -203,16 +202,16 @@ foreach ($rows as $g): ?>
                         </select>
                     </td>
                     <td><label class="checkbox"><input form="<?= $fid ?>" type="checkbox" name="is_active" value="1" <?= (int)$g['is_active'] === 1 ? 'checked' : '' ?>><span>Active</span></label></td>
-                    <td><?= $n > 0 ? (int)$n : '<span class="muted">—</span>' ?></td>
-                    <td style="white-space:nowrap;">
-                        <button form="<?= $fid ?>" class="btn btn-ghost" type="submit">Save</button>
+                    <td data-field="Students"><?= $n > 0 ? (int)$n : '<span class="muted">—</span>' ?></td>
+                    <td class="grade-actions">
+                        <button form="<?= $fid ?>" class="btn btn-ghost" aria-label="Save <?= e($g['name']) ?>" type="submit">Save</button>
                         <?php if ($n === 0): ?>
                             <form method="post" style="display:inline;"
                                   onsubmit="return confirm('Remove <?= e(addslashes($g['label'])) ?>?');">
                                 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="op" value="delete">
                                 <input type="hidden" name="id" value="<?= (int)$g['id'] ?>">
-                                <button class="link-btn" title="Remove">×</button>
+                                <button class="link-btn" title="Remove" aria-label="Remove <?= e($g['name']) ?>">Remove</button>
                             </form>
                         <?php endif; ?>
                     </td>

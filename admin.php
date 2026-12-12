@@ -342,13 +342,13 @@ require __DIR__ . '/includes/header.php';
                 <span class="muted small">Must be shared with the service account's <code>client_email</code> as Editor.</span>
             </div>
         </div>
-        <h3 style="margin:.8rem 0 .4rem;">External app URLs</h3>
-        <p class="muted small" style="margin-top:0;">Each external integration appears as a tile on the home dashboard for users you've granted the matching module to. Set the URL here, then assign the module on a user.</p>
+        <h3 id="external-apps" style="margin:.8rem 0 .4rem;">External app URLs</h3>
+        <p class="muted small" style="margin-top:0;">Set the address for each app, then grant access in Users &amp; access. Staff with access can find it under All apps.</p>
         <div class="row">
             <?php foreach (external_apps_registry() as $appKey => $appMeta): ?>
                 <div class="field" style="flex: 1 1 280px;">
-                    <label><?= e($appMeta['name']) ?> URL</label>
-                    <input type="url" name="<?= e($appMeta['settings_key']) ?>"
+                    <label for="external-<?= e($appKey) ?>"><?= e($appMeta['name']) ?> URL</label>
+                    <input type="url" id="external-<?= e($appKey) ?>" name="<?= e($appMeta['settings_key']) ?>"
                            value="<?= e(external_app_url($appKey)) ?>"
                            placeholder="https://…"
                            maxlength="255">

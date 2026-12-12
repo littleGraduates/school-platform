@@ -91,7 +91,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : 'Posting now to ' . $names . '. It can take a minute to appear.');
         redirect($self);
     } catch (RuntimeException $ex) {
-        flash_set('error', $ex->getMessage());
+        flash_set('error', $action === 'setup'
+            ? 'Social media setup failed. Check the Postiz address and account settings, then try again.'
+            : $ex->getMessage());
         $_SESSION['postiz_draft'] = ['content' => (string)($_POST['content'] ?? ''), 'channels' => (array)($_POST['channels'] ?? [])];
         redirect($self);
     }
@@ -104,7 +106,7 @@ if ($isAdmin && !postiz_configured() && postiz_base_url() !== '' && empty($_SESS
         postiz_auto_setup((string)app_setting('app_name', 'Little Graduates'));
         flash_set('ok', 'Social media is set up. Now connect the school\'s pages below.');
     } catch (RuntimeException $ex) {
-        flash_set('error', $ex->getMessage());
+        flash_set('error', 'Automatic setup failed. Check the Postiz address and account settings before retrying.');
     }
     redirect($self);
 }
@@ -158,9 +160,9 @@ $stateLabel = static function (string $s): array {
         <?php if (!$isAdmin): ?>
             <p>Social media isn't set up yet. Ask an admin to set it up.</p>
         <?php elseif (postiz_base_url() === ''): ?>
-            <p>Social media isn't set up yet. Add the Postiz address as <strong>Social Media URL</strong> in <a href="/admin.php#app-settings">App settings</a>, then come back here.</p>
+            <p>Social media isn't set up yet. Add the Postiz address as <strong>Social Media URL</strong> in <a href="/admin.php#external-postiz">App settings</a>, then come back here.</p>
         <?php else: ?>
-            <p>One step left: MTT sets up the school's social media account by itself. Nobody needs to sign up anywhere.</p>
+            <p>Review your <a href="/admin.php#external-postiz">Postiz settings</a>, then connect your school’s social media account.</p>
             <form method="post">
                 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="setup">
@@ -169,7 +171,10 @@ $stateLabel = static function (string $s): array {
         <?php endif; ?>
     </div>
 <?php elseif ($error !== ''): ?>
-    <div class="empty"><p><?= e($error) ?></p></div>
+    <div class="empty">
+        <p>Social media is unavailable right now. Try again in a few minutes.</p>
+        <?php if ($isAdmin): ?><a href="/admin.php#external-postiz">Check Postiz settings</a><?php endif; ?>
+    </div>
 <?php else: ?>
 
 <?php if (!$channels): ?>

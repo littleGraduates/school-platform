@@ -78,7 +78,7 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <h1>Welcome, <?= e(first_name($user['name'])) ?> 👋</h1>
+        <h1>Assessment</h1>
         <p class="muted">Current month: <strong><?= e(month_year_label($currentMonth)) ?></strong>
             · <?= count($students) ?> student<?= count($students) === 1 ? '' : 's' ?></p>
     </div>

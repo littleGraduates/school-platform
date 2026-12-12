@@ -40,26 +40,26 @@ require __DIR__ . '/header.php';
     </div>
     <?php if ($url !== ''): ?>
         <div class="actionbar external-open-top">
-            <a class="btn btn-primary" href="<?= e($openUrl) ?>" target="_blank" rel="noopener noreferrer">Open logged-in in new tab ↗</a>
+            <a class="btn btn-primary" href="<?= e($openUrl) ?>" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a>
         </div>
     <?php endif; ?>
 </div>
 
 <?php if ($url === ''): ?>
     <div class="empty">
-        <p>This app hasn't been configured yet. Set <code><?= e($meta['settings_key']) ?></code> in
-            <?php if (($user['role'] ?? '') === 'admin'): ?>
-                <a href="/admin.php#app-settings">App settings</a> to point it at your hosted URL.
-            <?php else: ?>
-                App settings — ask an admin to configure it.
-            <?php endif; ?>
-        </p>
+        <h2><?= e($meta['name']) ?> isn’t connected yet</h2>
+        <?php if ($user['role'] === 'admin'): ?>
+            <p>Add the <?= e($meta['name']) ?> URL in App settings to connect your school.</p>
+            <a class="btn btn-primary" href="/admin.php#external-<?= e($appKey) ?>">Open app settings</a>
+        <?php else: ?>
+            <p>Ask your school administrator to connect this app.</p>
+        <?php endif; ?>
     </div>
 <?php else: ?>
     <?php /* Phones: an embedded app inside this page is cramped and its
              sign-in is often blocked in a frame, so offer it full screen. */ ?>
     <div class="external-phone-open">
-        <p>On a phone, <?= e($meta['name']) ?> works best on its own screen, with room to read chats and type replies.</p>
+        <p>On a phone, <?= e($meta['name']) ?> opens in a new tab.</p>
         <a class="btn btn-primary" href="<?= e($openUrl) ?>" target="_blank" rel="noopener noreferrer">Open <?= e($meta['name']) ?> ↗</a>
     </div>
     <div class="external-frame-wrap">
@@ -71,7 +71,7 @@ require __DIR__ . '/header.php';
                 loading="lazy"></iframe>
         <p class="muted small" style="margin-top:.5rem;">
             If the panel above stays blank (some browsers block embedded logins), use
-            <a href="<?= e($openUrl) ?>" target="_blank" rel="noopener noreferrer">Open logged-in in new tab ↗</a> instead.
+            <a href="<?= e($openUrl) ?>" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a> instead.
         </p>
     </div>
 <?php endif; ?>

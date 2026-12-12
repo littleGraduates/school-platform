@@ -81,6 +81,8 @@ require __DIR__ . '/../includes/header.php';
     <?php endforeach; ?>
 </div>
 
+<details class="log-filters"<?= $params ? ' open' : '' ?>>
+<summary>Filters<?= $params ? ' · ' . count($params) . ' applied' : '' ?></summary>
 <form method="get" class="filter-row card">
     <div class="field">
         <label for="type">Type</label>
@@ -109,9 +111,10 @@ require __DIR__ . '/../includes/header.php';
         <a class="btn btn-ghost" href="/logbook/index.php">Reset</a>
     </div>
 </form>
+</details>
 
 <?php if (!$rows): ?>
-    <div class="empty"><p>No log entries match. <a href="/logbook/add.php">Add the first one</a>.</p></div>
+    <div class="empty"><p><?php if ($params): ?>No entries match these filters. <a href="/logbook/index.php">Clear filters</a>.<?php else: ?>No entries yet. <a href="/logbook/add.php">Add the first one</a>.<?php endif; ?></p></div>
 <?php else: ?>
     <ul class="log-list" role="list">
         <?php foreach ($rows as $r):

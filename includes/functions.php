@@ -155,8 +155,8 @@ function external_apps_registry(): array
 {
     return [
         'wacrm' => [
-            'name'        => 'WACRM',
-            'subtitle'    => 'WhatsApp CRM workspace',
+            'name'        => 'WhatsApp',
+            'subtitle'    => 'Shared inbox and contacts',
             'settings_key'=> 'wacrm_url',
             'route'       => '/wacrm/index.php',
             'tile_gradient' => 'linear-gradient(135deg, #25d366 0%, #128c7e 100%)',
@@ -171,7 +171,7 @@ function external_apps_registry(): array
             'svg'         => '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M8.5 6h7M8.5 18h7M6 8.5v7M18 8.5v7M8.3 7.7l2.4 2.4M15.7 7.7l-2.4 2.4M8.3 16.3l2.4-2.4M15.7 16.3l-2.4-2.4"/>',
         ],
         'postiz' => [
-            'name'        => 'Social Media',
+            'name'        => 'Social media',
             'subtitle'    => 'Write and schedule posts for the school pages',
             'settings_key'=> 'postiz_url',
             'route'       => '/postiz/index.php',
