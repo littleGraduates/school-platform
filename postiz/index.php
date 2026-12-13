@@ -2,7 +2,7 @@
 /**
  * postiz/index.php — Social media, built into MTT.
  *
- * Write a post once, add photos, tick the school's channels (Facebook,
+ * Create posts, Reels and Stories, tick the school's channels (Facebook,
  * Instagram, …) and post now or schedule it. Below: what's scheduled and
  * what went out recently. Everything goes through the school's Postiz
  * (includes/postiz.php); staff never leave MTT or sign in to Postiz.
@@ -20,10 +20,14 @@ $tz      = new DateTimeZone(date_default_timezone_get());
 $utc     = new DateTimeZone('UTC');
 $self    = '/postiz/index.php';
 
-const POSTIZ_MAX_PHOTOS = 4;
-const POSTIZ_MAX_BYTES  = 10 * 1024 * 1024;
+$photoLimit = postiz_file_limit(POSTIZ_PHOTO_BYTES);
+$videoLimit = postiz_file_limit(POSTIZ_VIDEO_BYTES);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > postiz_ini_limit('post_max_size')) {
+        flash_set('error', 'The upload is too large for this server. Choose a smaller file.');
+        redirect($self);
+    }
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     try {
@@ -45,8 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($action !== 'create') redirect($self);
 
+        $format = (string)($_POST['format'] ?? 'post');
         $content = trim(str_replace("\r\n", "\n", (string)($_POST['content'] ?? '')));
-        if ($content === '') throw new RuntimeException('Write something to post.');
+        if ($format === 'story' && $content !== '') throw new RuntimeException('Put Story text directly on your photo or video.');
+        if ($format === 'post' && $content === '') throw new RuntimeException('Write something to post.');
         if (mb_strlen($content) > 2200) throw new RuntimeException('Keep the post under 2,200 characters (Instagram\'s limit).');
 
         $picked = array_map('strval', (array)($_POST['channels'] ?? []));
@@ -54,6 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (postiz_integrations() as $ch) if (!$ch['disabled']) $byId[$ch['id']] = $ch;
         $channels = array_values(array_intersect_key($byId, array_flip($picked)));
         if (!$channels) throw new RuntimeException('Pick at least one channel.');
+
+        if (count($channels) !== count(array_unique($picked))) throw new RuntimeException('A page is no longer connected. Review the selected pages.');
+        foreach ($channels as $channel) postiz_settings_for($channel['identifier'], $format);
 
         $whenUtc = null;
         if (($_POST['when'] ?? 'now') === 'schedule') {
@@ -63,33 +72,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $whenUtc = $local->setTimezone($utc);
         }
 
-        // Photos: images only, a few per post, checked by content not name.
+        $uploads = postiz_validate_uploads($format, $_FILES['photos'] ?? [], $channels);
         $images = [];
-        $uploads = [];
-        $files  = $_FILES['photos'] ?? null;
-        if (is_array($files) && is_array($files['name'] ?? null)) {
-            $n = count($files['name']);
-            for ($i = 0; $i < $n; $i++) {
-                if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
-                if ($files['error'][$i] !== UPLOAD_ERR_OK) throw new RuntimeException('A photo did not upload. Try again.');
-                if (count($images) >= POSTIZ_MAX_PHOTOS) throw new RuntimeException('Add up to ' . POSTIZ_MAX_PHOTOS . ' photos per post.');
-                if ($files['size'][$i] > POSTIZ_MAX_BYTES) throw new RuntimeException('Each photo must be under 10 MB.');
-                $tmp  = $files['tmp_name'][$i];
-                $mime = (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmp);
-                $ext  = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
-                if ($ext === null || !is_uploaded_file($tmp)) throw new RuntimeException('Photos must be JPG, PNG or WebP.');
-                $uploads[] = [$tmp, $ext, $mime];
-            }
-        }
-        if (!$uploads && array_filter($channels, static fn($c) => str_starts_with($c['identifier'], 'instagram'))) {
-            throw new RuntimeException('Instagram needs at least one photo.');
-        }
-
-        // Validate the whole selection before sending any photos to Postiz.
         foreach ($uploads as [$tmp, $ext, $mime]) {
             $images[] = postiz_upload($tmp, 'lg-' . bin2hex(random_bytes(6)) . '.' . $ext, $mime);
         }
-        postiz_create_post($content, $channels, $whenUtc, $images);
+        postiz_create_post($content, $channels, $whenUtc, $images, $format);
         $names = implode(', ', array_map(static fn($c) => $c['name'], $channels));
         flash_set('ok', $whenUtc
             ? 'Scheduled for ' . $whenUtc->setTimezone($tz)->format('D j M, g:i A') . ' on ' . $names . '.'
@@ -101,6 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : $ex->getMessage());
         if ($action === 'create') {
             $_SESSION['postiz_draft'] = [
+                'format' => $format,
                 'content' => (string)($_POST['content'] ?? ''),
                 'channels' => (array)($_POST['channels'] ?? []),
                 'at' => ($_POST['when'] ?? '') === 'schedule' ? (string)($_POST['at'] ?? '') : '',
@@ -145,6 +134,8 @@ if (postiz_configured()) {
     }
 }
 
+$format = in_array($draft['format'] ?? '', ['reel', 'story'], true) ? $draft['format'] : 'post';
+$hasMeta = (bool)array_intersect(POSTIZ_META, array_column($channels, 'identifier'));
 $defaultAt = (new DateTimeImmutable('tomorrow 10:00', $tz))->format('Y-m-d\TH:i');
 $minAt     = (new DateTimeImmutable('+3 minutes', $tz))->format('Y-m-d\TH:i');
 if (($draft['at'] ?? '') >= $minAt) $defaultAt = $draft['at'];
@@ -164,7 +155,7 @@ $stateLabel = static function (string $s): array {
 <div class="page-head social-head">
     <div>
         <h1>Social media</h1>
-        <p class="muted"><?= $channels ? 'Choose your pages, add photos and set a time.' : 'Share school updates with families.' ?></p>
+        <p class="muted"><?= $channels ? 'Share a post, Reel or Story with families.' : 'Share school updates with families.' ?></p>
     </div>
     <?php if ($channels && $isAdmin): ?><a class="btn btn-ghost" href="#connect-page">Connect another page</a><?php endif; ?>
 </div>
@@ -197,21 +188,39 @@ $stateLabel = static function (string $s): array {
 <?php if ($channels): ?>
 <form method="post" class="social-compose" enctype="multipart/form-data">
     <div class="card social-fields">
-        <h2>Create a post</h2>
-        <?php if (!empty($draft['hadPhotos'])): ?><p class="flash flash-error">Choose your photos again before submitting.</p><?php endif; ?>
+        <h2 id="sc-heading">Create a post</h2>
+        <?php if ($hasMeta): ?>
+        <fieldset class="sc-formats" hidden>
+            <legend>Format</legend>
+            <div>
+            <?php foreach ([
+                'post' => ['Post', 'M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M15 8h.1'],
+                'reel' => ['Reel', 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M3 9h18 M8 3l3 6 M14 3l3 6 M10 12l5 3-5 3z'],
+                'story' => ['Story', 'M12 2a10 10 0 1 1-9.5 13 M2 11l.5-2 M5 5l2-1.5 M12 8v8 M8 12h8'],
+            ] as $type => [$label, $icon]): ?>
+                <label><input type="radio" name="format" value="<?= $type ?>" <?= $type === $format ? 'checked' : '' ?>>
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="<?= $icon ?>"/></svg>
+                    <?= $label ?>
+                </label>
+            <?php endforeach; ?>
+            </div>
+        </fieldset>
+        <?php endif; ?>
+        <?php if (!empty($draft['hadPhotos'])): ?><p class="flash flash-error"><?= $format === 'post' ? 'Choose your photos again before submitting.' : 'Choose your file again before submitting.' ?></p><?php endif; ?>
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="action" value="create">
-        <div class="field">
-            <label for="sc-content">Post</label>
-            <textarea id="sc-content" name="content" rows="5" maxlength="2200" required
+        <div class="field" id="sc-caption">
+            <label for="sc-content" id="sc-caption-label">Post</label>
+            <textarea id="sc-content" name="content" rows="3" maxlength="2200" required
                       placeholder="What happened at school today?"><?= e((string)$draft['content']) ?></textarea>
             <span id="sc-length" class="muted small"></span>
         </div>
         <div class="field">
-            <label for="sc-photos">Photos</label>
+            <label for="sc-photos" id="sc-media-label">Photos</label>
             <input id="sc-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple
-                   data-limit="<?= POSTIZ_MAX_PHOTOS ?>" data-bytes="<?= POSTIZ_MAX_BYTES ?>" aria-describedby="sc-help sc-error">
-            <div class="muted small" id="sc-help">Up to <?= POSTIZ_MAX_PHOTOS ?> JPG, PNG or WebP photos, 10 MB each. Instagram needs a photo.</div>
+                   data-limit="<?= POSTIZ_MAX_PHOTOS ?>" data-bytes="<?= $photoLimit ?>" data-video="<?= $videoLimit ?>" data-total="<?= min(POSTIZ_VIDEO_BYTES, postiz_ini_limit('post_max_size') - 65536) ?>" data-seconds="<?= POSTIZ_STORY_SECONDS ?>" aria-describedby="sc-help sc-error">
+            <div class="muted small" id="sc-help">Up to <?= POSTIZ_MAX_PHOTOS ?> JPG, PNG or WebP photos, <?= round($photoLimit / 1048576, 1) ?> MB each. Instagram needs a photo.</div>
+            <button class="btn btn-ghost btn-small" id="sc-remove" type="button" hidden>Remove media</button>
             <div id="sc-error" role="alert"></div>
         </div>
         <fieldset class="social-channels">
@@ -219,12 +228,13 @@ $stateLabel = static function (string $s): array {
             <?php foreach ($channels as $ch):
                 $checked = !$draft['channels'] || in_array($ch['id'], (array)$draft['channels'], true); ?>
                 <label class="social-opt social-channel">
-                    <input type="checkbox" name="channels[]" data-platform="<?= e(postiz_platform_label($ch['identifier'])) ?>" value="<?= e($ch['id']) ?>" <?= $checked ? 'checked' : '' ?>>
+                    <input type="checkbox" name="channels[]" data-meta="<?= in_array($ch['identifier'], POSTIZ_META, true) ? 1 : 0 ?>" data-platform="<?= e(postiz_platform_label($ch['identifier'])) ?>" value="<?= e($ch['id']) ?>" <?= $checked ? 'checked' : '' ?>>
                     <?php if ($ch['picture'] !== ''): ?><img src="<?= e($ch['picture']) ?>" alt="" width="24" height="24" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
                     <span><?= e($ch['name']) ?> <span class="muted small"><?= e(postiz_platform_label($ch['identifier'])) ?></span></span>
                 </label>
             <?php endforeach; ?>
         </fieldset>
+        <p id="sc-network-help" class="small muted" hidden>Reels and Stories are available for Instagram and Facebook only.</p>
         <fieldset class="social-when">
             <legend>When · <?= e($tz->getName()) ?></legend>
             <label class="social-opt"><input type="radio" name="when" value="now"> <span>Post now</span></label>
@@ -239,8 +249,9 @@ $stateLabel = static function (string $s): array {
         <h2>Preview</h2>
         <div class="sc-byline"><img src="/assets/img/logo.png" alt="" width="42" height="42"><div><strong><?= e(app_name()) ?></strong><div id="sc-to" class="small muted"></div></div></div>
         <div id="sc-gallery"></div>
+        <p id="sc-media-info" class="muted small" role="status"></p>
         <p id="sc-copy"></p>
-        <p class="small muted">Only use photos cleared for public sharing.</p>
+        <p class="small muted">Only use photos and videos cleared for public sharing.</p>
     </aside>
 </form>
 <?php endif; ?>
@@ -298,7 +309,7 @@ $stateLabel = static function (string $s): array {
                     <strong><?= e($p['t']->setTimezone($tz)->format('D j M, g:i A')) ?></strong>
                     · <?= e($p['channel'] ?: postiz_platform_label($p['identifier'])) ?>
                     <span class="pill <?= e($tone) ?>"><?= e($label) ?></span>
-                    <p class="social-text"><?= nl2br(e(mb_strimwidth($p['content'], 0, 280, '…'))) ?></p>
+                    <p class="social-text"><?= $p['story'] ? 'Story' : (nl2br(e(mb_strimwidth($p['content'], 0, 280, '…'))) ?: 'Media post') ?></p>
                 </div>
                 <form method="post" onsubmit="return confirm('Remove this post from the schedule?');">
                     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
@@ -323,7 +334,7 @@ $stateLabel = static function (string $s): array {
                     <strong><?= e($p['t']->setTimezone($tz)->format('D j M, g:i A')) ?></strong>
                     · <?= e($p['channel'] ?: postiz_platform_label($p['identifier'])) ?>
                     <span class="pill <?= e($tone) ?>"><?= e($label) ?></span>
-                    <p class="social-text"><?= nl2br(e(mb_strimwidth($p['content'], 0, 280, '…'))) ?></p>
+                    <p class="social-text"><?= $p['story'] ? 'Story' : (nl2br(e(mb_strimwidth($p['content'], 0, 280, '…'))) ?: 'Media post') ?></p>
                 </div>
             </li>
         <?php endforeach; ?>

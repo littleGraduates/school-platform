@@ -60,6 +60,22 @@ try {
     check($body['posts'][1]['settings'] === ['__type' => 'instagram', 'post_type' => 'post'], 'instagram needs post_type');
     check($body['posts'][1]['value'][0]['image'] === [$img] && $body['posts'][1]['value'][0]['content'] === 'Sports day!', 'content + image');
 
+    $clip = ['id' => 'clip', 'path' => 'https://pz.example/uploads/clip.mp4'];
+    postiz_create_post('', [$ch[0], $ch[1]], $when->setTimezone(new DateTimeZone('UTC')), [$clip], 'story');
+    foreach (end($calls)[2]['posts'] as $post) {
+        check($post['settings']['post_type'] === 'story' && $post['value'][0]['content'] === '', 'caption-free Story');
+        check($post['value'][0]['image'] === [$clip], 'Story shares one uploaded MP4');
+    }
+    postiz_create_post('School day', [$ch[0], $ch[1]], null, [$clip], 'reel');
+    $reels = end($calls)[2]['posts'];
+    check($reels[0]['settings'] === ['__type'=>'facebook'] && $reels[1]['settings']['post_type'] === 'post', 'single MP4 Reel settings');
+    check($reels[1]['value'][0]['image'] === [$clip], 'MP4 supplied as media');
+    check(postiz_settings_for('instagram-standalone','story')['post_type'] === 'story', 'standalone Story');
+    foreach ([['x','story'], ['linkedin','reel'], ['facebook','invalid']] as [$provider,$format]) {
+        $failed = false;
+        try { postiz_settings_for($provider, $format); } catch (RuntimeException $e) { $failed = true; }
+        check($failed, 'unsupported format or network rejected');
+    }
     postiz_create_post('Now', [$ch[0]], null);
     check(end($calls)[2]['type'] === 'now', 'post now');
 

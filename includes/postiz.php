@@ -4,7 +4,7 @@
  * (self-hosted social media scheduler) Public API.
  *
  * Staff never see Postiz itself: /postiz/index.php is a native MTT page
- * that lists the connected channels, uploads photos, schedules posts and
+ * that lists the connected channels, uploads media, schedules posts and
  * shows what's queued, all through this client. Postiz is only opened by
  * an admin to connect the social accounts (Facebook, Instagram, …).
  *
@@ -17,6 +17,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/postiz_media.php';
 
 function postiz_base_url(): string
 {
@@ -121,10 +122,15 @@ function postiz_platform_label(string $identifier): string
     return $map[$identifier] ?? ucfirst(str_replace('-', ' ', $identifier));
 }
 
-/** Platform settings Postiz requires per post (the minimum for a normal feed post). */
-function postiz_settings_for(string $identifier): array
+/** Postiz detects Reels by a single MP4 in a non-Story post. */
+function postiz_settings_for(string $identifier, string $format = 'post'): array
 {
+    if (!in_array($format, ['post', 'reel', 'story'], true)) throw new RuntimeException('Choose Post, Reel or Story.');
+    if ($format !== 'post' && !in_array($identifier, POSTIZ_META, true)) {
+        throw new RuntimeException('Choose only Instagram or Facebook for Reels and Stories.');
+    }
     $s = ['__type' => $identifier];
+    if ($format === 'story') return $s + ['post_type' => 'story'];
     switch ($identifier) {
         case 'instagram':
         case 'instagram-standalone':
@@ -137,12 +143,15 @@ function postiz_settings_for(string $identifier): array
     return $s;
 }
 
-/** Upload one photo; returns ['id' => …, 'path' => …]. */
+/** Upload one media file; returns ['id' => …, 'path' => …]. */
 function postiz_upload(string $tmpPath, string $filename, string $mime): array
 {
     $file = new CURLFile($tmpPath, $mime, $filename);
     $res  = postiz_request('POST', '/upload', ['__multipart' => ['file' => $file]], 120);
-    if (empty($res['id']) || empty($res['path'])) throw new RuntimeException('Postiz did not accept the photo.');
+    if (empty($res['id']) || empty($res['path'])) throw new RuntimeException('Postiz did not accept the file.');
+    if ($mime === 'video/mp4' && !preg_match('~\.mp4$~i', (string)parse_url($res['path'], PHP_URL_PATH))) {
+        throw new RuntimeException('Postiz could not recognise this video. Export it as MP4 and try again.');
+    }
     return ['id' => (string)$res['id'], 'path' => (string)$res['path']];
 }
 
@@ -151,14 +160,14 @@ function postiz_upload(string $tmpPath, string $filename, string $mime): array
  * $channels: list of integrations (from postiz_integrations()).
  * $whenUtc: null = publish now, otherwise DateTimeImmutable in UTC.
  */
-function postiz_create_post(string $content, array $channels, ?DateTimeImmutable $whenUtc, array $images = []): array
+function postiz_create_post(string $content, array $channels, ?DateTimeImmutable $whenUtc, array $images = [], string $format = 'post'): array
 {
     $posts = [];
     foreach ($channels as $ch) {
         $posts[] = [
             'integration' => ['id' => $ch['id']],
             'value'       => [['content' => $content, 'image' => array_values($images)]],
-            'settings'    => postiz_settings_for($ch['identifier']),
+            'settings'    => postiz_settings_for($ch['identifier'], $format),
         ];
     }
     $date = ($whenUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.000\Z');
@@ -183,9 +192,12 @@ function postiz_list_posts(DateTimeImmutable $fromUtc, DateTimeImmutable $toUtc)
     $out  = [];
     foreach ((array)$rows as $p) {
         if (!is_array($p) || empty($p['id'])) continue;
+        $settings = $p['settings'] ?? [];
+        if (is_string($settings)) $settings = json_decode($settings, true);
         $integ = is_array($p['integration'] ?? null) ? $p['integration'] : [];
         $out[] = [
             'id'         => (string)$p['id'],
+            'story'      => ($settings['post_type'] ?? '') === 'story',
             'group'      => (string)($p['group'] ?? ''),
             'content'    => trim(strip_tags(str_replace(['<br>', '<br/>', '</p>'], "\n", (string)($p['content'] ?? '')))),
             'date'       => (string)($p['publishDate'] ?? $p['date'] ?? ''),
