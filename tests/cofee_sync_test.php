@@ -29,11 +29,12 @@ CREATE TABLE fee_cofee_runs(id INTEGER PRIMARY KEY,branch_key,fy_start,as_of,dig
 $dir=sys_get_temp_dir().'/cf-'.bin2hex(random_bytes(8));
 mkdir($dir,0700);
 try {
+    ['yearly'=>$year,'joining'=>$join,'aftercare'=>$care]=CF_GROUPS;
     $sample=['id'=>'A','name'=>'Asha Shah','mobile'=>'+91 9000000001','admission_number'=>'001',
-        'branch_id'=>'school','groups'=>[['name'=>'Termly'],['name'=>'Joining']]];
+        'branch_id'=>'school','groups'=>[['name'=>$year,'member_status'=>'active'],['name'=>$join,'is_member_active'=>true],['name'=>$care,'membership_status'=>'Active'],['name'=>'Test']]];
     $page=static fn($rows)=>['ok'=>true,'data'=>['data'=>$rows,'total'=>2]];
-    $live=cf_live_members('school',fn($n)=>$page([$n?array_replace($sample,['id'=>'B','groups'=>[]]):$sample]));
-    cf_test(count($live)===2 && $live[0]['group']==='Termly|Joining' && $live[0]['phone']==='9000000001','Read all member pages and groups');
+    $live=cf_live_members('school',fn($n)=>$page([$n?array_replace($sample,['id'=>'B','groups'=>[['name'=>$year,'member_status'=>'active']]]):$sample]));
+    cf_test(count($live)===4 && $live[0]['group']===$year && $live[0]['phone']==='9000000001','Read all member pages and groups');
     [$school]=cf_local($db);
     $current=cf_collect(['members'=>$live],$school,[],'2025-04-01','2025-04-05');
     cf_test($current['stats']['matched']===0 && $current['stats']['review']===1,'Distinct CoFee IDs with identical details require review');
@@ -41,24 +42,33 @@ try {
     cf_reject(fn()=>cf_live_members('other',fn($n)=>$page([$sample])),'Reject membership from another branch');
     cf_reject(fn()=>cf_live_members('school',fn($n)=>$page($n?[]:[$sample])),'Reject truncated roster');
     cf_reject(fn()=>cf_live_members('school',fn($n)=>['ok'=>false,'status'=>401]),'Expired integration cannot be mistaken for an empty roster');
+    $unsupported=array_replace($sample,['active'=>true,'groups'=>[['name'=>$year,'status'=>'active']]]);
+    cf_reject(fn()=>cf_live_members('school',fn($n)=>$page([$unsupported])),'Branch and group flags cannot substitute for membership status');
+    cf_test(cf_group(' Yearly 2026-2027 ')===$year && cf_group('Aftercare 26-27 - Closed')===null,'Match full group names with dash variants only');
+    cf_test(!cf_membership_status('Inactive') && !cf_membership_status('false'),'Explicit inactive status');
+    cf_reject(fn()=>cf_membership_status('paid'),'Payment status is not membership');
+    cf_test(cf_match(['name'=>'Reena Test','phone'=>'','admission'=>'003'],$school)[2]===[],'No withdrawn school candidates');
     $paths=[];
     foreach (CF_FILES as $k=>$_) $paths[$k]=$dir.'/'.$k.'.csv';
-    $mh=['Name','Primary Number','Group','Admission Number','Total Due','Total Collected'];
+    $mh=['Name','Primary Number','Group','Admission Number','Status'];
     $members=[
-        ['Asha Shah - Parent','9000000001',"Joining, Aftercare",'001','500','2000'],
-        ['Ravi Shah','919000000001','Termly','','0','0'],
-        ['Unknown','9000000001','Termly','','0','0'],
-        ['Reena Test','','','003','',''],
-        ['Alex Smith','9000000004','Aftercare','','0','0'],
+        ['Asha Shah - Parent','9000000001',$join,'001','Active'],
+        ['Asha Shah - Parent','9000000001','Aftercare 26-27','001','Active'],
+        ['Ravi Shah','919000000001',$year,'','Active'],
+        ['Unknown','9000000001',$year,'','Active'],
+        ['Reena Test','',$year,'003','Active'],
+        ['Alex Smith','9000000004',$care,'','Active'],
+        ['Asha Shah - Parent','9000000001',$year,'001','Inactive'],
+        ['Former Member','9000000099',$year,'009','Inactive'],
     ];
     $h=['Name','Phone Number','Admission Number','Group Name','Currency','Total Amount','Amount Paid','Status','Invoice ID',
         'Transaction ID','Remaining Amount','Branch Name','Paid On','Due On','Payment Link Generated Date','Settled On','Amount Paid Till Date','Type'];
-    $a=['Asha Shah - Parent','9000000001','001','Joining','INR','2,000','1,000.50','Partially Paid','I1','T1','500','School',
+    $a=['Asha Shah - Parent','9000000001','001',$join,'INR','2,000','1,000.50','Partially Paid','I1','T1','500','School',
         '03/04/2025','01 Apr 2025','1 Apr 2025','04-04-2025','1500','Group'];
     $b=array_replace($a,[6=>'499.50',9=>'T2',12=>'2025-04-04']);
     $c=array_replace($a,[6=>'100',7=>'Paid',8=>'I0',9=>'T3',10=>'0',13=>'2025-03-31',14=>'2025-03-31',15=>'']);
     $d=array_replace($a,[0=>'Extra',1=>'9000000099',2=>'',3=>'',5=>'50',6=>'50',7=>'Paid',8=>'',9=>'T4',10=>'0',13=>'',14=>'',15=>'',16=>'50',17=>'Quick Collect']);
-    $e=array_replace($a,[3=>'Aftercare',5=>'25',6=>'',7=>'Pending',8=>'I2',9=>'',10=>'25',12=>'',15=>'',16=>'']);
+    $e=array_replace($a,[3=>$care,5=>'25',6=>'',7=>'Pending',8=>'I2',9=>'',10=>'25',12=>'',15=>'',16=>'']);
     cf_csv($paths['members'],$mh,$members);
     cf_csv($paths['paid'],$h,[$a,$b,$c,$d]);
     cf_csv($paths['generated'],$h,[$a,$b,$e]);
@@ -66,6 +76,13 @@ try {
     cf_csv($paths['settled'],$h,[$a,$b]);
     $run=static fn(bool $apply=false)=>cf_sync($db,$paths,'School','2025-04-05',$apply);
     $count=static fn()=>(int)$db->query('SELECT COUNT(*) FROM fee_cofee_runs')->fetchColumn();
+    cf_csv($paths['members'],array_slice($mh,0,4),[array_slice($members[0],0,4)]);
+    cf_reject(fn()=>$run(true),'Reject branch-wide list without membership status');
+    cf_csv($paths['members'],$mh,[$members[0],$members[1]]);
+    cf_reject(fn()=>$run(true),'Reject missing group');
+    cf_csv($paths['members'],$mh,[...$members,array_replace($members[2],[4=>'Inactive'])]);
+    cf_reject(fn()=>$run(true),'Reject conflicting membership statuses');
+    cf_csv($paths['members'],$mh,$members);
     $preview=$run();
     cf_test($count()===0,'Dry run saves nothing');
     cf_test(cf_start('2026-03-31')==='2025-04-01' && cf_start('2026-04-01')==='2026-04-01','April rollover');
@@ -73,12 +90,30 @@ try {
     cf_reject(fn()=>cf_date('31/04/2025'),'Invalid date');
     cf_reject(fn()=>cf_amount('1,2.99'),'Malformed rupees');
     $s=$preview['stats'];
-    cf_test($s['rows']===5 && $s['received']===165000 && $s['due']===52500,'Four reports, split payment, Quick Collect, prior-year invoice, one balance per invoice');
-    cf_test($s['local_confirmed']===1 && $s['unrecorded']===3,'Split local receipt matched once');
-    cf_test($s['review']===4 && $s['matched']===2 && $s['school_only']===2,'Shared parent number, extra, inactive, absent, and ambiguous children');
+    cf_test($s['rows']===4 && $s['received']===160000 && $s['due']===52500,'Four reports, split payment, excluded Quick Collect, prior-year invoice, one balance per invoice');
+    cf_test($s['local_confirmed']===1 && $s['unrecorded']===2,'Split local receipt matched once');
+    cf_test($s['review']===3 && $s['matched']===2 && $s['school_only']===2,'Shared parent number, extra, inactive, absent, and ambiguous children');
     $asha=array_values(array_filter($preview['people'],fn($p)=>$p['student']===1))[0];
     cf_test(count($asha['groups'])===2 && $asha['received']===160000 && $asha['due']===52500,'Multiple groups for one child');
     cf_test(!str_contains(cf_json($preview),'9000000001'),'No raw phone number stored');
+    cf_test($s['active_groups']===[$year=>3,$care=>2,$join=>1] && $s['inactive']===2 && $s['members']===5,'Count memberships separately and deduplicate children');
+    $excluded=[
+        array_replace($c,[3=>$year,9=>'InactiveHere']),
+        array_replace($c,[0=>'Former Member',1=>'9000000099',2=>'009',3=>$year,9=>'FormerTx']),
+        array_replace($c,[3=>'Test',9=>'TestTx']),
+        array_replace($c,[0=>'Missing',3=>$care,9=>'NotListed']),
+        array_replace($c,[17=>'Quick Collect',9=>'QuickTx'])
+    ];
+    cf_csv($paths['paid'],$h,[$a,$b,$c,$d,...$excluded]);
+    $filtered=$run();
+    cf_test($filtered['stats']['unassigned']===1 && $filtered['rows']===$preview['rows'] && !str_contains(cf_json($filtered),'Former Member'),'Inactive, other groups and payment-only identities cannot enter snapshot or totals');
+    cf_csv($paths['paid'],$h,[$a,$b,$c,$d]);
+    $files=[];
+    foreach (CF_GROUPS as $k=>$label) {
+        $files[]=$file=$dir.'/'.$k.'.csv';
+        cf_csv($file,$mh,array_filter($members,fn($r)=>cf_group($r[2])===$label));
+    }
+    cf_test(cf_sync($db,['members'=>$files]+$paths,'School','2025-04-05')['people']===$preview['people'],'Three group files produce the same unique children');
     $bad=cf_sync($db,$paths,'School','2025-04-05',true,null,['received'=>123]);
     cf_test(count($bad['blocks'])===1 && !$count(),'Block failed dashboard check');
     cf_test($s['by_link']===150000 && $s['missing_views']===0,'Link date and paid date measured independently');
@@ -93,13 +128,13 @@ try {
     cf_test((bool)$run(true)['blocks'] && $count()===1,'Missing transaction stops replacement');
     cf_csv($paths['paid'],$h,[$a,$a,$b,$d,$c]);
     $duplicate=$run()['stats'];
-    cf_test($duplicate['received']===165000 && $duplicate['flagged_rows']===1,'Duplicate payment reported and counted once');
+    cf_test($duplicate['received']===160000 && $duplicate['flagged_rows']===1,'Duplicate payment reported and counted once');
     cf_csv($paths['paid'],$h,[$a,$b,$c,$d,array_replace($c,[6=>'101'])]);
     $conflict=$run()['stats'];
-    cf_test($conflict['received']===155000 && $conflict['flagged_rows']===2,'Conflicting transaction ID excluded');
-    cf_csv($paths['paid'],$h,[$a,$b,$c,array_replace($d,[7=>'Refunded'])]);
+    cf_test($conflict['received']===150000 && $conflict['flagged_rows']===2,'Conflicting transaction ID excluded');
+    cf_csv($paths['paid'],$h,[$a,$b,array_replace($c,[7=>'Refunded']),$d]);
     $refund=$run()['stats'];
-    cf_test($refund['received']===160000 && $refund['flagged_rows']===1,'Refunds routed for review');
+    cf_test($refund['received']===150000 && $refund['flagged_rows']===1,'Refunds routed for review');
     cf_csv($paths['paid'],$h,[array_replace($a,[11=>'Different'])]);
     cf_reject(fn()=>$run(true),'Wrong branch');
     cf_csv($paths['paid'],$h,[array_replace($a,[12=>'2025-03-31'])]);
@@ -117,6 +152,16 @@ try {
     }
     $db->exec("UPDATE fee_payments SET amount='999.50' WHERE invoice_id=11");
     cf_test($run(true)['stats']['flagged_rows']===1 && $count()===2,'Changed local receipt flagged with old snapshot preserved');
+    $old=cf_previous($db,'School','2025-04-01');
+    $changed=$members;
+    unset($changed[1]);
+    cf_csv($paths['members'],$mh,$changed);
+    cf_test((bool)$run(true)['blocks'] && $count()===2,'Disappearing group membership blocks replacement');
+    $changed[] = array_replace($members[1],[4=>'Inactive']);
+    cf_csv($paths['members'],$mh,$changed);
+    $next=$run(true);
+    cf_test($next['action']==='Saved' && $next['stats']['due']===50000 && $next['stats']['members']===5 && $count()===3,'Confirmed group deactivation removes only that membership and its balance');
+    cf_test(cf_previous($db,'School','2025-04-01',$old['id'])===$old,'Earlier snapshot unchanged');
     cf_test($db->query('SELECT COUNT(*) FROM students')->fetchColumn()===5 && $db->query('SELECT COUNT(*) FROM fee_invoices')->fetchColumn()===2 && $db->query('SELECT COUNT(*) FROM fee_payments')->fetchColumn()===2,'No student or ledger inserts');
 } finally {
     foreach (glob($dir.'/*') as $path) unlink($path);

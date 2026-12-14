@@ -5,7 +5,7 @@ require_once __DIR__.'/xlsx.php';
 
 // Use the ungrouped Collection Report. A payment, invoice and settlement
 // can fall into three different financial years.
-const CF_FILES = ['members'=>'Members List','paid'=>'Paid Date','due'=>'Due Date',
+const CF_FILES = ['members'=>'Group member lists','paid'=>'Paid Date','due'=>'Due Date',
     'generated'=>'Payment Link Generated Date','settled'=>'Settled Date'];
 const CF_DATE_COLUMNS = ['paid'=>'paid on','due'=>'due on','generated'=>'payment link generated date','settled'=>'settled on'];
 
@@ -16,6 +16,37 @@ function cf_start(string $asOf): string {
 function cf_normal(string $value): string {
     return mb_strtolower(trim(preg_replace('/\s+/u',' ',$value)));
 }
+// Only a per-group membership can establish eligibility for these reports.
+const CF_GROUPS = [
+    'yearly'=>'Yearly 2026–2027',
+    'aftercare'=>'Aftercare 26–27',
+    'joining'=>'Joining Group 2026–27',
+];
+function cf_group(string $label): ?string {
+    $normal=static fn(string $s)=>preg_replace('/\s*[-‐‑‒–—−]\s*/u','-',cf_normal($s));
+    foreach (CF_GROUPS as $group) if ($normal($label)===$normal($group)) return $group;
+    return null;
+}
+
+function cf_membership_status(mixed $status): bool {
+    if (is_bool($status)) return $status;
+    return match (is_scalar($status)?cf_normal((string)$status):'') {
+        'active','1','true'=>true,
+        'inactive','in-active','deactivated','archived','deleted','0','false'=>false,
+        default=>throw new DomainException('Missing or unknown membership status. Export Status from each group’s Members tab.')
+    };
+}
+
+function cf_read_rosters(array|string $paths,string $start,string $end,string $branch): array {
+    $paths=(array)$paths;
+    fa_check(count($paths)>=1 && count($paths)<=count(CF_GROUPS),'Select the three group exports or one combined roster.');
+    $rows=[];
+    foreach ($paths as $path) {
+        $rows=array_merge($rows,cf_read($path,'members',$start,$end,$branch));
+    }
+    return $rows;
+}
+
 function cf_header(string $field): string {
     $k=cf_normal(preg_replace('/[^a-zA-Z0-9]+/',' ',$field));
     return match ($k) {
@@ -25,7 +56,7 @@ function cf_header(string $field): string {
         'group','groups','group names'=>'group name',
         'paid date'=>'paid on','due date'=>'due on','settled date'=>'settled on',
         'link generated date'=>'payment link generated date',
-        'payment status'=>'status','payment mode'=>'paid via',
+        'payment mode'=>'paid via',
         'transaction id no'=>'transaction id',default=>$k
     };
 }
@@ -104,9 +135,17 @@ function cf_sheet(string $path): array {
 function cf_read(string $path,string $kind,string $start,string $end,string $branch): array {
     [$headers,$rows]=cf_sheet($path);
     $headers=array_map('cf_header',$headers);
+    if ($kind==='members') {
+        $headers=array_map(static fn($field)=>match ($field) {
+            'member status','membership status','group member status','is active'=>'status',default=>$field
+        },$headers);
+    } else {
+        $headers=array_map(static fn($field)=>$field==='payment status'?'status':$field,$headers);
+    }
     fa_check(count($headers)===count(array_unique($headers)),'Duplicate report columns.');
     $required=['name','phone number','group name','admission number'];
-    if ($kind!=='members') {
+    if ($kind==='members') $required[]='status';
+    else {
         $required=array_merge($required,['currency','total amount','amount paid','status','invoice id',
             'transaction id','remaining amount','branch name'],array_values(CF_DATE_COLUMNS));
     }
@@ -123,8 +162,8 @@ function cf_read(string $path,string $kind,string $start,string $end,string $bra
             $item=['name'=>$r['name'],'phone'=>$phone,'admission'=>$r['admission number'],'group'=>$r['group name']];
             if ($kind==='members') {
                 fa_check($item['name']!=='','Missing member name.');
-                $item['roster_due']=cf_amount($r['total due']??'');
-                $item['roster_collected']=cf_amount($r['total collected']??'');
+                fa_check(cf_group($item['group'])!==null,'Expected one of the three selected groups per row. Export from Groups → Members.');
+                $item['active']=cf_membership_status($r['status']);
             } else {
                 fa_check(cf_normal($r['branch name'])===cf_normal($branch),'Wrong branch.');
                 fa_check(in_array(strtoupper($r['currency']),['INR','₹'],true),'Expected INR.');

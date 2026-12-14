@@ -37,6 +37,7 @@ function cf_match(array $person,array $children): array {
     $number=cf_normal($person['admission']);
     $sameName=$sameNumber=$samePhone=[];
     foreach ($children as $id=>$child) {
+        if (!$child['active']) continue;
         if ($name!=='' && $name===cf_normal($child['name'])) $sameName[]=$id;
         if ($number!=='' && $number===cf_normal($child['admission'])) $sameNumber[]=$id;
         if (strlen($person['phone'])===10 && in_array($person['phone'],$child['phones'],true)) $samePhone[]=$id;
@@ -47,36 +48,50 @@ function cf_match(array $person,array $children): array {
         return [null,$possible?'Conflicting or insufficient identifiers':'No school match',$possible];
     }
     $id=$exact[0];
-    if (!$children[$id]['active']) return [null,'Inactive or withdrawn child',[$id]];
     return [$id,$number!==''?'Name and admission number':'Name and parent phone',$possible];
 }
 function cf_key(array $row): string {
     return hash('sha256',cf_json([cf_normal($row['name']),$row['phone'],cf_normal($row['admission'])]));
 }
 function cf_person(array $row): array {
-    return array_intersect_key($row,array_flip(['name','phone','admission','roster_due','roster_collected']))+
+    return array_intersect_key($row,array_flip(['name','phone','admission']))+
         ['groups'=>[],'activity'=>[],'issues'=>[],'received'=>0,'due'=>0,'roster'=>false];
 }
 function cf_collect(array $sets,array $children,array $payments,string $start,string $end): array {
-    $people=$rows=$transactions=$invoices=$duplicates=[];
+    $people=$rows=$transactions=$invoices=$roster=[];
+    $counts=array_fill_keys(array_values(CF_GROUPS),0);
+    $inactive=0;
     foreach ($sets['members'] as $r) {
+        $group=cf_group($r['group']);
+        if (!$group) continue;
+        fa_check(is_bool($r['active']??null),'Missing group membership status.');
         $key=cf_key($r);
+        fa_check(!isset($roster[$group][$key]) || $roster[$group][$key]['active']===$r['active'],
+            'Conflicting active and inactive entries in '.$group.'. Check the group export.');
+        $repeated=isset($roster[$group][$key]);
+        $roster[$group][$key]=$r;
+        if (!$r['active']) {
+            if (!$repeated) $inactive++;
+            continue;
+        }
+        if (!$repeated) $counts[$group]++;
         $people[$key]??=cf_person($r);
         $people[$key]['roster']=true;
-        foreach (preg_split('/\s*[,;|\r\n]+\s*/u',$r['group'],-1,PREG_SPLIT_NO_EMPTY) as $g) $people[$key]['groups'][$g]=true;
-        $hash=hash('sha256',cf_json($r));
-        if (isset($duplicates[$hash]) || !empty($r['ambiguous'])) $people[$key]['issues'][]='Repeated roster identity';
-        $duplicates[$hash]=true;
+        $people[$key]['groups'][$group]=true;
+        if ($repeated || !empty($r['ambiguous'])) $people[$key]['issues'][]='Repeated roster identity';
     }
-    $roster=$people;
+    foreach ($counts as $group=>$count) fa_check($count>0,'Missing active members for '.$group.'. Include all three group files.');
+    $unassigned=[];
     foreach (CF_DATE_COLUMNS as $kind=>$_) {
         foreach ($sets[$kind]??[] as $r) {
+            $group=cf_group($r['group']);
+            if (!$group || str_contains(cf_normal($r['type']),'quick')) continue;
+            $r['group']=$group;
             $key=cf_key($r);
-            if (!isset($roster[$key])) {
-                // Join reports missing an admission number or phone only on
-                // one unique, corroborated roster identity.
+            if (!isset($roster[$group][$key])) {
+                // Inactive members still disambiguate siblings but cannot receive rows.
                 $possible=[];
-                foreach ($roster as $k=>$p) {
+                foreach ($roster[$group] as $k=>$p) {
                     if (cf_child($r['name'])!==cf_child($p['name']) || !$r['name']) continue;
                     $shared=false;
                     foreach (['phone','admission'] as $field) {
@@ -86,9 +101,13 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
                     }
                     if ($shared) $possible[]=$k;
                 }
-                if (count($possible)===1) $key=$possible[0];
+                if (count($possible)!==1) {
+                    $unassigned[$group][$key]=true;
+                    continue;
+                }
+                $key=$possible[0];
             }
-            $people[$key]??=cf_person($r);
+            if (!$roster[$group][$key]['active']) continue;
             $hash=hash('sha256',cf_json($r));
             $rows[$hash]??=$r+['person'=>$key,'sources'=>[],'issues'=>[]];
             $rows[$hash]['sources'][$kind]=($rows[$hash]['sources'][$kind]??0)+1;
@@ -99,7 +118,6 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
     $linked=[];
     foreach ($people as $key=>&$person) {
         [$id,$reason,$possible]=cf_match($person,$children);
-        if (!$person['roster']) $person['issues'][]='Missing from member list';
         if ($id && $person['phone']!=='' && $children[$id]['phones'] &&
             !in_array($person['phone'],$children[$id]['phones'],true)) $person['issues'][]='Check parent phone';
         if ($id===null) $person['issues'][]=$reason;
@@ -111,7 +129,8 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
         if (count($keys)>1) foreach ($keys as $k) $people[$k]['issues'][]='Several CoFee identities for one child';
         foreach ($keys as $k) if ($people[$k]['issues']) $people[$k]['student']=null;
     }
-    $stats=['members'=>count($roster),'roster_rows'=>count($sets['members']),'matched'=>0,'review'=>0,
+    $stats=['active_groups'=>$counts,'inactive'=>$inactive,'unassigned'=>array_sum(array_map('count',$unassigned)),
+        'members'=>count($people),'roster_rows'=>array_sum($counts),'matched'=>0,'review'=>0,
         'invoices'=>count($invoices),'transactions'=>count($transactions),'received'=>0,'due'=>0,
         'by_link'=>0,'missing_views'=>0,'local_confirmed'=>0,'unrecorded'=>0,'flagged_rows'=>0,'rows'=>count($rows)];
     $groups=[];
@@ -221,20 +240,29 @@ function cf_previous(PDO $db,string $branch,string $start,?int $id=null): ?array
     return json_decode($result['snapshot'],true,32,JSON_THROW_ON_ERROR)+
         ['id'=>(int)$result['id'],'digest'=>$result['digest'],'created'=>$result['created_at']];
 }
-function cf_coverage(array $report,?array $before): array {
+function cf_coverage(array $report,?array $before,array $members=[]): array {
     $issues=[];
     if ($report['stats']['missing_views']) $issues[]='Some rows are missing from a required date filter. Refresh all four exports together.';
     if (!$before) return $issues;
     if ($before['end']>$report['end']) $issues[]='A newer report already exists.';
+    // Earlier branch-wide comparisons have a different scope. Preserve their history.
+    if (array_keys($before['stats']['active_groups']??[])!==array_values(CF_GROUPS)) return $issues;
+    $inactive=[];
+    foreach ($members as $r) {
+        if ($r['active']===false) $inactive[cf_key($r)][cf_group($r['group'])]=true;
+    }
+    $missing=0;
+    foreach ($before['people'] as $key=>$p) {
+        $now=$report['people'][$key]['groups']??[];
+        $missing+=count(array_diff($p['groups'],$now,array_keys($inactive[$key]??[])));
+    }
+    if ($missing) $issues[]=$missing.' active memberships missing or changed. Export all members with Status to verify deactivations.';
+    $prior=array_filter($before['rows'],static fn($r)=>!isset($inactive[$r['person']][$r['group']]));
     foreach (['invoice','tx'] as $field) {
-        $old=array_unique(array_column($before['rows'],$field));
+        $old=array_unique(array_column($prior,$field));
         $missing=array_diff($old,array_column($report['rows'],$field),['']);
         if ($missing) $issues[]=count($missing).' previously seen '.($field==='tx'?'transactions':'invoices').' missing.';
     }
-    $old=array_filter($before['people'],static fn($p)=>$p['roster']);
-    $now=array_filter($report['people'],static fn($p)=>$p['roster']);
-    $missing=count(array_diff_key($old,$now));
-    if ($missing) $issues[]=$missing.' roster identities missing or changed.';
     return $issues;
 }
 function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=false,?int $actor=null,array $checks=[]): array {
@@ -245,7 +273,9 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
     foreach (CF_FILES as $kind=>$label) {
         fa_check(isset($paths[$kind]),'Missing report · '.$label);
         try {
-            $sets[$kind]=cf_read($paths[$kind],$kind,$start,$end,$branch);
+            $sets[$kind]=$kind==='members'
+                ?cf_read_rosters($paths[$kind],$start,$end,$branch)
+                :cf_read($paths[$kind],$kind,$start,$end,$branch);
         } catch (DomainException $e) {
             throw new DomainException($label.' · '.$e->getMessage());
         }
@@ -258,20 +288,14 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
         $db->beginTransaction();
         [$children,$payments]=cf_local($db);
         $result=cf_collect($sets,$children,$payments,$start,$end);
-        unset($sets);
+        fa_check((bool)$result['rows'],'No collection records matched active members in the selected groups. Check the exports.');
         $result['branch']=trim($branch);
         $before=cf_previous($db,$branch,$start);
         $json=cf_json($result);
         fa_check(strlen($json)<12000000,'Report exceeds the snapshot limit.');
         $digest=hash('sha256',$json);
-        $result['blocks']=cf_coverage($result,$before);
-        if ($before && $result['blocks']) {
-            foreach ($before['people'] as $key=>$old) {
-                if ($old['roster'] && empty($result['people'][$key]['roster'])) {
-                    $result['missing'][]=$old['name'].' · '.$old['admission'];
-                }
-            }
-        }
+        $result['blocks']=cf_coverage($result,$before,$sets['members']);
+        unset($sets);
         foreach ($checks as $field=>$expected) {
             $label=['members'=>'roster size','received'=>'paid date','by_link'=>'link generated date'][$field];
             if ($result['stats'][$field]!==$expected) $result['blocks'][]='Control total mismatch · '.$label;
