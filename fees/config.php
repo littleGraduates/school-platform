@@ -12,6 +12,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/fees.php';
 
 require_admin();
+require_once __DIR__.'/../includes/fee_schedule.php';
 
 $fields = [
     ['key' => 'admission_fee',     'label' => 'Admission / Registration Fee',    'default' => 7500],
@@ -31,17 +32,30 @@ $fields = [
     ['key' => 'payment_due_day',   'label' => 'Monthly Payment Due Day (e.g. 5 = before 5th)', 'default' => 5],
 ];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+foreach (['early','full','halfDay','fullDay','registration','after','evening'] as $code) {
+    $fields[]=['key'=>'account_'.$code,'label'=>FA_LABELS[$code].' · fee accounts','default'=>FA_GUIDE[$code]];
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['_section']??'')==='rates') {
     csrf_check();
     $pdo = db();
     foreach ($fields as $f) {
-        $val = (string)(int)($_POST[$f['key']] ?? $f['default']);
+        $n=filter_var($_POST[$f['key']]??'',FILTER_VALIDATE_INT);
+        $max=match($f['key']) { 'grace_days'=>60,'payment_due_day'=>31,default=>999999 };
+        if ($n===false || $n<($f['key']==='payment_due_day'?1:0) || $n>$max) {
+            flash_set('error','Check the value for '.$f['label'].'. No rates changed.');
+            redirect('/fees/config.php');
+        }
+    }
+    $pdo->beginTransaction();
+    foreach ($fields as $f) {
+        $val = (string)(int)$_POST[$f['key']];
         $pdo->prepare("
             INSERT INTO app_settings (setting_key, setting_value)
             VALUES (:k, :v)
             ON DUPLICATE KEY UPDATE setting_value = :v2
         ")->execute([':k' => 'fee_' . $f['key'], ':v' => $val, ':v2' => $val]);
     }
+    $pdo->commit();
     app_setting_clear_cache();
     flash_set('ok', 'Fee configuration saved. The calculator and parent guide now use the new amounts.');
     redirect('/fees/config.php');
@@ -51,9 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['_section'] ?? '') === 'cofee') {
     csrf_check();
     $pdo = db();
+    $pdo->beginTransaction();
     $cofeeFields = ['cofee_org_id', 'cofee_branch_id', 'cofee_token'];
     foreach ($cofeeFields as $k) {
         $val = trim((string)($_POST[$k] ?? ''));
+        if (($k==='cofee_token' && $val==='') || !isset($_POST[$k])) continue;
         $pdo->prepare("
             INSERT INTO app_settings (setting_key, setting_value)
             VALUES (:k, :v)
@@ -63,13 +79,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['_section'] ?? '') === 'cof
     // Also save group IDs so the wizard can link directly.
     $groupFields = ['cofee_group_joining', 'cofee_group_monthly', 'cofee_group_weekly', 'cofee_group_quarterly', 'cofee_group_ukg'];
     foreach ($groupFields as $k) {
-        $val = trim((string)($_POST[$k] ?? ''));
+        if (!isset($_POST[$k])) continue;
+        $val = trim((string)$_POST[$k]);
         $pdo->prepare("
             INSERT INTO app_settings (setting_key, setting_value)
             VALUES (:k, :v)
             ON DUPLICATE KEY UPDATE setting_value = :v2
         ")->execute([':k' => $k, ':v' => $val, ':v2' => $val]);
     }
+    $pdo->commit();
     app_setting_clear_cache();
     flash_set('ok', 'CoFee API settings saved.');
     redirect('/fees/config.php#cofee');
@@ -81,36 +99,47 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <h1>Fee Configuration</h1>
-        <p class="muted">Edit the amounts used by the <a href="/fees_calculator.php" target="_blank">public fee calculator</a> and the parent fee guide.</p>
+        <a href="/fees/?view=plans">← Fee settings</a><h1>School rates</h1>
+        <p class="muted">New accounts start from these rates. Existing accounts keep their agreed amounts. Shared rates also apply to the <a href="/fees_calculator.php" target="_blank">public fee calculator</a> and the parent fee guide.</p>
     </div>
     <div class="actionbar">
         <a class="btn" href="/fees_calculator.php" target="_blank">Preview calculator</a>
     </div>
 </div>
 
-<form method="post" class="card">
+<link rel="stylesheet" href="/assets/css/fee-accounts.css?v=<?= filemtime(__DIR__.'/../assets/css/fee-accounts.css') ?>">
+<form method="post" class="fa">
+    <input type="hidden" name="_section" value="rates">
     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-
-    <table class="data-table">
-        <thead><tr><th>Fee component</th><th style="width:10rem;">Amount (INR)</th></tr></thead>
-        <tbody>
-            <?php foreach ($fields as $f): ?>
-                <tr>
-                    <td><label for="<?= e($f['key']) ?>"><?= e($f['label']) ?></label></td>
-                    <td>
-                        <input id="<?= e($f['key']) ?>" name="<?= e($f['key']) ?>"
-                               type="number" min="0" step="1"
-                               value="<?= (int)fee_int($f['key'], $f['default']) ?>">
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-
-    <div class="actions" style="margin-top: 1rem;">
-        <button class="btn btn-primary" type="submit">Save all</button>
-    </div>
+    <?php
+    $groups=[
+        'School fees'=>['school_fee_monthly','monthly_billing','quarterly_rate','ukg_readiness'],
+        'Joining and annual fees'=>['admission_fee','starter_kit','resource_renewal'],
+        'Weekday care'=>['account_early','care_enrichment','account_full'],
+        'On-demand days'=>['account_halfDay','account_fullDay'],
+        'External daycare'=>['account_registration','account_after','account_evening'],
+        'Payment terms'=>['grace_days','late_fee'],
+        'Calculator only'=>['weekly_rate','daycare_monthly','care_rest','care_fullday','payment_due_day'],
+    ];
+    $byKey=array_column($fields,null,'key');
+    foreach ($groups as $heading=>$keys): ?>
+    <section class="fa-card">
+        <h2><?= e($heading) ?></h2>
+        <?php if ($heading==='Payment terms'): ?><small>Prepaid and non-refundable. Absences do not reduce fees. Only admins can approve exceptions.</small>
+        <?php elseif ($heading==='School fees'): ?><small>Monthly payments include the base fee and monthly add-on. Quarterly billing uses the quarter rate.</small>
+        <?php elseif ($heading==='Calculator only'): ?><small>These options are used for estimates and do not generate charges on fee accounts.</small><?php endif; ?>
+        <div class="fa-fields">
+        <?php foreach ($keys as $key): $f=$byKey[$key]; ?>
+            <label><?= e(str_replace(' · fee accounts','',$f['label'])) ?><?= in_array($key,['grace_days','payment_due_day'],true)?'':' (₹)' ?>
+                <input id="<?= e($key) ?>" name="<?= e($key) ?>" type="number" required
+                       min="<?= $key==='payment_due_day'?1:0 ?>" max="<?= match($key){'grace_days'=>60,'payment_due_day'=>31,default=>999999} ?>"
+                       step="1" value="<?= (int)fee_int($key,$f['default']) ?>">
+            </label>
+        <?php endforeach; ?>
+        </div>
+    </section>
+    <?php endforeach; ?>
+    <div class="fa-actions"><button class="primary" type="submit">Save school rates</button><a href="/fees/?view=plans">Cancel</a></div>
 </form>
 
 <section class="card" id="cofee">
@@ -131,7 +160,7 @@ require __DIR__ . '/../includes/header.php';
                 </tr>
                 <tr>
                     <td><label for="cofee_token">JWT Token</label></td>
-                    <td><input id="cofee_token" name="cofee_token" type="password" value="<?= e((string)app_setting('cofee_token', '')) ?>" placeholder="eyJ... (from localStorage)"></td>
+                    <td><input id="cofee_token" name="cofee_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved token"></td>
                 </tr>
             </tbody>
         </table>

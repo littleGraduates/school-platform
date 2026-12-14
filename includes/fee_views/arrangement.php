@@ -3,9 +3,10 @@ $setup=!$active;
 if ($setup && !$a) {
     $start=$student['joining_date']?:$today;
     if ($start<fa_day($today,'-1 year') || $start>fa_day($today,'+1 year')) $start=$today;
-    $a=fa_setup(['planId'=>0,'start'=>$start,'pack'=>'school','frequency'=>'quarter','care'=>'none','allowDays'=>1]
+    $a=fa_setup(['planId'=>-1,'start'=>$start,'pack'=>strtolower($student['grade'])==='daycare'?'external':'school','frequency'=>'quarter','care'=>'none','allowDays'=>1]
         + (!$legacy['n'] && $start>=$today?['joining'=>1]:[]),$today,$plans);
 }
+if ($setup && $a['planId']===-1) $a['rates']=$plans[-1]['rates'];
 $rates=$a['rates'];
 ?>
 <form method="post" class="fa-columns" data-arrangement="<?= $setup?'setup':'change' ?>">
@@ -25,6 +26,7 @@ $rates=$a['rates'];
 <label>Billing start<input required name="start" type="date" value="<?= e($a['start']) ?>"></label>
 <label>Programme<select name="pack"><option value="school">Montessori school</option><option value="external" <?= $a['pack']==='external'?'selected':'' ?>>External daycare</option></select></label>
 </div>
+<input type="hidden" name="schoolHash" value="<?= hash('sha256',fa_json($plans[-1]['rates'])) ?>">
 <label>Rate card<select name="planId"><?php foreach ($plans as $pid=>$plan): ?>
 <option value="<?= $pid ?>" data-rates="<?= e(fa_json($plan['rates'])) ?>" <?= $pid===$a['planId']?'selected':'' ?>><?= e($plan['name']) ?></option>
 <?php endforeach; ?></select></label>

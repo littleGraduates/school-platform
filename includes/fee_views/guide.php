@@ -27,6 +27,7 @@ foreach (['Today','Upcoming','Paid and waived'] as $i=>$title) {
         if (($row['left']?($row['on']<=$today?0:1):2)!==$i) continue;
         $detail=fa_short($row['on']);
         if (str_starts_with($key,'care-')) $detail.=' · '.$row['detail'];
+        if (!empty($row['discount']) && !str_starts_with($key,'care-')) $detail.=' · less '.fa_rupees($row['discount']).' approved adjustment';
         if ($row['left']) $detail.=' · pay by '.fa_short($row['until']);
         if ($row['paid'] && $row['left']) $detail.=' · '.fa_rupees($row['paid']).' already covered';
         if ($row['credit']) $detail.=' · less '.fa_rupees($row['credit']).' care credit';
@@ -37,6 +38,6 @@ foreach ($bill['moves'] as [$from,$to,$amt]) fa_line('Care credit toward '.$bill
 foreach (fa_query("SELECT description FROM fee_account_events WHERE student_id=? AND event_type='credit' ORDER BY id DESC",[$studentId]) as $credit): ?>
 <p class="green"><?= e($credit['description']) ?></p>
 <?php endforeach; ?>
-<p>Recurring fees are prepaid with <?= $a['rates']['grace'] ?> days of grace. A <?= fa_rupees($a['rates']['late']*100) ?> late fee applies once per overdue month. Day bookings are due the day before care.</p>
+<p>Fees are prepaid and non-refundable. Recurring charges have <?= $a['rates']['grace'] ?> days of grace. A <?= fa_rupees($a['rates']['late']*100) ?> late fee applies once per overdue month. Day bookings are due the day before care.</p>
 <small>Amounts cover this fee plan. Separate invoices are excluded.</small>
 </section></main></body></html>

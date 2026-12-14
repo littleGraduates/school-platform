@@ -22,21 +22,22 @@ foreach ($events as $event) if ($event['event_type']==='credit' && substr($event
 foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] && $event['receipt_key']): ?>
 <section class="fa-card fa-success"><h2><?= e($event['description']) ?></h2><?php fa_receipt_link($event,$student); ?></section>
 <?php endif; ?>
-<div class="fa-months" aria-label="Charges by month">
+<details class="fa-timeline"><summary>Monthly breakdown</summary><div class="fa-months" aria-label="Charges by month">
 <?php foreach ($months as $ym=>$month): ?>
 <div class="<?= $ym===substr($today,0,7)?'current':'' ?>"><small><?= fa_date($ym.'-01')->format('M Y') ?></small><b><?= fa_rupees($month['total']) ?></b>
 <small class="<?= !$month['left']?'green':'' ?>"><?= !$month['left']?'✓ Settled':fa_rupees($month['left']).' left' ?></small></div>
-<?php endforeach; ?></div>
+<?php endforeach; ?></div></details>
 <div class="fa-columns">
 <section class="fa-card">
 <nav class="fa-nav" aria-label="Account details"><?php foreach (['account'=>'Charges','payments'=>'Payments','history'=>'History'] as $key=>$label): ?>
-<a href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>" <?= $view===$key?'aria-current="page"':'' ?>><?= $label ?></a>
+<a data-desk href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>" <?= $view===$key?'aria-current="page"':'' ?>><?= $label ?></a>
 <?php endforeach; ?></nav>
 <?php if ($view==='account'): ?>
 <h2>Due now · <?= fa_rupees($bill['due']) ?></h2>
 <?php if (!$bill['due']): ?><p class="green">Nothing due today.</p><?php endif; ?>
 <?php foreach (['Due now','Upcoming','Settled & waived'] as $group=>$heading):
-    if ($group) echo '<h3>'.$heading.'</h3>';
+    if ($group===2) echo '<details><summary>Settled &amp; waived</summary>';
+    elseif ($group) echo '<h3>'.$heading.'</h3>';
     foreach ($bill['rows'] as $key=>$row):
         if (($row['left']?($row['on']<=$today?0:1):2)!==$group) continue;
         $detail=[fa_short($row['on']),$row['detail']];
@@ -47,7 +48,7 @@ foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] &
     endforeach;
     if (!$group && $bill['pending'] && $admin): ?>
     <form method="post" class="fa-actions"><?php fa_hidden($sid,$revision); ?><button name="op" value="issue">Issue <?= $bill['pending'] ?> due charge(s)</button><small>Collection also posts dues to the ledger.</small></form>
-    <?php endif; endforeach; ?>
+    <?php endif; endforeach; ?></details>
 <?php else: ?>
 <?php $seen=false; foreach ($events as $event):
     if ($view==='payments' && !$event['receipt_key']) continue;
@@ -61,6 +62,7 @@ endif; ?></article>
 <?php endforeach; if (!$seen): ?><p>No payments recorded yet.</p><?php endif; endif; ?>
 </section>
 <aside>
+<?php require __DIR__.'/attendance.php'; ?>
 <section class="fa-card">
 <h2>Fee arrangement</h2>
 <p><?= e($a['plan']) ?> · from <?= fa_short($a['start']) ?></p>
@@ -72,7 +74,7 @@ foreach ($a['changes'] as $when=>$code) if ($when>$today) fa_line(FA_LABELS[$cod
 foreach ($bill['moves'] as [$source,$target,$value]) fa_line('Credit toward '.$bill['rows'][$target]['label'],fa_rupees($value),'From '.$bill['rows'][$source]['label'],'green');
 if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bill['credits'])));
 ?>
-<small><?= $a['rates']['grace'] ?> days of grace · <?= fa_rupees($a['rates']['late']*100) ?> late fee once per overdue month</small>
+<small>Prepaid · non-refundable · <?= $a['rates']['grace'] ?> days of grace · <?= fa_rupees($a['rates']['late']*100) ?> late fee once per overdue month</small>
 </section>
 <section class="fa-card"><h2>Parent statement</h2>
 <p class="fa-message" data-message><?= e(implode("\n",$explanation)) ?></p>
@@ -85,3 +87,5 @@ if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bi
 <a href="/fees/cofee_enroll.php?student_id=<?= $sid ?>">Open in CoFee wizard →</a>
 <p><a href="/money.php">Money overview →</a></p></section>
 </aside></div>
+
+<?php if ($admin) require __DIR__.'/adjust.php'; ?>

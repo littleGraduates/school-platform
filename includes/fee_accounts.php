@@ -11,7 +11,15 @@ function fa_name(array $s): string { return trim($s['first_name'].' '.$s['last_n
 function fa_json(array $value): string { return json_encode($value,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE); }
 function fa_decode(string $value): array { return json_decode($value,true,32,JSON_THROW_ON_ERROR); }
 function fa_plans(): array {
-    $plans = [0=>['name'=>'2026–27 · Parent Fee Guide','rates'=>FA_GUIDE]];
+    $fs=fee_structure();
+    $rates=[
+        'quarter'=>$fs['quarterlyRate'],'monthly'=>$fs['schoolFeeMonthly']+$fs['monthlyBilling'],
+        'ukg'=>$fs['ukgReadiness'],'grace'=>$fs['graceDays'],'late'=>$fs['lateFee'],
+        'admission'=>$fs['admission'][0]['amount'],'kit'=>$fs['admission'][1]['amount'],
+        'renewal'=>$fs['admission'][2]['amount'],'mid'=>$fs['carePlans']['enrichment']['monthly'],
+    ];
+    foreach (array_diff_key(FA_GUIDE,$rates) as $code=>$default) $rates[$code]=fee_int('account_'.$code,$default);
+    $plans = [-1=>['name'=>'School rates','rates'=>$rates],0=>['name'=>'2026–27 · Parent Fee Guide','rates'=>FA_GUIDE]];
     foreach (fa_query('SELECT * FROM fee_plans ORDER BY id DESC') as $plan) {
         $plans[$plan['id']] = ['name'=>$plan['name'],'rates'=>fa_decode($plan['rates'])];
     }
@@ -95,7 +103,7 @@ function fa_issue(int $id,int $uid,string $today,array $bill,array $ledger,array
     foreach ($bill['rows'] as $key=>$row) {
         $amount = fa_decimal($row['amount']);
         if (isset($ledger[$key])) {
-            if (str_starts_with($key,'care-') && ($ledger[$key]['amount']!==$amount || $ledger[$key]['notes']!==$row['detail'])) {
+            if ((isset($row['discount']) || str_starts_with($key,'care-')) && ($ledger[$key]['amount']!==$amount || $ledger[$key]['notes']!==$row['detail'])) {
                 fa_query('UPDATE fee_invoices SET title=?,amount=?,notes=? WHERE id=?',
                     [$row['label'],$amount,$row['detail'],$ledger[$key]['id']]);
             }
@@ -111,13 +119,24 @@ function fa_issue(int $id,int $uid,string $today,array $bill,array $ledger,array
         if (!isset($ledger[$to])) continue;
         $event = fa_event($id,$uid,'credit',fa_rupees($value).' credit from '.$bill['rows'][$from]['label'].' applied to '.$bill['rows'][$to]['label']);
         foreach ([$from=>-$value,$to=>$value] as $key=>$amt) {
-            fa_entry((int)$ledger[$key]['id'],$event,$uid,$amt,$today,'other','Care credit');
+            fa_entry((int)$ledger[$key]['id'],$event,$uid,$amt,$today,'other','Fee credit');
         }
     }
 }
 function fa_split(array $input,array $bill): array {
     $total = fa_money_input($input,'total');
     $split = [];
+    if (($input['allocation']??'')==='oldest') {
+        $remaining=$total;
+        foreach ($bill['rows'] as $key=>$row) {
+            if (!$remaining) break;
+            if (!$row['left']) continue;
+            $split[$key]=min($remaining,$row['left']);
+            $remaining-=$split[$key];
+        }
+        fa_check($remaining===0 && $total>0,'Enter a positive amount within outstanding and upcoming charges.');
+        return $split;
+    }
     foreach ($input['split'] ?? [] as $key=>$value) {
         if ($value==='') continue;
         $amt = fa_amount($value);
@@ -259,6 +278,9 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
     if (!$active) {
         fa_check(in_array($op,['activate','draft'],true),'Set up fees first.');
         $a=fa_setup($input,$today,$plans);
+        if ($a['planId']===-1) {
+            fa_check(($input['schoolHash']??'')===hash('sha256',fa_json($a['rates'])),'School rates changed. Review the latest amounts.');
+        }
         $active=$op==='activate';
         fa_check(!$active || (isset($input['reviewed']) && (!fa_legacy($id)['n'] || isset($input['legacy']))),'Review rates and any earlier invoices first.');
         $next=$active?'collect':'children';
@@ -266,6 +288,9 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
     } else {
         $a=fa_decode($record['arrangement']);
         switch ($op) {
+            case 'adjust':
+                [$a,$desc,$refund]=fa_adjust($a,$input,$today,$ledger);
+                break;
             case 'change':
                 [$a,$before,$after,$refund]=fa_amendment($a,$input,$today,$ledger);
                 $desc=FA_LABELS[$input['care']].' from '.fa_short($input['on']).' · '.fa_text($input,'reason',250);

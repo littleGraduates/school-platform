@@ -1,22 +1,21 @@
 <?php
 if ($view==='plans'): ?>
-<div class="fa-head"><div><h1>Fee plans</h1><small>Reusable rate cards for new accounts. Each child keeps their agreed rates.</small></div>
-<a href="/fees/tools.php">Calculator rates →</a></div>
-<p class="fa-note">The 2026–27 card comes from the uploaded guide. Check it against your calculator before use. Saving a card leaves calculator rates and existing accounts unchanged.
-<?php if ($admin): ?><a href="?view=plans&amp;source=calculator">Start with school settings →</a><?php endif; ?></p>
+<div class="fa-head"><div><h1>Fee settings</h1><small>New accounts start with school rates. Active plans keep the amounts approved at setup.</small></div>
+<?php if ($admin): ?><a href="/fees/config.php" class="fa-btn primary">Edit school rates</a><?php endif; ?></div>
+<div class="fa-settings-links">
+<a href="#cards"><strong>Rate cards</strong><small>School, daycare, optional services</small></a>
+<a href="?view=care"><strong>Care register</strong><small>Bookings and centre closures</small></a>
+<a href="/fees/tools.php"><strong>Parent tools</strong><small>Calculator, guides and CoFee</small></a>
+<?php if ($admin): ?><a href="/fees/config.php#cofee"><strong>Payment settings</strong><small>CoFee connection and groups</small></a><?php endif; ?>
+</div>
+<div class="fa-card"><h2>Payment terms</h2>
+Prepaid and non-refundable. Absences never change a bill automatically. Only an administrator can approve an exception from a child’s account.
+<small>Open the child and choose Adjust fees to reduce, waive or pause a charge, give credit, record a refund or add a service.</small></div>
+<h2 id="cards">Rate cards</h2>
 <?php
-if ($admin) {
-    $configured=fee_structure();
-    $plans[-1]=['name'=>'New card from calculator settings','rates'=>[
-        'quarter'=>$configured['quarterlyRate'],'monthly'=>$configured['schoolFeeMonthly']+$configured['monthlyBilling'],
-        'ukg'=>$configured['ukgReadiness'],'grace'=>$configured['graceDays'],'late'=>$configured['lateFee'],
-        'admission'=>$configured['admission'][0]['amount'],'kit'=>$configured['admission'][1]['amount'],
-        'renewal'=>$configured['admission'][2]['amount'],'mid'=>$configured['carePlans']['enrichment']['monthly']
-    ]+FA_GUIDE];
-}
 foreach ($plans as $pid=>$card): ?>
-<details class="fa-card" <?= $pid===((($_GET['source']??'')==='calculator' && $admin)?-1:0)?'open':'' ?>><summary><?= e($card['name']) ?> · <?= fa_rupees(100*$card['rates']['quarter']) ?> per quarter</summary>
-<?php if ($pid===-1): ?><p class="fa-note">School, joining, renewal, UKG, grace, late and 3:30 pm rates come from school settings. Other care hours differ. Review the remaining guide rates before saving.</p><?php endif; ?>
+<details class="fa-card" <?= $pid===-1?'open':'' ?>><summary><?= e($card['name']) ?> · <?= fa_rupees(100*$card['rates']['quarter']) ?> per quarter</summary>
+<?php if ($pid===-1): ?><small>Default for new children. Shared amounts come from school settings. Additional care slots use the guide until configured. Save a copy for a different programme.</small><?php endif; ?>
 <form method="post">
 <?php fa_hidden();
 foreach (['School & readiness'=>['quarter','monthly','ukg'],'Weekday care'=>['early','mid','full'],'Saturday and on demand'=>['halfDay','fullDay'],'Joining & yearly fees'=>['admission','kit','renewal'],'External daycare'=>['registration','after','evening'],'Prepaid billing'=>['grace','late']] as $group=>$codes): ?>
@@ -51,13 +50,13 @@ if (isset($bookings[$today])) {
 if ($view==='today'):
     $received=fa_collections($today,fa_day($today,'+1 day'))['collected'];
 ?>
-<div class="fa-head"><div><h1>Fee accounts</h1><small><?= date('l, j F Y') ?> · <?= count($sums) ?> active</small></div><div class="fa-actions"><a class="fa-btn" href="?view=plans">Review fee plans</a><a class="fa-btn primary" href="?view=<?= $sums?'collect':'children' ?>"><?= $sums?'Collect payment':'Choose a child' ?> →</a></div></div>
+<div class="fa-head"><div><h1>Fee overview</h1><small><?= date('l, j F Y') ?> · <?= count($sums) ?> active</small></div><div class="fa-actions"><a class="fa-btn" href="?view=plans">Fee settings</a><a class="fa-btn primary" href="?view=<?= $sums?'collect':'children' ?>"><?= $sums?'Collect payment':'Choose a child' ?> →</a></div></div>
 <div class="fa-stats">
 <div><small>Due now</small><strong class="amber"><?= fa_rupees(array_sum($balances)) ?></strong><?= count(array_filter($balances)) ?> children with dues</div>
 <div><small>Received today</small><strong class="green"><?= fa_rupees((int)round(100*(float)$received)) ?></strong>Net of refunds</div>
 <div><small>Care bookings today</small><strong><?= count($bookings[$today]??[]) ?></strong><a href="?view=care">Open register →</a></div>
 </div>
-<p>Dues include enrolled children’s plans and separate open invoices. <a href="/students/fees_report.php">Fees report →</a> · <a href="/money.php">Money overview →</a></p>
+<p>Dues include enrolled children’s plans and separate open invoices. <a href="/students/fees_report.php">Fees report →</a> · <a href="/money.php">Money overview →</a> · <a href="?view=care">Care register →</a></p>
 <?php if (!$sums): ?>
 <section class="fa-card fa-start"><h2>Set up your first fee account</h2>
 <p>Choose an enrolled child, review the start date and rates, then save a draft or confirm the charges. Existing invoices stay in the ledger.</p>
@@ -76,10 +75,22 @@ if ($view==='today'):
 <p>Sundays and second Saturdays are closed. Closures prevent new bookings.</p>
 <?php foreach (fa_closures() as $date=>$reason) if ($date>=$today) fa_line($reason,fa_short($date)); ?>
 <form method="post" class="fa-actions"><?php fa_hidden(); ?><label>Day<input type="date" name="day" min="<?= $today ?>" required></label><label>Reason<input name="reason" required maxlength="100"></label><button name="op" value="close">Mark closed</button></form></details><?php endif; ?>
-<?php else: ?><h1><?= $view==='collect'?'Collect a payment':'Children' ?></h1><?php endif; ?>
+<?php elseif ($view==='collect'): ?>
+<div class="fa-head"><h1>Collections</h1><a href="/money.php">Money overview →</a></div>
+<details class="fa-card"><summary>Recent payments and refunds</summary>
+<?php
+$recent=fa_query("SELECT e.id,e.student_id,e.description,e.created_at,s.first_name,s.last_name FROM fee_account_events e
+    JOIN students s ON s.id=e.student_id WHERE e.receipt_key IS NOT NULL AND s.is_active=1 AND s.enrollment_status='enrolled'
+    ORDER BY e.id DESC LIMIT 20")->fetchAll();
+if (!$recent) echo '<p>No receipts yet.</p>';
+foreach ($recent as $r): ?>
+<a class="fa-line" href="?view=payments&amp;student_id=<?= (int)$r['student_id'] ?>&amp;receipt=<?= (int)$r['id'] ?>"><span><?= e(fa_name($r)) ?><small><?= e($r['created_at']) ?></small></span><b><?= e($r['description']) ?></b></a>
+<?php endforeach; ?></details>
+<?php else: ?><div class="fa-head"><h1>Children</h1><a href="?view=care">Care register →</a></div><?php endif; ?>
 <section class="fa-card">
 <div class="fa-head"><h2><?= $view==='today'?'Children by balance':'Find a child' ?></h2>
-<input type="search" placeholder="Name, parent, phone or admission no." aria-label="Search children" data-find></div>
+<input type="search" placeholder="Name, parent, phone or admission no." aria-label="Search children" data-find>
+<select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select></div>
 <?php
 if ($view==='today') uksort($children,static fn($l,$r)=>($balances[$r]??-1)<=>($balances[$l]??-1));
 foreach ($children as $childId=>$child):
@@ -90,7 +101,7 @@ foreach ($children as $childId=>$child):
     $destination=$hasLegacy && empty($sums[$childId]) && $view!=='care'?'/students/fees.php?student_id='.$childId:'?view='.$target.'&student_id='.$childId;
     $info=implode(' · ',array_filter([$child['grade'],$child['admission_number'],$child['parent_name'],$child['parent_phone']]));
 ?>
-<a class="fa-child" href="<?= e($destination) ?>">
+<a class="fa-child" data-filter-values="<?= e(implode(' ',[$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''])) ?>" href="<?= e($destination) ?>">
 <span class="fa-avatar"><?= e(mb_substr($child['first_name'],0,1).mb_substr($child['last_name'],0,1)) ?></span>
 <span><?= e(fa_name($child)) ?><small><?= e($info) ?><?= $hasLegacy?' · '.fa_rupees($positions[$childId]['legacy']).' separate invoice balance':'' ?></small></span>
 <b class="<?= $owing?'amber':($ready?'green':'') ?>"><?= $owing?fa_rupees($owing).' due':($ready?'All clear':(isset($records[$childId])?'Draft':($admin?'Set up':'Ledger'))) ?></b><span>›</span></a>
