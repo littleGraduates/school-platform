@@ -1,0 +1,300 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/cofee_reports.php';
+
+function cf_json(array $data): string {
+    return json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+}
+function cf_scope(string $branch): string {
+    return hash('sha256',cf_normal($branch));
+}
+function cf_child(string $name): string {
+    // The enrolment wizard formats names as "Child - Guardian".
+    return cf_normal(preg_split('/\s+[-–—]\s+/u',$name,2)[0]);
+}
+function cf_local(PDO $db): array {
+    $children=[];
+    foreach ($db->query('SELECT s.id,s.first_name,s.last_name,s.admission_number,s.is_active,s.enrollment_status,p.phone
+        FROM students s LEFT JOIN student_parents p ON p.student_id=s.id ORDER BY s.id,p.id') as $s) {
+        $id=(int)$s['id'];
+        $children[$id]??=['name'=>trim($s['first_name'].' '.$s['last_name']),
+            'admission'=>trim((string)$s['admission_number']),'phones'=>[],
+            'active'=>(bool)$s['is_active'] && $s['enrollment_status']==='enrolled'];
+        $phone=preg_replace('/\D/','',(string)$s['phone']);
+        if (preg_match('/^(?:91)?(\d{10})$/D',$phone,$m)) $children[$id]['phones'][]=$m[1];
+    }
+    $payments=[];
+    // Collect can split a single reference across several local invoices.
+    foreach ($db->query("SELECT i.student_id,p.reference_no,p.amount,p.paid_on FROM fee_payments p
+        JOIN fee_invoices i ON i.id=p.invoice_id WHERE p.method='cofee' AND p.reference_no IS NOT NULL") as $p) {
+        $key=trim($p['reference_no']);
+        $payments[$key][$p['student_id']][$p['paid_on']]=($payments[$key][$p['student_id']][$p['paid_on']]??0)+cf_amount((string)$p['amount']);
+    }
+    return [$children,$payments];
+}
+function cf_match(array $person,array $children): array {
+    $name=cf_child($person['name']);
+    $number=cf_normal($person['admission']);
+    $sameName=$sameNumber=$samePhone=[];
+    foreach ($children as $id=>$child) {
+        if ($name!=='' && $name===cf_normal($child['name'])) $sameName[]=$id;
+        if ($number!=='' && $number===cf_normal($child['admission'])) $sameNumber[]=$id;
+        if (strlen($person['phone'])===10 && in_array($person['phone'],$child['phones'],true)) $samePhone[]=$id;
+    }
+    $possible=array_values(array_unique(array_merge($sameName,$sameNumber,$samePhone)));
+    $exact=array_values(array_intersect($sameName,$number!==''?$sameNumber:$samePhone));
+    if (count($exact)!==1 || count($sameNumber)>1 || ($samePhone && !in_array($exact[0],$samePhone,true))) {
+        return [null,$possible?'Conflicting or insufficient identifiers':'No school match',$possible];
+    }
+    $id=$exact[0];
+    if (!$children[$id]['active']) return [null,'Inactive or withdrawn child',[$id]];
+    return [$id,$number!==''?'Name and admission number':'Name and parent phone',$possible];
+}
+function cf_key(array $row): string {
+    return hash('sha256',cf_json([cf_normal($row['name']),$row['phone'],cf_normal($row['admission'])]));
+}
+function cf_person(array $row): array {
+    return array_intersect_key($row,array_flip(['name','phone','admission','roster_due','roster_collected']))+
+        ['groups'=>[],'activity'=>[],'issues'=>[],'received'=>0,'due'=>0,'roster'=>false];
+}
+function cf_collect(array $sets,array $children,array $payments,string $start,string $end): array {
+    $people=$rows=$transactions=$invoices=$duplicates=[];
+    foreach ($sets['members'] as $r) {
+        $key=cf_key($r);
+        $people[$key]??=cf_person($r);
+        $people[$key]['roster']=true;
+        foreach (preg_split('/\s*[,;|\r\n]+\s*/u',$r['group'],-1,PREG_SPLIT_NO_EMPTY) as $g) $people[$key]['groups'][$g]=true;
+        $hash=hash('sha256',cf_json($r));
+        if (isset($duplicates[$hash])) $people[$key]['issues'][]='Repeated roster identity';
+        $duplicates[$hash]=true;
+    }
+    $roster=$people;
+    foreach (CF_DATE_COLUMNS as $kind=>$_) {
+        foreach ($sets[$kind]??[] as $r) {
+            $key=cf_key($r);
+            if (!isset($roster[$key])) {
+                // Join reports missing an admission number or phone only on
+                // one unique, corroborated roster identity.
+                $possible=[];
+                foreach ($roster as $k=>$p) {
+                    if (cf_child($r['name'])!==cf_child($p['name']) || !$r['name']) continue;
+                    $shared=false;
+                    foreach (['phone','admission'] as $field) {
+                        if (!$p[$field] || !$r[$field]) continue;
+                        if (cf_normal($p[$field])!==cf_normal($r[$field])) continue 2;
+                        if ($field==='admission' || strlen($p[$field])===10) $shared=true;
+                    }
+                    if ($shared) $possible[]=$k;
+                }
+                if (count($possible)===1) $key=$possible[0];
+            }
+            $people[$key]??=cf_person($r);
+            $hash=hash('sha256',cf_json($r));
+            $rows[$hash]??=$r+['person'=>$key,'sources'=>[],'issues'=>[]];
+            $rows[$hash]['sources'][$kind]=($rows[$hash]['sources'][$kind]??0)+1;
+            if ($r['tx']!=='') $transactions[$r['tx']][$hash]=true;
+            if ($r['invoice']!=='') $invoices[$r['invoice']][$hash]=true;
+        }
+    }
+    $linked=[];
+    foreach ($people as $key=>&$person) {
+        [$id,$reason,$possible]=cf_match($person,$children);
+        if (!$person['roster']) $person['issues'][]='Missing from member list';
+        if ($id && $person['phone']!=='' && $children[$id]['phones'] &&
+            !in_array($person['phone'],$children[$id]['phones'],true)) $person['issues'][]='Check parent phone';
+        if ($id===null) $person['issues'][]=$reason;
+        else $linked[$id][]=$key;
+        $person+=['student'=>$id,'reason'=>$reason,'possible'=>$possible];
+    }
+    unset($person);
+    foreach ($linked as $id=>$keys) {
+        if (count($keys)>1) foreach ($keys as $k) $people[$k]['issues'][]='Several CoFee identities for one child';
+        foreach ($keys as $k) if ($people[$k]['issues']) $people[$k]['student']=null;
+    }
+    $stats=['members'=>count($roster),'roster_rows'=>count($sets['members']),'matched'=>0,'review'=>0,
+        'invoices'=>count($invoices),'transactions'=>count($transactions),'received'=>0,'due'=>0,
+        'by_link'=>0,'missing_views'=>0,'local_confirmed'=>0,'unrecorded'=>0,'flagged_rows'=>0,'rows'=>count($rows)];
+    $groups=[];
+    foreach ($rows as $hash=>&$row) {
+        $key=$row['person'];
+        $p=&$people[$key];
+        $tx=$row['tx'];
+        $label=$row['group']?:($row['type']?:'No group');
+        $groups[$label]??=['people'=>[],'received'=>0,'due'=>0];
+        $groups[$label]['people'][$key]=true;
+        $p['activity'][$label]=true;
+        $status=cf_normal($row['status']);
+        $row['reconciliation']='—';
+        foreach (CF_DATE_COLUMNS as $kind=>$_) {
+            if ($row[$kind]>=$start && $row[$kind]<=$end && !isset($row['sources'][$kind])) {
+                $row['issues'][]='Missing from '.CF_FILES[$kind];
+                $stats['missing_views']++;
+            }
+        }
+        if (max($row['sources'])>1) $row['issues'][]='Repeated source row';
+        if (!$row['invoice'] && !str_contains(cf_normal($row['type']),'quick')) $row['issues'][]='Missing invoice ID';
+        if (in_array($status,['refunded','reversed','chargeback','partially refunded','cancelled','canceled','failed','waived'],true)) {
+            $row['issues'][]='Review '.$status;
+        } elseif (!in_array($status,['paid','partially paid','partial','success','successful','settled','pending','unpaid','overdue'],true)) {
+            $row['issues'][]='Unknown status';
+        }
+        $verified=$tx!=='' && count($transactions[$tx])===1 && $row['amount']>0 && $row['paid'] && $row['paid']<=$end &&
+            in_array($status,['paid','partially paid','partial','success','successful','settled'],true);
+        if (isset($row['sources']['generated']) && $verified) $stats['by_link']+=$row['amount'];
+        if (isset($row['sources']['paid'])) {
+            if (!$verified) {
+                $row['issues'][]='Unverified payment or conflicting transaction ID';
+            } else {
+                $value=$row['amount'];
+                $p['received']+=$value;
+                $groups[$label]['received']+=$value;
+                $stats['received']+=$value;
+                $local=$payments[$tx]??[];
+                if (!$local) {
+                    $row['reconciliation']='No local reference';
+                    $stats['unrecorded']++;
+                } elseif ($p['student'] && count($local)===1 && ($local[$p['student']]??[])===[$row['paid']=>$value]) {
+                    $row['reconciliation']='Matched receipt';
+                    $stats['local_confirmed']++;
+                } else {
+                    $row['issues'][]='Local receipt conflict';
+                    $row['reconciliation']='Check receipt';
+                }
+            }
+        } elseif ($row['amount']>0 && !$row['paid']) $row['issues'][]='Missing payment date';
+        unset($p);
+    }
+    unset($row);
+    foreach ($invoices as $keys) {
+        $checks=[];
+        foreach ($keys as $hash=>$_) {
+            $r=$rows[$hash];
+            $checks[cf_json([$r['person'],$r['group'],$r['due'],$r['total'],$r['balance']])]=true;
+        }
+        if (count($checks)>1) {
+            foreach ($keys as $hash=>$_) $rows[$hash]['issues'][]='Inconsistent invoice details';
+            continue;
+        }
+        $hash=array_key_first($keys);
+        $r=$rows[$hash];
+        if (!isset($r['sources']['due'])) continue;
+        if ($r['balance']===null || $r['balance']<0 || $r['total']===null || $r['balance']>$r['total']
+            || ($r['balance']>0 && !in_array(cf_normal($r['status']),['partial','partially paid','pending','overdue','unpaid'],true))) {
+            $rows[$hash]['issues'][]='Check remaining amount';
+            continue;
+        }
+        $stats['due']+=$r['balance'];
+        $people[$r['person']]['due']+=$r['balance'];
+        $groups[$r['group']?:($r['type']?:'No group')]['due']+=$r['balance'];
+    }
+    $schoolOnly=$children;
+    foreach ($people as &$p) {
+        $stats[$p['student']?'matched':'review']++;
+        if ($p['student']) unset($schoolOnly[$p['student']]);
+        ksort($p['groups']); ksort($p['activity']);
+        $p['groups']=array_keys($p['groups']);
+        $p['activity']=array_keys($p['activity']);
+        unset($p['phone']);
+    }
+    unset($p);
+    foreach ($groups as &$group) $group['people']=count($group['people']);
+    unset($group);
+    foreach ($rows as &$row) {
+        if ($row['issues']) $stats['flagged_rows']++;
+        unset($row['phone'],$row['name'],$row['admission']);
+    }
+    unset($row);
+    $schoolOnly=array_keys(array_filter($schoolOnly,static fn($s)=>$s['active']));
+    $stats['school_only']=count($schoolOnly);
+    ksort($people); ksort($rows); ksort($groups);
+    return compact('stats','people','rows','groups','schoolOnly','start','end');
+}
+
+function cf_previous(PDO $db,string $branch,string $start,?int $id=null): ?array {
+    $query=$db->prepare('SELECT * FROM fee_cofee_runs WHERE branch_key=? AND fy_start=?'.
+        ($id===null?'':' AND id=?').' ORDER BY id DESC LIMIT 1');
+    $args=[cf_scope($branch),$start];
+    if ($id!==null) $args[]=$id;
+    $query->execute($args);
+    $result=$query->fetch();
+    if (!$result) return null;
+    return json_decode($result['snapshot'],true,32,JSON_THROW_ON_ERROR)+
+        ['id'=>(int)$result['id'],'digest'=>$result['digest'],'created'=>$result['created_at']];
+}
+function cf_coverage(array $report,?array $before): array {
+    $issues=[];
+    if ($report['stats']['missing_views']) $issues[]='Some rows are missing from a required date filter. Refresh all four exports together.';
+    if (!$before) return $issues;
+    if ($before['end']>$report['end']) $issues[]='A newer report already exists.';
+    foreach (['invoice','tx'] as $field) {
+        $old=array_unique(array_column($before['rows'],$field));
+        $missing=array_diff($old,array_column($report['rows'],$field),['']);
+        if ($missing) $issues[]=count($missing).' previously seen '.($field==='tx'?'transactions':'invoices').' missing.';
+    }
+    $old=array_filter($before['people'],static fn($p)=>$p['roster']);
+    $now=array_filter($report['people'],static fn($p)=>$p['roster']);
+    $missing=count(array_diff_key($old,$now));
+    if ($missing) $issues[]=$missing.' roster identities missing or changed.';
+    return $issues;
+}
+function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=false,?int $actor=null,array $checks=[]): array {
+    $start=cf_start($end);
+    fa_check($end<=date('Y-m-d'),'Choose a date no later than today.');
+    fa_check(trim($branch)!=='' && mb_strlen($branch)<=150,'Check the branch name.');
+    $sets=[];
+    foreach (CF_FILES as $kind=>$label) {
+        fa_check(isset($paths[$kind]),'Missing report · '.$label);
+        try {
+            $sets[$kind]=cf_read($paths[$kind],$kind,$start,$end,$branch);
+        } catch (DomainException $e) {
+            throw new DomainException($label.' · '.$e->getMessage());
+        }
+    }
+    fa_check($sets['paid'] || $sets['due'] || $sets['generated'] || $sets['settled'],'No collection records.');
+    $lock='cofee_'.substr(cf_scope($branch),0,48);
+    $mysql=$apply && $db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+    if ($mysql) fa_check((int)$db->query("SELECT GET_LOCK('$lock', 0)")->fetchColumn()===1,'Sync already running.');
+    try {
+        $db->beginTransaction();
+        [$children,$payments]=cf_local($db);
+        $result=cf_collect($sets,$children,$payments,$start,$end);
+        unset($sets);
+        $result['branch']=trim($branch);
+        $before=cf_previous($db,$branch,$start);
+        $json=cf_json($result);
+        fa_check(strlen($json)<12000000,'Report exceeds the snapshot limit.');
+        $digest=hash('sha256',$json);
+        $result['blocks']=cf_coverage($result,$before);
+        if ($before && $result['blocks']) {
+            foreach ($before['people'] as $key=>$old) {
+                if ($old['roster'] && empty($result['people'][$key]['roster'])) {
+                    $result['missing'][]=$old['name'].' · '.$old['admission'];
+                }
+            }
+        }
+        foreach ($checks as $field=>$expected) {
+            $label=['members'=>'roster size','received'=>'paid date','by_link'=>'link generated date'][$field];
+            if ($result['stats'][$field]!==$expected) $result['blocks'][]='Control total mismatch · '.$label;
+        }
+        $result['action']='Preview';
+        if (!$result['blocks'] && $before && $before['digest']===$digest) {
+            $result['action']='Already synced';
+            $result['id']=$before['id'];
+        } elseif ($apply && !$result['blocks']) {
+            $q=$db->prepare('SELECT id FROM fee_cofee_runs WHERE branch_key=? AND fy_start=? AND as_of=? AND digest=?');
+            $q->execute([cf_scope($branch),$start,$end,$digest]);
+            fa_check(!$q->fetchColumn(),'This older revision has already been superseded.');
+            $insert=$db->prepare('INSERT INTO fee_cofee_runs(branch_key,fy_start,as_of,digest,actor_id,summary,snapshot) VALUES (?,?,?,?,?,?,?)');
+            $insert->execute([cf_scope($branch),$start,$end,$digest,$actor,cf_json($result['stats']),$json]);
+            $result['id']=(int)$db->lastInsertId();
+            $result['action']='Saved';
+        }
+        $db->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    } finally {
+        if ($mysql) $db->query("SELECT RELEASE_LOCK('$lock')");
+    }
+}
