@@ -1,0 +1,92 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI!=='cli') exit;
+require_once __DIR__.'/../includes/fee_accounts.php';
+
+function fees_expect($actual,$expected,string $name): void {
+    if ($actual!==$expected) throw new RuntimeException($name.' failed: '.var_export($actual,true));
+}
+function fees_reject(callable $fn): void {
+    try { $fn(); } catch (DomainException $e) { return; }
+    throw new RuntimeException('Expected to reject invalid input');
+}
+$plans=[['name'=>'Guide','rates'=>FA_GUIDE]];
+$input=['start'=>'2026-11-16','pack'=>'school','planId'=>0,'frequency'=>'quarter','care'=>'mid',
+        'allowDays'=>1,'joining'=>1,'exception'=>1,'admission'=>'0','reason'=>'Sibling'];
+$a=fa_setup($input,$input['start'],$plans);
+$first=fa_bill($a,$a['start'],[]);
+fees_expect($first['due'],3235000,'Prorated first bill');
+fees_expect($first['due']+$first['soon'],6265000,'First quarter plus February');
+fees_expect($first['rows']['school-2026-11']['through'],'2027-01-31','Rolling quarter');
+fees_expect(fa_schedule($a,'2027-11-30')['renewal-2027-11']['on'],'2027-11-16','Anniversary');
+fees_expect(fa_closed('2026-12-12',[]),'Second Saturday','Second Saturday');
+fees_expect(fa_closed('2026-12-05',[]),'','First Saturday');
+fees_expect(fa_bill($a,'2026-11-23',[])['due'],3235000,'Grace');
+fees_expect(fa_bill($a,'2026-11-24',[])['due'],3285000,'One late fee per month');
+fees_reject(fn()=>fa_date('2026-02-29'));
+fees_reject(fn()=>fa_amount('1.001'));
+fees_reject(fn()=>fa_setup(['reason'=>'']+$input,$input['start'],$plans));
+fees_reject(fn()=>fa_split(['total'=>'1','split'=>['unknown'=>'1']],$first));
+fees_reject(fn()=>fa_split(['total'=>'1','split'=>['kit'=>'2']],$first));
+fees_reject(fn()=>fa_split(['total'=>'7000','split'=>['kit'=>'7000']],$first));
+$external=fa_setup(['pack'=>'external','care'=>'after']+$input,$input['start'],$plans);
+fees_expect(fa_bill($external,$input['start'],[])['due'],350000,'External daycare');
+echo "Schedule and validation OK\n";
+
+// Optional transaction test only runs on the isolated developer database.
+if (!in_array('--local-db',$argv,true)) exit;
+require_once __DIR__.'/../includes/auth.php';
+require_once __DIR__.'/../includes/functions.php';
+require_once __DIR__.'/../includes/fees.php';
+if (app_config()['db']['host']!=='lg-dev-db') throw new RuntimeException('Local DB only');
+$user=['id'=>1,'name'=>'Demo','role'=>'admin'];
+db()->beginTransaction();
+try {
+    fa_query("INSERT INTO students(first_name,grade,teacher_id) VALUES ('Test','Grade 1',1)");
+    $sid=(int)db()->lastInsertId();
+    $save=static function(string $today,string $op,array $fields=[]) use($sid,$user,$plans) {
+        $rev=(int)fa_query('SELECT revision FROM fee_accounts WHERE student_id=?',[$sid])->fetchColumn();
+        return fa_post($fields+['student_id'=>$sid,'op'=>$op,'revision'=>$rev,'asof'=>$today,'date'=>$today,'method'=>'upi'],$user,$today,$plans);
+    };
+    $bill=static function(string $date) use ($sid) {
+        $arr=fa_decode(fa_query('SELECT arrangement FROM fee_accounts WHERE student_id=?',[$sid])->fetchColumn());
+        return fa_bill($arr,$date,fa_ledger($sid));
+    };
+    $save($a['start'],'activate',$input+['reviewed'=>1]);
+    fees_reject(fn()=>$save($a['start'],'issue',['revision'=>0]));
+    $save($a['start'],'pay',['total'=>'32350','split'=>['kit'=>'6500','school-2026-11'=>'19750','renewal-2026-11'=>'5000','care-2026-11'=>'1100']]);
+    $save('2026-12-02','book',['day'=>'2026-12-05','kind'=>'halfDay']);
+    $save('2026-12-02','book',['day'=>'2026-12-19','kind'=>'fullDay']);
+    fees_reject(fn()=>$save('2026-12-02','book',['day'=>'2026-12-19','kind'=>'fullDay']));
+    fees_reject(fn()=>$save('2026-12-02','book',['day'=>'2026-12-12','kind'=>'fullDay']));
+    fees_expect($bill('2026-12-04')['due'],245000,'December dues');
+    $save('2026-12-04','pay',['total'=>'2650','split'=>['care-2026-12'=>'2200','day-2026-12-05'=>'250','day-2026-12-19'=>'200']]);
+    fees_expect($bill('2026-12-04')['soon'],3050000,'Upcoming after split');
+    fees_expect($bill('2026-12-04')['due'],0,'Due after split');
+    $save('2026-12-18','pay',['total'=>'200','split'=>['day-2026-12-19'=>'200']]);
+    $save('2027-01-01','pay',['total'=>'2200','split'=>['care-2027-01'=>'2200']]);
+    foreach (['2027-01-16','2027-02-06'] as $saturday) {
+        $save('2027-01-03','book',['day'=>$saturday,'kind'=>'halfDay']);
+        $save('2027-01-03','pay',['total'=>'250','split'=>['day-'.$saturday=>'250']]);
+    }
+    $save('2027-01-28','pay',['total'=>'25900','split'=>['school-2027-02'=>'23700','care-2027-02'=>'2200']]);
+    $event=(int)fa_query("SELECT MAX(id) FROM fee_account_events WHERE student_id=?",[$sid])->fetchColumn();
+    $receipt=fn()=>fa_query('SELECT snapshot FROM fee_account_events WHERE id=?',[$event])->fetchColumn();
+    $frozen=$receipt();
+    $change=['on'=>'2027-02-15','care'=>'early','reason'=>'Pickup time'];
+    fa_query('SAVEPOINT refund_test');
+    $save('2027-02-10','change',$change+['refund'=>1,'refundAmount'=>60000]);
+    fees_expect($bill('2027-03-01')['due'],100000,'Refund instead of credit');
+    fees_expect($bill('2027-03-01')['paid'],6320000,'Refund reduces net paid');
+    fa_query('ROLLBACK TO SAVEPOINT refund_test');
+    $save('2027-02-10','change',$change);
+    fees_expect($bill('2027-02-10')['rows']['care-2027-02']['amount'],160000,'February split');
+    $save('2027-02-27','arrive',['day'=>'2027-02-27','kind'=>'fullDay']);
+    fees_expect($bill('2027-03-01')['due'],80000,'Walk-in plus March less credit');
+    $save('2027-03-01','issue');
+    $save('2027-03-01','issue');
+    fees_expect($bill('2027-03-01')['paid'],6380000,'Credit transfer net zero');
+    fees_expect($bill('2027-03-01')['due'],80000,'No duplicate issuance');
+    fees_expect($receipt(),$frozen,'Receipt unchanged');
+    echo "Ledger, receipts, credits, refunds and attendance OK\n";
+} finally { db()->rollBack(); }

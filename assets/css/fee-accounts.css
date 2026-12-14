@@ -1,0 +1,96 @@
+body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
+.fa-paper {margin:0;font:15px/1.5 system-ui,sans-serif}
+.fa-paper .fa {max-width:490px;padding:16px;margin:auto}
+.fa {--ink:#1d2826;--muted:#596561;--line:#dfe4df;--blue:#1d5bc4;--rose:#b61955;color:var(--ink);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;max-width:1160px;margin:0 auto 3rem;overflow-wrap:anywhere}
+.fa *, .fa {box-sizing:border-box;min-width:0}
+.fa [hidden]{display:none!important}
+.fa h1,.fa h2,.fa h3 {color:var(--ink);line-height:1.2;letter-spacing:-.025em;font-weight:730;margin:0 0 10px}
+.fa h1 {font-size:clamp(24px,3vw,32px)}
+.fa h2 {font-size:20px}
+.fa h3 {font-size:16px;margin-top:22px}
+.fa small {font-size:13px;display:block;font-weight:450;color:var(--muted);line-height:1.45;margin:3px 0}
+.fa p {color:var(--muted);margin:12px 0;line-height:1.55}
+.fa a {color:var(--blue);text-decoration:none;font-weight:620}
+.fa a:hover {text-decoration:underline}
+.fa .green {color:#08724f}
+.fa .amber {color:#9a5400}
+.fa .fa-card,.fa-stats>div {background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(15px,2.2vw,25px);margin:0 0 16px;box-shadow:0 2px 3px #17372204}
+.fa .fa-success {background:#ecfbf4;border-color:#b5e6d5}
+.fa .fa-start {background:linear-gradient(118deg,#fff 45%,#eaf3ff)}
+.fa .fa-note {background:#fff3db;padding:12px 15px;border-radius:10px;color:#704310}
+.fa-nav,.fa-head,.fa-actions,.fa-person,.fa-line,.fa-child {display:flex;gap:12px;align-items:center}
+.fa-head,.fa-actions {flex-wrap:wrap;margin:0 0 14px}
+.fa-actions {margin:12px 0;align-items:center;gap:9px}
+.fa-head {justify-content:space-between}
+.fa-head h1,.fa-head h2,.fa-head h3 {margin:0}
+.fa-nav {gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin:0 0 22px}
+.fa-nav strong {font-size:21px;letter-spacing:-.04em;margin-right:16px}
+.fa-nav a {font-size:14px;border-radius:9px;padding:9px 13px;color:var(--muted)}
+.fa-nav [aria-current],.fa-nav a:hover {background:#e5efff;color:var(--blue);text-decoration:none}
+.fa .fa-btn,.fa button {appearance:none;display:inline-flex;justify-content:center;align-items:center;cursor:pointer;background:white;border:1px solid #ccd5d2;color:var(--ink);padding:10px 14px;min-height:41px;border-radius:10px;font:inherit;font-weight:650;font-size:14px;line-height:1.35;width:auto;box-shadow:none;text-decoration:none}
+.fa .primary {background:var(--rose);border-color:var(--rose);color:white}
+.fa button:hover,.fa .fa-btn:hover {filter:brightness(.95);text-decoration:none}
+.fa button:disabled {opacity:.5;cursor:default}
+.fa label {display:block;font-size:14px;font-weight:600;margin:15px 0 9px;color:var(--ink)}
+.fa input:not([type=checkbox]),.fa select,.fa textarea {display:block;width:100%;max-width:100%;margin:5px 0 0;font:inherit;font-weight:450;font-size:16px;background:white;color:var(--ink);border:1px solid #cbd5d0;border-radius:9px;min-height:43px;padding:9px 10px}
+.fa input[type=checkbox] {accent-color:var(--blue);height:18px;width:18px;vertical-align:middle;margin:0 5px 0 0}
+.fa .fa-head input[type=search] {width:min(100%,345px)}
+.fa .fa-line input[type=number] {max-width:110px;flex-shrink:0}
+.fa .fa-line {padding:13px 0;border-bottom:1px solid #ecf0ed;justify-content:space-between}
+.fa-line b,.fa-child b {flex-shrink:0;text-align:right}
+.fa .fa-total {font-size:18px;background:#eef5ff;padding:14px;border-radius:10px}
+.fa-child {padding:15px 3px;border-top:1px solid #ecf0ed}
+.fa a.fa-child:hover {background:#f8faff;text-decoration:none}
+.fa-child b {margin-left:auto;font-size:14px}
+.fa-avatar {width:40px;height:40px;background:#e0eeff;color:#2158a7;display:grid;place-items:center;border-radius:50%;font-size:15px;flex-shrink:0;font-weight:700}
+.fa-child:nth-child(3n) .fa-avatar {background:#fbe6ee;color:#ad2155}
+.fa-child:nth-child(3n+1) .fa-avatar {background:#e0f6ed;color:#097651}
+.fa-columns,.fa-stats,.fa-fields {display:grid;gap:16px;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);align-items:start}
+.fa-stats {grid-template-columns:repeat(3,1fr);align-items:stretch;font-size:13px;color:var(--muted)}
+.fa-stats strong {display:block;color:var(--ink);font-size:clamp(22px,2.25vw,32px);letter-spacing:-.03em}
+.fa-fields {grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px;align-items:end}
+.fa summary {cursor:pointer;font-size:17px;font-weight:700}
+.fa-months {display:flex;overflow-x:auto;gap:7px;margin-bottom:16px}
+.fa-months>div {flex:1 0 128px;background:white;border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+.fa .current {border:2px solid #518ae4}
+.fa-event {border-left:3px solid #dfeaff;margin:14px 0;padding:6px 14px}
+.fa .fa-message {white-space:pre-line}
+.fa-calendar {display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:18px 0;font-size:12px;text-align:center}
+.fa-calendar>div,.fa-calendar>button {display:flex;flex-flow:column;justify-content:flex-start;gap:4px;padding:7px 1px;min-height:66px;font-size:12px;font-weight:500;border-radius:8px;align-items:center}
+.fa-calendar button {color:var(--blue)}
+.fa-calendar .closed {background:#eee;color:#656a68}
+.fa-calendar .included {background:#e7f1ff;color:#114da6}
+.fa-calendar .settled {background:#e4f6ee;color:#086747}
+.fa-calendar .owed {background:#fff0d5;color:#875012}
+.fa-sticky {position:sticky;top:80px}
+@media (max-width:920px) {
+ .fa-columns {grid-template-columns:1fr;gap:0}
+ .fa-stats {gap:7px}
+ .fa-stats>div {padding:10px}
+ .fa-nav a {padding:8px}
+}
+@media (max-width:560px) {
+ .fa {font-size:14px}
+ .fa-nav strong {width:100%}
+ .fa-nav a {font-size:13px}
+ .fa-stats {grid-template-columns:1fr;margin-bottom:14px}
+ .fa-stats>div {display:grid;grid-template-columns:1fr auto;align-items:center;margin:0;padding:10px 14px;border-radius:11px}
+ .fa-stats strong {grid-column:2;grid-row:1/3;font-size:21px}
+ .fa-stats small {font-weight:700;color:var(--ink);margin:0}
+ .fa-head,.fa-line,.fa-actions,.fa-child {gap:7px}
+ .fa .fa-btn,.fa button {font-size:13px;padding:9px}
+ .fa-calendar {gap:2px;font-size:10px}
+ .fa-calendar>div,.fa-calendar>button {padding:5px 1px;font-size:10px;border-radius:5px;min-height:54px}
+ .fa-child .fa-avatar {display:none}
+ .fa-line b {max-width:43%}
+ .fa .fa-line input[type=number] {max-width:86px}
+}
+@media print {
+ body.page-fee-accounts * {visibility:hidden}
+ body.page-fee-accounts .fa,body.page-fee-accounts .fa * {visibility:visible}
+ body.page-fee-accounts .fa {position:absolute;inset:0}
+ .fa nav,.fa button,.fa .fa-actions,.fa .fa-months,.fa .fa-note,.fa .fa-success,.fa aside,.fa .fa-person small {display:none!important}
+ .fa .fa-card {border:none;box-shadow:none;padding:0}
+ .fa-columns {display:block}
+ .fa-line {break-inside:avoid}
+}

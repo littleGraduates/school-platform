@@ -76,7 +76,7 @@ function fee_student_options(): array
 {
     try {
         return db()->query("
-            SELECT s.id, s.first_name, s.last_name, s.grade, s.joining_date,
+            SELECT s.id, s.first_name, s.last_name, s.grade, s.joining_date, s.admission_number,
                    s.academic_year,
                    (SELECT p.name  FROM student_parents p WHERE p.student_id = s.id ORDER BY p.is_primary DESC, p.id LIMIT 1) AS parent_name,
                    (SELECT p.phone FROM student_parents p WHERE p.student_id = s.id ORDER BY p.is_primary DESC, p.id LIMIT 1) AS parent_phone,
@@ -100,7 +100,7 @@ function fee_student_lookup(int $studentId): ?array
     if ($studentId <= 0) return null;
     try {
         $stmt = db()->prepare("
-            SELECT s.id, s.first_name, s.last_name, s.grade, s.joining_date,
+            SELECT s.id, s.first_name, s.last_name, s.grade, s.joining_date, s.admission_number,
                    (SELECT p.name  FROM student_parents p WHERE p.student_id = s.id ORDER BY p.is_primary DESC, p.id LIMIT 1) AS parent_name,
                    (SELECT p.phone FROM student_parents p WHERE p.student_id = s.id ORDER BY p.is_primary DESC, p.id LIMIT 1) AS parent_phone,
                    (SELECT p.email FROM student_parents p WHERE p.student_id = s.id ORDER BY p.is_primary DESC, p.id LIMIT 1) AS parent_email
