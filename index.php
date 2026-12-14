@@ -548,7 +548,7 @@ if ($hasExpenses) {
     $apps[] = ['key' => 'expenses', 'name' => 'Expenses', 'subtitle' => 'Receipts · OCR · Reimburse', 'href' => '/expenses/index.php', 'stats' => $stats];
 }
 if ($hasFees) {
-    $apps[] = ['key' => 'fees', 'name' => 'Fees', 'subtitle' => 'Calculator · CoFee · Guide', 'href' => '/fees/index.php',
+    $apps[] = ['key' => 'fees', 'name' => 'Fees', 'subtitle' => 'Accounts · Payments · Care · Tools', 'href' => '/fees/index.php',
                'stats' => [
                    ['label' => 'Admission ' . fee_inr($admTotal ?? 19000), 'tone' => ''],
                    ['label' => 'Monthly ' . fee_inr($monthlyTotal ?? 8200), 'tone' => ''],

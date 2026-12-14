@@ -150,7 +150,7 @@ require __DIR__ . '/includes/header.php';
                 <summary class="btn">More tools <span aria-hidden="true">⌄</span></summary>
                 <nav aria-label="Money tools">
                     <?php if ($canChildFees): ?><a href="/students/fees_report.php">Fees report</a><?php endif; ?>
-                    <?php if ($canFeeTools): ?><a href="/fees/index.php">Fee tools</a><?php endif; ?>
+                    <?php if ($canFeeTools): ?><a href="/fees/index.php">Fees</a><?php endif; ?>
                     <?php if ($canFees): ?><a href="/fees_calculator.php">Fee calculator</a><?php endif; ?>
                     <?php if ($canExpenses): ?>
                         <a href="/expenses/index.php"><?= $isMoneyAdmin ? 'All expenses' : 'My expenses' ?></a>
@@ -161,7 +161,7 @@ require __DIR__ . '/includes/header.php';
             <?php if ($canChildFees): ?>
                 <a class="btn btn-primary" href="/students/fees_report.php">Manage child fees</a>
             <?php elseif ($canFeeTools): ?>
-                <a class="btn btn-primary" href="/fees/index.php">Open fee tools</a>
+                <a class="btn btn-primary" href="/fees/index.php">Open fees</a>
             <?php elseif ($canExpenses): ?>
                 <a class="btn btn-primary" href="/expenses/edit.php">+ Add expense</a>
             <?php endif; ?>

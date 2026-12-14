@@ -41,6 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $op = $_POST['op'] ?? '';
 
     try {
+        if ($op === 'payment_delete') {
+            $guard = db()->prepare('SELECT 1 FROM fee_account_items m JOIN fee_payments p ON p.invoice_id=m.invoice_id WHERE p.id=?');
+            $guard->execute([(int)($_POST['payment_id'] ?? 0)]);
+        } else {
+            $guard = db()->prepare('SELECT 1 FROM fee_account_items WHERE invoice_id=?');
+            $guard->execute([(int)($_POST['invoice_id'] ?? 0)]);
+        }
+        if ($guard->fetchColumn()) throw new RuntimeException('Manage this charge in Fee accounts.');
         if ($op === 'invoice_create') {
             $title  = trim($_POST['title'] ?? '');
             $period = trim($_POST['period'] ?? '');
@@ -162,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---------- GET: load invoices + their payments --------------------------
 $inv = db()->prepare("
-    SELECT fi.*, COALESCE(SUM(fp.amount), 0) AS paid_total, COUNT(fp.id) AS n_payments
+    SELECT fi.*, EXISTS(SELECT 1 FROM fee_account_items m WHERE m.invoice_id=fi.id) AS managed, COALESCE(SUM(fp.amount), 0) AS paid_total, COUNT(fp.id) AS n_payments
     FROM fee_invoices fi
     LEFT JOIN fee_payments fp ON fp.invoice_id = fi.id
     WHERE fi.student_id = :sid
@@ -214,6 +222,7 @@ require __DIR__ . '/../includes/header.php';
         </p>
     </div>
     <div class="actionbar">
+        <?php if (user_has_module($user,'fees')): ?><a class="btn btn-primary" href="/fees/?view=account&amp;student_id=<?= $studentId ?>">Fee account →</a><?php endif; ?>
         <a class="btn btn-ghost" href="/students/index.php">← Students</a>
     </div>
 </div>
@@ -308,19 +317,20 @@ require __DIR__ . '/../includes/header.php';
                                     <td><?= e($p['reference_no'] ?? '') ?></td>
                                     <td><?= e($p['recorded_by_name'] ?? '') ?></td>
                                     <td>
-                                        <?php if (!empty($p['receipt_token'])): ?>
+                                        <?php if (!empty($p['receipt_token']) && !($i['managed'] && $p['method']==='other')): ?>
                                             <a href="/receipt.php?t=<?= e($p['receipt_token']) ?>" target="_blank" rel="noopener"
                                                title="Public receipt link — share with the parent">Receipt ↗</a>
                                         <?php endif; ?>
                                     </td>
                                     <td>
+                                        <?php if (!$i['managed']): ?>
                                         <form method="post" class="inline" onsubmit="return confirm('Delete this payment?')">
                                             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                                             <input type="hidden" name="op" value="payment_delete">
                                             <input type="hidden" name="student_id" value="<?= $studentId ?>">
                                             <input type="hidden" name="payment_id" value="<?= (int)$p['id'] ?>">
                                             <button class="link-btn" type="submit">Delete</button>
-                                        </form>
+                                        </form><?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -330,6 +340,9 @@ require __DIR__ . '/../includes/header.php';
                     <p class="muted small">No payments recorded against this invoice yet.</p>
                 <?php endif; ?>
 
+                <?php if ($i['managed']): ?>
+                <p class="muted">Managed in Fee accounts</p>
+                <?php else: ?>
                 <details class="card card-form" style="margin-top: .75rem;">
                     <summary>Record a payment</summary>
                     <form method="post">
@@ -389,6 +402,7 @@ require __DIR__ . '/../includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </form>
+                <?php endif; ?>
             </div>
         </details>
     <?php endforeach; ?>

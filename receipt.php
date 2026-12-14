@@ -32,6 +32,13 @@ if (preg_match('/^[a-f0-9]{32}$/i', $token)) {
     ");
     $stmt->execute([':t' => $token]);
     $payment = $stmt->fetch() ?: null;
+    if ($payment) {
+        $saved = db()->prepare('SELECT e.receipt_key FROM fee_account_entries m JOIN fee_account_events e ON e.id=m.event_id WHERE m.payment_id=?');
+        $saved->execute([$payment['id']]);
+        $key = $saved->fetchColumn();
+        if ($key) redirect('/fees/receipt.php?t='.$key);
+        if ($key === null) $payment = null; // Internal credit transfers have no public receipt.
+    }
 }
 
 $appName = function_exists('app_name') ? app_name() : 'The Little Graduates';
