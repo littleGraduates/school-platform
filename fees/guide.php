@@ -33,6 +33,12 @@ $fs = fee_structure();
 $prefill = ['child_name' => '', 'parent_name' => '', 'grade' => '', 'join_date' => '', 'frequency' => 'monthly', 'care' => 'none'];
 $studentId = (int)($_GET['student_id'] ?? 0);
 $inquiryId = (int)($_GET['inquiry_id'] ?? 0);
+require_once __DIR__.'/../includes/fee_summary.php';
+$context=fa_tool_context($studentId,$user);
+if ($context) {
+    require __DIR__.'/../includes/fee_views/guide.php';
+    exit;
+}
 if ($studentId > 0) {
     $stu = fee_student_lookup($studentId);
     if ($stu) {

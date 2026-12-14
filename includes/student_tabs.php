@@ -27,7 +27,14 @@ function student_tab_strip(int $studentId, string $active, array $user): void
         $tabs[] = ['learning', 'Learning', '/students/learning.php?student_id=' . $studentId];
     }
     if ($canEdit) {
-        $tabs[] = ['fees', 'Fees', '/students/fees.php?student_id=' . $studentId];
+        $target='/students/fees.php?student_id='.$studentId;
+        if (user_has_module($user,'fees')) {
+            $account=db()->prepare("SELECT 1 FROM fee_accounts a JOIN students s ON s.id=a.student_id
+                WHERE student_id=? AND s.is_active=1 AND s.enrollment_status='enrolled'");
+            $account->execute([$studentId]);
+            if ($account->fetchColumn()) $target='/fees/?view=account&student_id='.$studentId;
+        }
+        $tabs[] = ['fees', 'Fees', $target];
         $tabs[] = ['documents', 'Documents', '/students/documents.php?student_id=' . $studentId];
     }
     $tabs[] = ['parents', 'Parents', '/students/view.php?id=' . $studentId . '#student-parents'];

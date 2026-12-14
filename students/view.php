@@ -235,10 +235,17 @@ require __DIR__ . '/../includes/header.php';
     </section>
     <?php if (!empty($overview['can_view_fees'])): $fees = $overview['fees'] ?? null; ?>
     <section class="student-overview-card student-profile-fees">
-        <div class="student-overview-heading"><h2>Fees</h2><a href="/students/fees.php?student_id=<?= $id ?>">View fees</a></div>
+        <div class="student-overview-heading"><h2>Fees</h2><a href="<?= e(fa_destination($id,$user,!empty($fees['account']))) ?>">View fees</a></div>
         <?php if ($fees !== null): ?>
         <p class="student-summary-value<?= $fees['status'] === 'no_invoices' ? ' student-summary-empty' : '' ?>"><?php if ($fees['status'] === 'no_invoices'): ?>No invoices<?php elseif ((float)$fees['balance'] > 0): ?>₹<?= e(number_format((float)$fees['balance'], 2)) ?><?php elseif ((float)$fees['overdue'] > 0): ?>Review overdue invoices<?php else: ?>No balance due<?php endif; ?></p>
         <p class="student-overview-subtitle"><?php if ((float)$fees['overdue'] > 0): ?>₹<?= e(number_format((float)$fees['overdue'], 2)) ?> overdue<?php elseif ((float)$fees['balance'] > 0): ?>Outstanding balance<?php else: ?><?= (int)$fees['invoice_count'] ?> recorded <?= (int)$fees['invoice_count'] === 1 ? 'invoice' : 'invoices' ?><?php endif; ?></p>
+        <?php if (!empty($fees['account'])): ?>
+        <p class="student-overview-subtitle"><?= fa_rupees((int)round($fees['soon']*100)) ?> coming up<?= $fees['through']?' · School paid through '.fa_short($fees['through']):'' ?></p>
+        <a class="btn" href="/fees/?view=collect&amp;student_id=<?= $id ?>">Collect payment</a>
+        <a class="btn" href="/fees/?view=care&amp;student_id=<?= $id ?>">Care calendar</a>
+        <?php elseif ($user['role']==='admin' && !empty($s['is_active']) && ($s['enrollment_status']??'')==='enrolled'): ?>
+        <a class="btn" href="/fees/?view=setup&amp;student_id=<?= $id ?>">Set up fee plan</a>
+        <?php endif; ?>
         <?php else: ?><p class="student-overview-empty">Fee summary is not available right now.</p><?php endif; ?>
     </section>
     <?php endif; ?>

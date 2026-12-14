@@ -30,7 +30,7 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="fees-hub">
     <div class="fees-hub-heading">
-        <div><?php if (user_has_module($user,"students")): ?><a href="/fees/">← Fee accounts</a><?php endif; ?><h1>Fee tools</h1><p>Current rates, parent guides and enrolment tools.</p></div>
+        <div><?php if (user_has_module($user,"students")): ?><a href="/fees/">← Fee accounts</a><?php endif; ?><h1>Fee tools</h1><p>Calculator settings, parent guides and enrolment tools.</p></div>
         <a class="btn btn-primary" href="/fees_calculator.php" target="_blank" rel="noopener">Open fee calculator <span class="sr-only">(opens in a new tab)</span></a>
     </div>
 
@@ -44,7 +44,7 @@ require __DIR__ . '/../includes/header.php';
     <div class="fees-hub-columns">
         <div class="fees-hub-main">
             <section class="fees-hub-panel" aria-labelledby="fees-current-rates">
-                <div class="fees-hub-panel-heading"><h2 id="fees-current-rates">Current rates</h2><?php if ($user['role'] === 'admin'): ?><a href="/fees/config.php">Configure fees</a><?php endif; ?></div>
+                <div class="fees-hub-panel-heading"><h2 id="fees-current-rates">Calculator rates</h2><?php if ($user['role'] === 'admin'): ?><a href="/fees/config.php">Configure fees</a><?php endif; ?></div>
                 <table class="fees-hub-table"><caption class="sr-only">Configured school fees and admission components</caption><thead><tr><th scope="col">Item</th><th scope="col">Amount</th></tr></thead><tbody>
                     <?php foreach ($fs['admission'] as $component): ?><tr><th scope="row"><?= e($component['name']) ?></th><td><?= e(fee_inr($component['amount'])) ?></td></tr><?php endforeach; ?>
                     <tr><th scope="row">School fee <small>Monthly base</small></th><td><?= e(fee_inr($fs['schoolFeeMonthly'])) ?></td></tr>
@@ -75,6 +75,10 @@ require __DIR__ . '/../includes/header.php';
             </section>
             <section class="fees-hub-panel fees-hub-tools" aria-labelledby="fees-tools-heading">
                 <h2 id="fees-tools-heading">Guides and enrolment</h2>
+                <?php if (user_has_module($user,'students')): ?>
+                <a href="/fees/?view=children"><span><strong>Child fee accounts</strong><small>Use the enrolled child’s agreed plan, bookings, receipts and statement.</small></span><span aria-hidden="true">›</span></a>
+                <?php if ($user['role']==='admin'): ?><a href="/fees/?view=plans&amp;source=calculator"><span><strong>Create a rate card</strong><small>Review calculator settings and save a plan for new accounts.</small></span><span aria-hidden="true">›</span></a><?php endif; ?>
+                <?php endif; ?>
                 <a href="/fees/guide.php"><span><strong>Parent Fee Guide</strong><small>Create a personalised payment schedule and downloadable PDF.</small></span><span aria-hidden="true">›</span></a>
                 <a href="/fees/cofee_enroll.php"><span><strong>CoFee Enrollment Wizard</strong><small>Choose the right groups, amounts and dates for a child.</small></span><span aria-hidden="true">›</span></a>
                 <a href="/fees/cofee_admin_guide.php"><span><strong>CoFee Admin Guide</strong><small>Steps for groups, members, care add-ons and plan changes.</small></span><span aria-hidden="true">›</span></a>

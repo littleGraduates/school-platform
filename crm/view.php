@@ -622,6 +622,9 @@ if ($appointments): ?>
                                 <?= e((string)$k['target_grade']) ?: 'no grade set' ?>
                                 <?php if ($k['promoted_student_id']): ?>
                                     · <a href="/students/view.php?id=<?= (int)$k['promoted_student_id'] ?>">enrolled →</a>
+                                    <?php if (user_has_module($user,'students') && user_has_module($user,'fees')): ?>
+                                    · <a href="/fees/?view=account&amp;student_id=<?= (int)$k['promoted_student_id'] ?>">Fee account</a>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </div>
                         </div>

@@ -192,8 +192,7 @@ $activeStudents = (int)db()->query(
 $feeTotals = db()->query("
     SELECT
         COALESCE(SUM(billed), 0) AS billed,
-        COALESCE(SUM(paid),   0) AS paid,
-        COALESCE(SUM(GREATEST(billed - paid, 0)), 0) AS due
+        COALESCE(SUM(paid),   0) AS paid
     FROM (
         SELECT s.id,
             COALESCE(SUM(CASE WHEN fi.status NOT IN ('cancelled','waived') THEN fi.amount ELSE 0 END), 0) AS billed,
@@ -212,7 +211,9 @@ $feeTotals = db()->query("
 ")->fetch();
 $feeBilled = (float)($feeTotals['billed'] ?? 0);
 $feePaid   = (float)($feeTotals['paid']   ?? 0);
-$feeDue    = (float)($feeTotals['due']    ?? 0);
+require_once __DIR__.'/includes/fee_summary.php';
+$activeIds=db()->query('SELECT id FROM students WHERE COALESCE(is_active,1)=1')->fetchAll(PDO::FETCH_COLUMN);
+$feeDue=array_sum(array_column(fa_positions(db(),date('Y-m-d'),$activeIds),'due'))/100;
 $money     = fn(float $v) => '₹' . number_format($v, 2);
 
 $pageTitle = 'Admin — Users';
@@ -253,7 +254,7 @@ require __DIR__ . '/includes/header.php';
         <a class="admin-tile <?= $feeDue > 0 ? 'tile-warn' : 'tile-ok' ?>" href="/students/fees_report.php?status=due">
             <span class="tile-label">Dues</span>
             <span class="tile-value"><?= $feeDue > 0 ? e($money($feeDue)) : 'All settled' ?></span>
-            <span class="tile-sub">Open balances</span>
+            <span class="tile-sub">Due now for active students</span>
         </a>
     </li>
     <li>

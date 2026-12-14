@@ -80,6 +80,16 @@
         if (setup) refresh();
         else submit.disabled = true;
     }
+    const method = $('[name=method]');
+    if (method) {
+        const reference = $('[name=reference]');
+        method.onchange = () => {
+            reference.required = method.value === 'cofee' && (!form || form.elements.refund?.checked);
+            reference.placeholder = method.value === 'cofee' ? 'CoFee reference (required)' : 'Transaction reference';
+        };
+        method.onchange();
+        form?.addEventListener('input', method.onchange);
+    }
     const collect = $('[data-collect]');
     if (collect) {
         const total = collect.elements.total;

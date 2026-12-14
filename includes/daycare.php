@@ -21,7 +21,7 @@ declare(strict_types=1);
 const DAYCARE_GRADE = 'Daycare';
 
 /** Children currently in the daycare grade. */
-function daycare_children(): array
+function daycare_children(?string $date=null): array
 {
     try {
         $s = db()->prepare("
@@ -33,7 +33,26 @@ function daycare_children(): array
             ORDER BY first_name, last_name
         ");
         $s->execute([':g' => DAYCARE_GRADE]);
-        return $s->fetchAll();
+        $children=array_column($s->fetchAll(),null,'id');
+        if ($date===null) return array_values($children);
+        // Keep the original grade roster even if fee accounts are unavailable.
+        try {
+            require_once __DIR__.'/fee_accounts.php';
+            $weekday=fa_date($date)->format('N')<6;
+            $open=!fa_closed($date,fa_closures());
+            foreach (fa_query("SELECT s.id,s.first_name,s.last_name,s.grade,s.section,a.arrangement
+                FROM students s JOIN fee_accounts a ON a.student_id=s.id
+                WHERE s.is_active=1 AND s.enrollment_status='enrolled' AND a.active=1") as $row) {
+                $a=fa_decode($row['arrangement']);
+                unset($row['arrangement']);
+                $booking=$a['days'][$date]??null;
+                $care=fa_care_at($a,$date);
+                if (!$booking && (!$open || !$weekday || $care==='none')) continue;
+                $row['care_label']=$booking?($booking['walkin']?'Walk-in':'Booked').' · '.FA_LABELS[$booking['kind']]:FA_LABELS[$care];
+                $children[$row['id']]=$row;
+            }
+        } catch (Throwable $ex) { error_log('Daycare plan lookup failed: '.$ex->getMessage()); }
+        return array_values($children);
     } catch (Throwable $e) {
         return [];
     }

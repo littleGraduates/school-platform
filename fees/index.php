@@ -5,6 +5,7 @@ require_once __DIR__.'/../includes/functions.php';
 require_once __DIR__.'/../includes/fees.php';
 require_once __DIR__.'/../includes/fee_accounts.php';
 require_once __DIR__.'/../includes/fee_views/helpers.php';
+require_once __DIR__.'/../includes/student_tabs.php';
 
 $user=require_module('fees');
 if (!user_has_module($user,'students')) redirect('/fees/tools.php');
@@ -80,6 +81,7 @@ require __DIR__.'/../includes/header.php';
 <?php if (in_array($view,['today','children','plans'],true) || !$student): ?>
     <?php require __DIR__.'/../includes/fee_views/directory.php'; ?>
 <?php else: ?>
+<?php student_tab_strip($sid,'fees',$user); ?>
 <div class="fa-head">
     <div class="fa-person"><span class="fa-avatar"><?= e(mb_substr($student['first_name'],0,1).mb_substr($student['last_name'],0,1)) ?></span>
     <div><h1><?= e(fa_name($student)) ?></h1>
@@ -91,6 +93,9 @@ require __DIR__.'/../includes/header.php';
         <a class="fa-btn <?= $key==='collect'?'primary':'' ?>" href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>"><?= $label ?></a>
         <?php endforeach; ?>
     <?php endif; ?>
+    <?php if (user_has_module($user,'crm')):
+        $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
+        if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
     <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger →</a>
     </div>
 </div>

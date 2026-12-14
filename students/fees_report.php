@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
+require_once __DIR__.'/../includes/fee_summary.php';
 $user = require_login();
 if ($user['role'] !== 'admin' && !user_has_module($user, 'students')) {
     http_response_code(403);
@@ -54,9 +55,11 @@ $stmt = db()->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
 
-// Compute balance and optionally hide settled accounts.
+$positions=user_has_module($user,'fees')?fa_positions(db(),date('Y-m-d'),array_column($rows,'id')):[];
+// Keep issued billing totals intact and distinguish the current due amount.
 foreach ($rows as &$r) {
-    $r['balance'] = max(0, (float)$r['billed'] - (float)$r['paid']);
+    $r['account']=!empty($positions[$r['id']]['account']);
+    $r['balance'] = isset($positions[$r['id']])?$positions[$r['id']]['due']/100:max(0, (float)$r['billed'] - (float)$r['paid']);
 }
 unset($r);
 if ($statusFilter === 'due') {
@@ -86,10 +89,12 @@ require __DIR__ . '/../includes/header.php';
         </p>
     </div>
     <div class="actionbar">
+        <?php if (user_has_module($user,'fees')): ?><a class="btn btn-primary" href="/fees/">Fee accounts</a><?php endif; ?>
         <a class="btn btn-ghost" href="/students/index.php">← Students</a>
     </div>
 </div>
 
+<?php if (user_has_module($user,'fees')): ?><p class="muted">Billed and paid reflect issued invoices. Due now includes scheduled charges and separate invoice balances, excluding future bookings on active plans.</p><?php endif; ?>
 <form method="get" class="filter-row card">
     <div class="field">
         <label for="grade">Grade</label>
@@ -124,7 +129,7 @@ require __DIR__ . '/../includes/header.php';
                 <th>Invoices</th>
                 <th>Billed</th>
                 <th>Paid</th>
-                <th>Balance</th>
+                <th>Due now</th>
                 <th></th>
             </tr>
         </thead>
@@ -147,10 +152,10 @@ require __DIR__ . '/../includes/header.php';
                         <?php if ($r['balance'] > 0): ?>
                             <span class="pill pill-warn"><?= e(money((float)$r['balance'])) ?></span>
                         <?php else: ?>
-                            <span class="pill">Settled</span>
+                            <span class="pill"><?= $r['account']?'Nothing due now':'Settled' ?></span>
                         <?php endif; ?>
                     </td>
-                    <td><a class="btn btn-ghost" href="/students/fees.php?student_id=<?= (int)$r['id'] ?>">Manage</a></td>
+                    <td><a class="btn btn-ghost" href="<?= e(fa_destination((int)$r['id'],$user,$r['account'])) ?>">Manage</a></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>

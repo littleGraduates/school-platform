@@ -15,7 +15,7 @@ const FA_LABELS = [
     'registration'=>'Daycare registration', 'after'=>'Afterschool care · 1–6 pm', 'evening'=>'Evening care · 3–6 pm',
     'grace'=>'Grace period in days', 'late'=>'Late fee', 'none'=>'No care',
 ];
-const FA_METHODS = ['cash'=>'Cash','upi'=>'UPI','bank_transfer'=>'Bank transfer','card'=>'Card','cheque'=>'Cheque'];
+const FA_METHODS = ['cash'=>'Cash','upi'=>'UPI','bank_transfer'=>'Bank transfer','card'=>'Card','cheque'=>'Cheque','cofee'=>'CoFee'];
 function fa_check(bool $ok, string $message): void {
     if (!$ok) throw new DomainException($message);
 }

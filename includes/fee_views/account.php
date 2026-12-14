@@ -76,9 +76,12 @@ if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bi
 </section>
 <section class="fa-card"><h2>Parent statement</h2>
 <p class="fa-message" data-message><?= e(implode("\n",$explanation)) ?></p>
-<div class="fa-actions"><button type="button" data-print>Print / PDF</button><button type="button" data-copy-message>Copy summary</button>
+<div class="fa-actions"><a class="fa-btn" href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><button type="button" data-copy-message>Copy summary</button>
 <?php $phone=preg_replace('/\D/','',$student['parent_phone']??''); if ($phone): ?>
 <button type="button" data-copy-message data-phone="<?= e(strlen($phone)===10?'91'.$phone:$phone) ?>">WhatsApp</button>
 <?php endif; ?></div>
 </section>
+<section class="fa-card"><h2>Collections</h2>
+<a href="/fees/cofee_enroll.php?student_id=<?= $sid ?>">Open in CoFee wizard →</a>
+<p><a href="/money.php">Money overview →</a></p></section>
 </aside></div>

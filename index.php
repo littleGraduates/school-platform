@@ -137,15 +137,13 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         $homeChildrenTotal += (int)$class['total'];
         if ((int)$class['marked'] < (int)$class['total']) $homeUnmarkedClasses++;
     }
-    $homeFees = $homeOne('SELECT COALESCE(SUM(amount), 0) AS collected, COUNT(*) AS payments
-        FROM fee_payments WHERE paid_on >= :start AND paid_on < :end',
-        [':start' => $homeMonthStart, ':end' => $homeNextMonth]);
-    $homeDues = $homeOne("SELECT COUNT(DISTINCT fi.student_id) AS children,
-            COALESCE(SUM(fi.amount - COALESCE(p.paid, 0)), 0) AS amount
-        FROM fee_invoices fi
-        LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM fee_payments GROUP BY invoice_id) p ON p.invoice_id = fi.id
-        WHERE fi.status IN ('open', 'partial') AND fi.due_date < :day
-          AND fi.amount - COALESCE(p.paid, 0) > 0.009", [':day' => $homeDate]);
+    require_once __DIR__.'/includes/fee_summary.php';
+    $homeFees=$homeDues=null;
+    try {
+        $homeFees=fa_collections($homeMonthStart,$homeNextMonth);
+        $overdue=array_filter(array_column(fa_positions(db(),$homeDate),'overdue'));
+        $homeDues=['children'=>count($overdue),'amount'=>array_sum($overdue)/100];
+    } catch (Throwable $ex) { error_log('Home fee summary unavailable: '.$ex->getMessage()); }
     $homeAdmissions = $homeFollowups = null;
     try {
         require_once __DIR__ . '/includes/crm.php';
