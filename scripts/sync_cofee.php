@@ -7,7 +7,7 @@ require_once __DIR__.'/../includes/cofee_sync.php';
 date_default_timezone_set('Asia/Kolkata');
 ini_set('display_errors','0');
 try {
-    $options=getopt('',['inbox:','branch:','date:','apply','expect-members:','expect-paid:','expect-link:']);
+    $options=getopt('',['inbox:','branch:','date:','apply','expect-members:','expect-paid:','expect-link:','collections-only']);
     $end=$options['date']??date('Y-m-d');
     $branch=$options['branch']??app_setting('cofee_branch_name','The Little Graduates');
     fa_date($end);
@@ -17,7 +17,8 @@ try {
     $folder=$base.'/'.$end;
     fa_check(is_dir($folder) && !is_link($folder) && !(fileperms($folder)&0077),'Missing private dated folder or permissions are not 0700.');
     $paths=[];
-    foreach (CF_GROUPS + array_diff_key(CF_FILES,['members'=>true]) as $kind=>$label) {
+    $reports=isset($options['collections-only'])?['collections'=>'Collection Report']:array_diff_key(CF_FILES,['members'=>true]);
+    foreach (CF_GROUPS + $reports as $kind=>$label) {
         $files=glob($folder.'/'.$kind.'.{csv,xlsx}',GLOB_BRACE);
         fa_check(count($files)===1 && !is_link($files[0]),'Supply one '.$kind.' CSV or XLSX.');
         if (isset(CF_GROUPS[$kind])) $paths['members'][]=$files[0];
