@@ -17,10 +17,11 @@ try {
     $folder=$base.'/'.$end;
     fa_check(is_dir($folder) && !is_link($folder) && !(fileperms($folder)&0077),'Missing private dated folder or permissions are not 0700.');
     $paths=[];
-    foreach (CF_FILES as $kind=>$label) {
+    foreach (CF_GROUPS + array_diff_key(CF_FILES,['members'=>true]) as $kind=>$label) {
         $files=glob($folder.'/'.$kind.'.{csv,xlsx}',GLOB_BRACE);
         fa_check(count($files)===1 && !is_link($files[0]),'Supply one '.$kind.' CSV or XLSX.');
-        $paths[$kind]=$files[0];
+        if (isset(CF_GROUPS[$kind])) $paths['members'][]=$files[0];
+        else $paths[$kind]=$files[0];
     }
     $checks=[];
     if (isset($options['expect-members'])) $checks['members']=(int)$options['expect-members'];
@@ -30,7 +31,7 @@ try {
     echo cf_json(['action'=>$result['action'],'start'=>$result['start'],'end'=>$result['end'],
         'amount_unit'=>'paise','stats'=>$result['stats'],'blocked'=>$result['blocks']]).PHP_EOL;
     if ($result['blocks']) exit(1);
-    exit($result['stats']['review'] || $result['stats']['flagged_rows'] || $result['stats']['school_only'] || $result['stats']['unrecorded'] ? 2 : 0);
+    exit($result['stats']['unassigned'] || $result['stats']['review'] || $result['stats']['flagged_rows'] || $result['stats']['school_only'] || $result['stats']['unrecorded'] ? 2 : 0);
 } catch (Throwable $e) {
     fwrite(STDERR,($e instanceof DomainException?$e->getMessage():'Could not read reports or save snapshot. Check the database, migration 085 and file format.').PHP_EOL);
     exit(1);

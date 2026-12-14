@@ -5,6 +5,15 @@ require_once __DIR__.'/../includes/functions.php';
 require_once __DIR__.'/../includes/cofee_roster.php';
 require_once __DIR__.'/../includes/fee_views/helpers.php';
 
+function cf_uploaded_rosters(string $field): array {
+    $files=$_FILES[$field]??null;
+    fa_check(is_array($files['tmp_name']??null) && $files['tmp_name'],'Choose the three group member exports.');
+    foreach ($files['tmp_name'] as $i=>$path) {
+        fa_check(($files['error'][$i]??null)===UPLOAD_ERR_OK && is_string($path) && is_uploaded_file($path),'Check the group member files.');
+    }
+    return $files['tmp_name'];
+}
+
 $user=require_admin();
 header('Cache-Control: private, no-store');
 $branch=app_setting('cofee_branch_name','The Little Graduates');
@@ -24,15 +33,14 @@ try {
         if ($_POST['op']==='live') {
             $members=cf_fetch_members();
         } else {
-            $file=$_FILES['roster']??null;
-            fa_check($file && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose a Members List file.');
-            $members=cf_read($file['tmp_name'],'members',cf_start($today),$today,$branch);
+            $members=cf_read_rosters(cf_uploaded_rosters('roster'),cf_start($today),$today,$branch);
         }
         [$school]=cf_local(db());
         $data=cf_collect(['members'=>$members],$school,[],cf_start($today),$today);
     } elseif ($_SERVER['REQUEST_METHOD']==='POST') {
-        $paths=[];
+        $paths=['members'=>cf_uploaded_rosters('members')];
         foreach (CF_FILES as $kind=>$label) {
+            if ($kind==='members') continue;
             $file=$_FILES[$kind]??null;
             fa_check($file && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose the file for '.$label.'.');
             $paths[$kind]=$file['tmp_name'];
@@ -55,6 +63,7 @@ try {
         $run=isset($_GET['run'])?(int)$_GET['run']:array_key_first($history);
         fa_check(isset($history[$run]),'Choose an available report.');
         $data=cf_previous(db(),$branch,$history[$run]['fy_start'],$run);
+        if (!isset($data['stats']['active_groups']) && !isset($_GET['run'])) $data=null;
     }
     if ($data && !$rosterOnly) [$school]=cf_local(db());
 } catch (Throwable $err) {
@@ -74,27 +83,29 @@ require __DIR__.'/../includes/header.php';
 <select name="run" aria-label="Import history"><?php foreach ($history as $id=>$run): ?><option value="<?= $id ?>" <?= $id==($data['id']??0)?'selected':'' ?>>#<?= $id ?> · <?= fa_short($run['as_of']) ?> · <?= e($run['created_at']) ?></option><?php endforeach; ?></select><button>View</button></form><?php endif; ?></div>
 <?php if ($error): ?><p role="alert" class="amber"><?= e($error) ?></p><?php endif; ?>
 <section class="fa-card">
-<div class="fa-head"><h2>Check student matches</h2><strong><?= $enrolled ?> enrolled in school</strong></div>
-<small>Preview only · No financial data is imported. Check the member count against CoFee.</small>
+<div class="fa-head"><h2>Active members only</h2><strong><?= $enrolled ?> enrolled in school</strong></div>
+<p><strong><?= e(implode(' · ',CF_GROUPS)) ?></strong></p>
+<p>In CoFee, open each group → Members → Export → Active members. Include Group, Admission Number and Status alongside Name and Primary Number. Select all three files together.</p>
+<small>Check matches without saving. A child can be active in more than one group.</small>
 <div class="fa-actions">
 <?php if (cofee_is_configured()): ?>
 <form method="post"><?php fa_hidden(); ?><button name="op" value="live">Check connected roster</button></form>
 <?php else: ?><small>CoFee API is not connected.</small><?php endif; ?>
 <form class="fa-actions" method="post" enctype="multipart/form-data">
-<?php fa_hidden(); ?><label>Members List<input required name="roster" type="file" accept=".csv,.xlsx"></label>
-<button name="op" value="roster">Check file</button></form>
+<?php fa_hidden(); ?><label>Group member lists<input required multiple name="roster[]" type="file" accept=".csv,.xlsx"></label>
+<button name="op" value="roster">Check matches</button></form>
 </div></section>
 <details class="fa-card" <?= !$data?'open':'' ?>><summary>Import financial-year reports</summary>
-<p>Export Members List with all groups, ungrouped members, Group and Admission Number. In Branch Reports, export Collection Report four times, once for each date filter below.</p>
-<p>Use 1 April through the same end date, all groups, Quick Collect, all columns and no grouping. Choose UTF-8 CSV or single-sheet XLSX. Use a header-only file for an empty report.</p>
+<p>Select the same group member files. In Branch Reports, export Collection Report four times for these three groups only. Exclude Quick Collect and leave Group by blank.</p>
+<p>Use 1 April through the same end date, all columns and UTF-8 CSV or single-sheet XLSX. Use a header-only file for an empty report. Check totals against active memberships only.</p>
 <form method="post" enctype="multipart/form-data">
 <?php fa_hidden(); ?>
 <div class="fa-fields">
 <label>Through<input type="date" name="end" required max="<?= $today ?>" value="<?= e($end) ?>"></label>
 <?php foreach (CF_FILES as $kind=>$label): ?>
-<label><?= e($label) ?><input required name="<?= $kind ?>" type="file" accept=".csv,.xlsx"></label>
+<label><?= e($label) ?><input required name="<?= $kind ?><?= $kind==='members'?'[]':'' ?>" <?= $kind==='members'?'multiple':'' ?> type="file" accept=".csv,.xlsx"></label>
 <?php endforeach; ?>
-<label>Roster count to check<input type="number" name="expected" min="1" placeholder="Optional"></label>
+<label>Unique active members to check<input type="number" name="expected" min="1" placeholder="Optional"></label>
 <label>Link-date total to check (₹)<input name="link_total" inputmode="decimal" placeholder="Optional"></label>
 <label>Paid-date total to check (₹)<input name="paid_total" inputmode="decimal" placeholder="Optional"></label>
 </div>
@@ -107,17 +118,21 @@ $s=$data['stats'];
 $byPerson=[];
 foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
 ?>
+<?php if (isset($s['active_groups'])): ?>
+<h2><?= $s['members'] ?> unique active members · <?= $s['roster_rows'] ?> memberships</h2>
+<div class="fa-stats"><?php foreach ($s['active_groups'] as $group=>$count): ?>
+<div><small><?= e($group) ?></small><strong><?= (int)$count ?></strong>active</div>
+<?php endforeach; ?></div>
+<?php if ($s['inactive'] || $s['unassigned']): ?>
+<p class="amber">Excluded · <?= $s['inactive'] ?> inactive memberships · <?= $s['unassigned'] ?> report identities without a unique group match</p>
+<?php endif; ?>
+<?php else: ?><p class="amber">Historical comparison · Includes the previous branch-wide roster.</p><?php endif; ?>
 <?php if ($rosterOnly): ?>
-<h2>Roster preview · <?= $s['roster_rows'] ?> records</h2>
 <p><?= $s['matched'] ?> matched · <?= $s['review'] ?> identities to check · <?= $s['school_only'] ?> active school children without a confirmed match</p>
 <?php else: ?>
 <div class="fa-head"><h2><?= e($data['action']??('Saved #'.$data['id'])) ?> · <?= fa_short($data['start']) ?> – <?= fa_short($data['end']) ?></h2>
 <?php if ($focus): ?><a href="/fees/cofee_sync.php">Show everyone</a><?php endif; ?></div>
 <?php foreach ($data['blocks']??[] as $reason): ?><p role="alert" class="amber">Not saved · <?= e($reason) ?></p><?php endforeach; ?>
-<?php if (!empty($data['missing'])): ?>
-<details class="fa-card"><summary>Previously listed members missing or changed</summary>
-<?php foreach ($data['missing'] as $member): ?><p><?= e($member) ?></p><?php endforeach; ?>
-</details><?php endif; ?>
 <div class="fa-stats fa-account-stats">
 <div><small>Matched to school</small><strong><?= $s['matched'] ?></strong>of <?= $s['members'] ?> roster identities</div>
 <div><small>Check identity</small><strong class="amber"><?= $s['review'] ?></strong><?= $s['school_only'] ?> active children without a match</div>

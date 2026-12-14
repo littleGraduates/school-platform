@@ -4,19 +4,25 @@ CoFee remains the collector during the transition. The school portal keeps separ
 
 ## Check students first
 
-From **Fee settings → CoFee sync**, use **Check connected roster** when an authorised API connection is already configured. The school server reads the branch member list with GET requests. No child data is sent to CoFee. If the connection is unavailable or expired, use **Check file** with just the Members List export. Neither preview stores data. Compare member counts before interpreting unmatched children. The API may return a different subset of members or omit group names.
+Only active memberships in **Yearly 2026–2027**, **Aftercare 26–27** and **Joining Group 2026–27** are in scope. Select **CoFee → Groups → [group] → Members → Export → Active members** for each group. Include **Group**, **Admission Number** and **Status** with **Name** and **Primary Number**. The branch Members List alone cannot establish which memberships are active.
+
+In **Fee settings → CoFee sync**, select the three files together and choose **Check matches**. A combined sheet also works if each row represents one membership. Verify each count against that group's active count in CoFee. Overlapping groups count once per identity in the unique total. A payment is included only when the child has an active membership in its exact group. The importer accepts hyphen and dash variants. It stops if any group has no active members, a status is unclear, or a group file contains a different group outside this list.
+
+**Check connected roster** is available when an authorised API connection is configured. It makes read-only requests and requires explicit membership flags for each selected group. If these are unavailable, use the three exports. Neither preview stores data.
 
 ## First comparison
 
 1. Apply migration 085 through the usual school migrator. Check **Fee settings → Public calculator rates & CoFee settings → Branch name in reports**. The name must match the CoFee branch. This is a single-school database. A new branch name starts separate history.
-2. In CoFee open **Members → Export → Members List**. Select every group, including closed groups, and include members outside groups. Keep Name, Primary Number, Group and Admission Number. Total Due and Total Collected are optional lifetime fields. They do not determine financial-year totals.
-3. Open **Branch Reports → Collection Report**. Use the same financial year beginning 1 April through the comparison date on all four exports. Select every group and Quick Collect. Leave Group by blank. Keep all columns or just the fields below. Export once for each filter in the table. Do not change the branch defaults.
-4. Under **Fees → Fee settings → CoFee sync**, choose the five files, end date and optional control totals. Use the roster export count and compare with the CoFee dashboard twice for the same custom date range, first by Paid date and then by Link generated date. A difference between these two figures can arise from timing. Neither should be added to the other.
+2. Check the three group rosters as above.
+3. Open **Branch Reports → Collection Report**. Select just the same three groups. Exclude Quick Collect. Leave Group by blank. Keep all columns. Export once for each filter below from 1 April through the same comparison date. Do not change branch defaults.
+4. Under **Fees → Fee settings → CoFee sync**, select the three roster files, four reports, end date and optional control totals. Use the number of unique active identities and the paid-date and link-date amounts for those active memberships only. Branch-wide and lifetime totals may include inactive or unrelated members. Do not sum the two date views.
 5. Preview and review. To retain the result, select the files again and choose **Save comparison**. The branch report can contain private child and payment details. Keep the inputs in an approved restricted location and never put them in the repository, website, public uploads folder or logs.
 
 | Input filename for the daily job | Export or filter | Purpose |
 |---|---|---|
-| members.csv | Members List | Current groups, including members with no financial activity |
+| yearly.csv | Yearly 2026–2027 members | Group and Status required |
+| aftercare.csv | Aftercare 26–27 members | Group and Status required |
+| joining.csv | Joining Group 2026–27 members | Group and Status required |
 | paid.csv | Paid Date | Cash received in the period, including older invoices |
 | due.csv | Due Date | Remaining amount once per invoice due in the period |
 | generated.csv | Payment Link Generated Date | Links created in the period, including future dues |
@@ -28,17 +34,17 @@ Required collection columns are Name, Phone Number, Admission Number, Group Name
 
 ## Checking exceptions
 
-- A unique exact child name with the admission number can match an enrolled child. When the number is absent, the name and a parent phone must agree. The school wizard’s “Child - Guardian” format is recognised. Phone alone never identifies a child. Conflicting IDs, shared names with the same phone, multiple identities for one child, withdrawn students and report-only members require review.
+- A unique exact child name with the admission number can match an enrolled child. When the number is absent, the name and a parent phone must agree. The school wizard’s “Child - Guardian” format is recognised. Phone alone never identifies a child. Conflicting IDs, shared names with the same phone, and multiple identities for one child require review. Only active, enrolled children are candidates. Inactive memberships and report-only identities are excluded from the saved details. Compare the excluded counts against your source files.
 - The member list gives current groups. The reports give historical activity. Neither proves that a new plan should start automatically. A school child without a confirmed match may already be among the unresolved records.
 - A payment reference must agree on student, date and total across all split local CoFee payments. Missing references are a review queue, not a request for money. A refund, reversal, unsupported status, conflicting ID or inconsistent balance needs a source check. The displayed remaining amount covers invoices due in the period only. It may differ from the branch's overall outstanding amount.
-- The comparison checks for missing date views, disappearing transaction IDs, invoices and roster identities, older exports and control total mismatches. Blocked comparisons can be previewed only. Re-export a consistent set and investigate changes before retrying. The report cannot infer completely omitted groups or members from files alone.
+- If a membership disappears, re-export that group with **All members** and **Status** to confirm the deactivation. Only active rows will enter the comparison. Earlier snapshots are preserved. The comparison checks for missing date views, disappearing transaction IDs, invoices and roster identities, older exports and control total mismatches. Blocked comparisons can be previewed only. Re-export a consistent set and investigate changes before retrying. The report cannot infer completely omitted groups or members from files alone.
 - Current snapshot history is private. Snapshots store names, identifiers, group labels, financial fields and matching results. They omit raw phone numbers, bank account numbers, addresses and birth dates. Database backups need the same protection as the originals.
 
 ## Daily operation
 
 The job reads fresh reports. It does not log in to CoFee, copy an OTP or use browser credentials. Automated delivery of those reports requires a supported feed from CoFee. The existing enrolment client does not have a verified financial export endpoint.
 
-Prepare a dated batch in a private directory outside the web root, for example `/private/cofee/2026-12-14/` with permissions 0700. Finish all five files in a staging directory and rename the directory to the date once complete. Use the branch name configured in the portal. The default date is today in Asia/Kolkata. A manual run without --apply is a preview.
+Prepare a dated batch in a private directory outside the web root, for example `/private/cofee/2026-12-14/` with permissions 0700. Finish all seven files in a staging directory and rename the directory to the date once complete. Use the branch name configured in the portal. The default date is today in Asia/Kolkata. A manual run without --apply is a preview.
 
 ```sh
 php scripts/sync_cofee.php --inbox=/private/cofee --date=2026-12-14
