@@ -14,6 +14,21 @@ function cf_uploaded_rosters(string $field): array {
     return $files['tmp_name'];
 }
 
+// Pasted CSV lives only for this request, just like a PHP file upload.
+function cf_collection_input(string $field,array &$streams): string {
+    $file=$_FILES[$field]??null;
+    $text=trim((string)($_POST[$field]??''));
+    if ($file && $file['error']!==UPLOAD_ERR_NO_FILE) {
+        fa_check($text==='' && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose a file or paste CSV for each input.');
+        return $file['tmp_name'];
+    }
+    fa_check($text!=='' && strlen($text)<=8388608,'Provide both the active roster and payment report.');
+    $stream=tmpfile();
+    fa_check($stream && fwrite($stream,$text)===strlen($text) && fflush($stream),'Could not read pasted file.');
+    $streams[]=$stream;
+    return stream_get_meta_data($stream)['uri'];
+}
+
 $user=require_admin();
 header('Cache-Control: private, no-store');
 $branch=app_setting('cofee_branch_name','The Little Graduates');
@@ -38,8 +53,12 @@ try {
         [$school]=cf_local(db());
         $data=cf_collect(['members'=>$members],$school,[],cf_start($today),$today);
     } elseif ($_SERVER['REQUEST_METHOD']==='POST') {
-        $paths=['members'=>cf_uploaded_rosters('members')];
-        foreach (CF_FILES as $kind=>$label) {
+        $short=($_POST['format']??'')==='collections';
+        if ($short) {
+            $streams=[];
+            $paths=['members'=>cf_collection_input('group_csv',$streams),'collections'=>cf_collection_input('report_csv',$streams)];
+        } else $paths=['members'=>cf_uploaded_rosters('members')];
+        foreach ($short?[]:CF_FILES as $kind=>$label) {
             if ($kind==='members') continue;
             $file=$_FILES[$kind]??null;
             fa_check($file && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose the file for '.$label.'.');
@@ -56,13 +75,14 @@ try {
             redirect('/fees/cofee_sync.php?run='.$data['id']);
         }
     }
-    $q=db()->prepare('SELECT id,as_of,fy_start,created_at FROM fee_cofee_runs WHERE branch_key=? ORDER BY id DESC');
-    $q->execute([cf_scope($branch)]);
+    $q=db()->prepare('SELECT id,as_of,fy_start,created_at,branch_key FROM fee_cofee_runs WHERE branch_key IN (?,?) ORDER BY id DESC');
+    $q->execute([cf_scope($branch),cf_scope(cf_collection_scope($branch))]);
     $history=$q->fetchAll(PDO::FETCH_UNIQUE|PDO::FETCH_ASSOC);
     if (!$data && $history) {
         $run=isset($_GET['run'])?(int)$_GET['run']:array_key_first($history);
         fa_check(isset($history[$run]),'Choose an available report.');
-        $data=cf_previous(db(),$branch,$history[$run]['fy_start'],$run);
+        $scope=$history[$run]['branch_key']===cf_scope($branch)?$branch:cf_collection_scope($branch);
+        $data=cf_previous(db(),$scope,$history[$run]['fy_start'],$run);
         if (!isset($data['stats']['active_groups']) && !isset($_GET['run'])) $data=null;
     }
     if ($data && !$rosterOnly) [$school]=cf_local(db());
@@ -80,7 +100,7 @@ require __DIR__.'/../includes/header.php';
 <a href="https://web.cofee.life/branches/reports" rel="noopener" target="_blank">CoFee reports ↗</a></nav>
 <div class="fa-head"><div><h1>CoFee sync</h1><small><?= e($branch) ?> · Separate from the school ledger. No bills, reminders or payments are created.</small></div>
 <?php if ($history): ?><form class="fa-actions" method="get">
-<select name="run" aria-label="Import history"><?php foreach ($history as $id=>$run): ?><option value="<?= $id ?>" <?= $id==($data['id']??0)?'selected':'' ?>>#<?= $id ?> · <?= fa_short($run['as_of']) ?> · <?= e($run['created_at']) ?></option><?php endforeach; ?></select><button>View</button></form><?php endif; ?></div>
+<select name="run" aria-label="Import history"><?php foreach ($history as $id=>$run): ?><option value="<?= $id ?>" <?= $id==($data['id']??0)?'selected':'' ?>>#<?= $id ?> · <?= $run['branch_key']===cf_scope($branch)?'Full':'Payments' ?> · <?= fa_short($run['as_of']) ?> · <?= e($run['created_at']) ?></option><?php endforeach; ?></select><button>View</button></form><?php endif; ?></div>
 <?php if ($error): ?><p role="alert" class="amber"><?= e($error) ?></p><?php endif; ?>
 <section class="fa-card">
 <div class="fa-head"><h2>Active members only</h2><strong><?= $enrolled ?> enrolled in school</strong></div>
@@ -95,7 +115,23 @@ require __DIR__.'/../includes/header.php';
 <?php fa_hidden(); ?><label>Group member lists<input required multiple name="roster[]" type="file" accept=".csv,.xlsx"></label>
 <button name="op" value="roster">Check matches</button></form>
 </div></section>
-<details class="fa-card" <?= !$data?'open':'' ?>><summary>Import financial-year reports</summary>
+<details class="fa-card" <?= !$data?'open':'' ?>><summary>Import payments from one Collection Report</summary>
+<p>Choose files or paste CSV with headers. Use one combined group roster with Status and the 13-column Collection Report. Group and Quick Collect payments count only for a unique full name on the same active group roster. Check the branch before importing.</p>
+<form method="post" enctype="multipart/form-data" autocomplete="off">
+<?php fa_hidden(); ?><input type="hidden" name="format" value="collections">
+<div class="fa-fields">
+<?php foreach (['group_csv'=>'Active group roster','report_csv'=>'Collection Report'] as $field=>$label): ?>
+<div><label><?= $label ?><input name="<?= $field ?>" type="file" accept=".csv,.xlsx"></label>
+<label>Or paste <?= $label ?> CSV<textarea name="<?= $field ?>" rows="3" spellcheck="false" style="width:100%"></textarea></label></div>
+<?php endforeach; ?>
+<label>Through<input type="date" name="end" required max="<?= $today ?>" value="<?= e($end) ?>"></label>
+<label>Active payments to check (₹)<input name="paid_total" inputmode="decimal" placeholder="Optional"></label>
+</div>
+<div class="fa-actions"><button name="op" value="preview">Preview payments</button>
+<button class="primary" name="op" value="save">Save payment comparison</button></div>
+<small>Preview saves nothing. Supply the same inputs again to save. This comparison cannot determine balances or due dates.</small>
+</form></details>
+<details class="fa-card"><summary>Import financial-year reports</summary>
 <p>Select the same group member files. In Branch Reports, export Collection Report four times for these three groups only. Exclude Quick Collect and leave Group by blank.</p>
 <p>Use 1 April through the same end date, all columns and UTF-8 CSV or single-sheet XLSX. Use a header-only file for an empty report. Check totals against active memberships only.</p>
 <form method="post" enctype="multipart/form-data">
@@ -115,6 +151,7 @@ require __DIR__.'/../includes/header.php';
 </form></details>
 <?php if ($data):
 $s=$data['stats'];
+$short=isset($s['collections']);
 $byPerson=[];
 foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
 ?>
@@ -137,16 +174,20 @@ foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
 <div><small>Matched to school</small><strong><?= $s['matched'] ?></strong>of <?= $s['members'] ?> roster identities</div>
 <div><small>Check identity</small><strong class="amber"><?= $s['review'] ?></strong><?= $s['school_only'] ?> active children without a match</div>
 <div><small>Received by paid date</small><strong><?= fa_rupees($s['received']) ?></strong><?= $s['local_confirmed'] ?> matched receipts</div>
-<div><small>Remaining by due date</small><strong><?= fa_rupees($s['due']) ?></strong><?= $s['flagged_rows'] ?> rows to review</div>
+<?php if ($short): ?><div><small>Transactions</small><strong><?= $s['transactions'] ?></strong><?= $s['flagged_rows'] ?> to review</div>
+<?php else: ?><div><small>Remaining by due date</small><strong><?= fa_rupees($s['due']) ?></strong><?= $s['flagged_rows'] ?> rows to review</div><?php endif; ?>
 </div>
 <p>Roster rows · <?= $s['roster_rows'] ?> &nbsp; Invoice IDs · <?= $s['invoices'] ?> &nbsp; Transaction IDs · <?= $s['transactions'] ?> &nbsp; Missing local references · <?= $s['unrecorded'] ?></p>
+<?php if ($short): ?>
+<p><strong>Payments only</strong> · Dues and balances unavailable. Skipped <?= $s['collections']['copies'] ?> repeat lines, <?= $s['collections']['unpaid'] ?> unpaid requests and <?= $s['collections']['outside'] ?> out-of-scope transactions.</p>
+<?php endif; ?>
 <?php if (isset($s['by_link'])): ?>
 <p>Collected by link creation date · <strong><?= fa_rupees($s['by_link']) ?></strong> &nbsp; Difference from paid date · <?= fa_rupees($s['received']-$s['by_link']) ?></p>
 <?php endif; ?>
 <small>Review totals before use. Conflicting transaction IDs and unverified amounts are excluded. Local matches reflect the time of import. Unmatched receipts may already exist under a different reference.</small>
 <?php if (!$focus): ?>
 <details class="fa-card"><summary>Activity by group · <?= count($data['groups']) ?></summary>
-<?php foreach ($data['groups'] as $name=>$g) fa_line((string)$name,fa_rupees($g['received']).' paid',$g['people'].' identities · '.fa_rupees($g['due']).' remaining'); ?>
+<?php foreach ($data['groups'] as $name=>$g) fa_line((string)$name,fa_rupees($g['received']).' paid',$g['people'].' identities'.($short?'':' · '.fa_rupees($g['due']).' remaining')); ?>
 </details>
 <?php endif; endif; if (!$focus): ?>
 <details class="fa-card"><summary>Active school children without a confirmed match · <?= count($data['schoolOnly']) ?></summary>
@@ -167,15 +208,17 @@ foreach (['Check identity','Matched'] as $category) {
 ?>
 <details class="fa-card" data-cf-item="<?= $review?'review':'ok' ?>" <?= $focus?'open':'' ?>>
 <summary><?= e($person['name']?:'Unnamed payment') ?> · <?= e($person['admission']) ?> <span class="<?= $review?'amber':'green' ?>"><?= $category ?><?= $id && $review?' · Check receipts':'' ?></span>
-<small><?= e(implode(' · ',array_unique(array_merge($person['groups'],$person['activity'])))) ?><?php if (!$rosterOnly): ?> · <?= fa_rupees($person['received']) ?> paid · <?= fa_rupees($person['due']) ?> left<?php endif; ?></small></summary>
+<small><?= e(implode(' · ',array_unique(array_merge($person['groups'],$person['activity'])))) ?><?php if (!$rosterOnly): ?> · <?= fa_rupees($person['received']) ?> paid<?php if (!$short): ?> · <?= fa_rupees($person['due']) ?> left<?php endif; endif; ?></small></summary>
 <?php if ($id): ?><a href="/fees/?view=account&amp;student_id=<?= (int)$id ?>"><?= e($school[$id]['name']??'Child account') ?> →</a> · <?= e($person['reason']) ?>
 <?php else: ?><p class="amber"><?= e(implode(' · ',array_unique($person['issues']))) ?></p>
 <?php foreach ($person['possible'] as $candidate): ?><p>Possible match · <a href="/students/view.php?id=<?= (int)$candidate ?>"><?= e($school[$candidate]['name']??'Former student') ?> · <?= e($school[$candidate]['admission']??'') ?></a></p><?php endforeach; endif; ?>
 <?php if (!$entries && !$rosterOnly): ?><p>No financial activity in these reports.</p><?php endif; ?>
 <?php foreach ($entries as $r):
-    $details=[$r['group'],$r['head'],$r['invoice']?'Invoice '.$r['invoice']:'',$r['tx']?'Transaction '.$r['tx']:'',$r['method'],$r['utr']];
+    $details=[$r['group'],$short?$r['type']:$r['head'],$r['invoice']?'Invoice '.$r['invoice']:'',$r['tx']?'Transaction '.$r['tx']:'',$r['method'],$r['utr']];
     foreach (CF_DATE_COLUMNS as $k=>$label) if ($r[$k]) $details[]=ucfirst($label).' '.$r[$k];
     foreach (['total'=>'Billed','paid_to_date'=>'Paid to date','balance'=>'Remaining','settlement'=>'Settled'] as $k=>$label) if ($r[$k]!==null) $details[]=$label.' '.fa_rupees($r[$k]);
+    foreach ($r['items']??[] as $item) if ($item['label']!=='') $details[]=$item['label'].' '.fa_rupees($item['amount']);
+    if (!empty($r['notes'])) $details[]=$r['notes'];
     $details[]=$r['reconciliation'];
     fa_line($r['status']?:'Check status',$r['amount']===null?'—':fa_rupees($r['amount']),implode(' · ',array_filter(array_merge($details,$r['issues']))),$r['issues']?'amber':'');
 endforeach; ?>

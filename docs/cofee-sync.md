@@ -64,3 +64,11 @@ Do not switch off CoFee until student identities, balances and receipts have bee
 ## Verification
 
 Run `php tests/cofee_sync_test.php` with PDO SQLite, mbstring and PHP zip for Excel coverage. Test a preview and repeat save in a disposable MariaDB school instance. Confirm the same source batch produces a single comparison and unchanged student, invoice and payment tables. Confirm actual export headers and date formats against a real report before enabling unattended operation.
+
+## Payment comparison from a 13-column export
+
+Use **Import payments from one Collection Report** with one combined active roster and the shorter CoFee payment CSV or workbook. You can also paste CSV including the header. Verify branch, currency (INR), date range, group counts and received total before saving. This format lacks branch and currency identifiers. The daily CLI accepts `--collections-only` with the three group rosters and `collections.csv` or `collections.xlsx` in the dated folder. Use `--expect-paid` to check the active payment total.
+
+Keep Group and Quick Collect payments with an explicit selected group. The report name must match exactly one roster name in that group after case and whitespace normalization. The separate school match still requires corroboration from the roster. Excluded identities do not enter the comparison. Use the full report when two members could share a name.
+
+The importer combines distinct fee heads for one transaction and retains each amount in paise. Identical lines count once. A shared UTR alone never merges transactions. Conflicting items or transaction details block the batch. Review repeated lines against the original invoices. A zero-value Not Paid request provides no balance information. The payments-only history is separate from full financial-year comparisons. Never add separate snapshots together.

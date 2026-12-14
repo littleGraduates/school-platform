@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/cofee_reports.php';
+require_once __DIR__.'/cofee_collections.php';
 
 function cf_json(array $data): string {
     return json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -81,14 +81,30 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
         if ($repeated || !empty($r['ambiguous'])) $people[$key]['issues'][]='Repeated roster identity';
     }
     foreach ($counts as $group=>$count) fa_check($count>0,'Missing active members for '.$group.'. Include all three group files.');
+    $collections=isset($sets['collections']);
     $unassigned=[];
+    $byName=[];
+    if ($collections) {
+        // Include inactive records when checking for ambiguous names. Never guess
+        // a school identity from the report. Only the roster can supply it.
+        foreach ($roster as $group=>$members) foreach ($members as $key=>$r) {
+            $byName[$group][cf_normal($r['name'])][]=$key;
+        }
+    }
     foreach (CF_DATE_COLUMNS as $kind=>$_) {
         foreach ($sets[$kind]??[] as $r) {
             $group=cf_group($r['group']);
-            if (!$group || str_contains(cf_normal($r['type']),'quick')) continue;
+            if (!$group || (!$collections && str_contains(cf_normal($r['type']),'quick'))) continue;
             $r['group']=$group;
             $key=cf_key($r);
-            if (!isset($roster[$group][$key])) {
+            if ($collections) {
+                $keys=$byName[$group][cf_normal($r['name'])]??[];
+                if (count($keys)!==1 || !empty($roster[$group][$keys[0]]['ambiguous'])) {
+                    $unassigned[$group][$key]=true;
+                    continue;
+                }
+                $key=$keys[0];
+            } elseif (!isset($roster[$group][$key])) {
                 // Inactive members still disambiguate siblings but cannot receive rows.
                 $possible=[];
                 foreach ($roster[$group] as $k=>$p) {
@@ -144,7 +160,7 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
         $p['activity'][$label]=true;
         $status=cf_normal($row['status']);
         $row['reconciliation']='—';
-        foreach (CF_DATE_COLUMNS as $kind=>$_) {
+        foreach ($collections?[]:CF_DATE_COLUMNS as $kind=>$_) {
             if ($row[$kind]>=$start && $row[$kind]<=$end && !isset($row['sources'][$kind])) {
                 $row['issues'][]='Missing from '.CF_FILES[$kind];
                 $stats['missing_views']++;
@@ -225,6 +241,15 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
     unset($row);
     $schoolOnly=array_keys(array_filter($schoolOnly,static fn($s)=>$s['active']));
     $stats['school_only']=count($schoolOnly);
+    if ($collections) {
+        $stats['collections']=$sets['collections'];
+        $stats['due']=null;
+        $stats['by_link']=null;
+        foreach ($people as &$member) $member['due']=null;
+        unset($member);
+        foreach ($groups as &$g) $g['due']=null;
+        unset($g);
+    }
     ksort($people); ksort($rows); ksort($groups);
     return compact('stats','people','rows','groups','schoolOnly','start','end');
 }
@@ -258,6 +283,19 @@ function cf_coverage(array $report,?array $before,array $members=[]): array {
     }
     if ($missing) $issues[]=$missing.' active memberships missing or changed. Export all members with Status to verify deactivations.';
     $prior=array_filter($before['rows'],static fn($r)=>!isset($inactive[$r['person']][$r['group']]));
+    if (isset($report['stats']['collections'])) {
+        $previous=array_column($prior,null,'tx');
+        foreach ($report['rows'] as $row) {
+            $old=$previous[$row['tx']]??null;
+            if (!$old) continue;
+            foreach (['items','amount','invoice','group','person','paid'] as $key) {
+                if ($row[$key]!==$old[$key]) {
+                    $issues[]='A previous payment changed. Check its items, group, member and payment date.';
+                    break 2;
+                }
+            }
+        }
+    }
     foreach (['invoice','tx'] as $field) {
         $old=array_unique(array_column($prior,$field));
         $missing=array_diff($old,array_column($report['rows'],$field),['']);
@@ -270,7 +308,13 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
     fa_check($end<=date('Y-m-d'),'Choose a date no later than today.');
     fa_check(trim($branch)!=='' && mb_strlen($branch)<=150,'Check the branch name.');
     $sets=[];
-    foreach (CF_FILES as $kind=>$label) {
+    $collections=isset($paths['collections']);
+    if ($collections) {
+        fa_check(isset($paths['members']) && count($paths)===2,'Choose a roster and one collections report.');
+        $sets=cf_collections($paths['collections'],$start,$end);
+        $sets['members']=cf_read_rosters($paths['members'],$start,$end,$branch);
+    }
+    foreach ($collections?[]:CF_FILES as $kind=>$label) {
         fa_check(isset($paths[$kind]),'Missing report · '.$label);
         try {
             $sets[$kind]=$kind==='members'
@@ -281,7 +325,8 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
         }
     }
     fa_check($sets['paid'] || $sets['due'] || $sets['generated'] || $sets['settled'],'No collection records.');
-    $lock='cofee_'.substr(cf_scope($branch),0,48);
+    $scope=$collections?cf_collection_scope($branch):$branch;
+    $lock='cofee_'.substr(cf_scope($scope),0,48);
     $mysql=$apply && $db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
     if ($mysql) fa_check((int)$db->query("SELECT GET_LOCK('$lock', 0)")->fetchColumn()===1,'Sync already running.');
     try {
@@ -290,7 +335,7 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
         $result=cf_collect($sets,$children,$payments,$start,$end);
         fa_check((bool)$result['rows'],'No collection records matched active members in the selected groups. Check the exports.');
         $result['branch']=trim($branch);
-        $before=cf_previous($db,$branch,$start);
+        $before=cf_previous($db,$scope,$start);
         $json=cf_json($result);
         fa_check(strlen($json)<12000000,'Report exceeds the snapshot limit.');
         $digest=hash('sha256',$json);
@@ -306,10 +351,10 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
             $result['id']=$before['id'];
         } elseif ($apply && !$result['blocks']) {
             $q=$db->prepare('SELECT id FROM fee_cofee_runs WHERE branch_key=? AND fy_start=? AND as_of=? AND digest=?');
-            $q->execute([cf_scope($branch),$start,$end,$digest]);
+            $q->execute([cf_scope($scope),$start,$end,$digest]);
             fa_check(!$q->fetchColumn(),'This older revision has already been superseded.');
             $insert=$db->prepare('INSERT INTO fee_cofee_runs(branch_key,fy_start,as_of,digest,actor_id,summary,snapshot) VALUES (?,?,?,?,?,?,?)');
-            $insert->execute([cf_scope($branch),$start,$end,$digest,$actor,cf_json($result['stats']),$json]);
+            $insert->execute([cf_scope($scope),$start,$end,$digest,$actor,cf_json($result['stats']),$json]);
             $result['id']=(int)$db->lastInsertId();
             $result['action']='Saved';
         }
