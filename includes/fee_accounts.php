@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/fee_schedule.php';
+require_once __DIR__.'/fee_plans.php';
 
 function fa_query(string $sql, array $args=[]): PDOStatement {
     $st = db()->prepare($sql);
@@ -20,13 +21,14 @@ function fa_plans(): array {
     ];
     foreach (array_diff_key(FA_GUIDE,$rates) as $code=>$default) $rates[$code]=fee_int('account_'.$code,$default);
     $plans = [-1=>['name'=>'School rates','rates'=>$rates],0=>['name'=>'2026–27 · Parent Fee Guide','rates'=>FA_GUIDE]];
-    foreach (fa_query('SELECT * FROM fee_plans ORDER BY id DESC') as $plan) {
+    foreach (fa_query('SELECT * FROM fee_plans WHERE rates<>\'{}\' ORDER BY id DESC') as $plan) {
         $plans[$plan['id']] = ['name'=>$plan['name'],'rates'=>fa_decode($plan['rates'])];
     }
     return $plans;
 }
 function fa_ledger(int $id=0): array {
     $sql = 'SELECT m.student_id,m.item_key,i.id,i.title,i.issue_date,i.amount,i.notes,
+                   COALESCE((SELECT SUM(delta) FROM fee_invoice_adjustments x WHERE x.invoice_id=i.id),0) correction,
                    COALESCE((SELECT SUM(amount) FROM fee_payments p WHERE p.invoice_id=i.id),0) paid
             FROM fee_account_items m JOIN fee_invoices i ON i.id=m.invoice_id';
     $all = [];
@@ -76,7 +78,7 @@ function fa_change(array $a,array $input,string $today): array {
     $on = $input['on'];
     fa_date($on);
     fa_check($on >= max($today,$a['start']) && $on <= fa_day($today,'+3 months'),'Choose a date from today through the next three months.');
-    fa_check(in_array($input['care'],fa_care_options($a['pack']),true) && $input['care']!==fa_care_at($a,$on),'Choose a different care plan.');
+    fa_check(in_array($input['care'],fp_slots($a),true) && $input['care']!==fa_care_at($a,$on),'Choose a different care plan.');
     $a['changes'][$on]=$input['care'];
     ksort($a['changes']);
     return $a;
@@ -92,20 +94,16 @@ function fa_entry(int $invoice,int $event,int $uid,int $amount,string $date,stri
         $method==='other'?null:bin2hex(random_bytes(16)),'Fee account · '.$event,$uid]);
     fa_query('INSERT INTO fee_account_entries(payment_id,event_id) VALUES(?,?)',[db()->lastInsertId(),$event]);
 }
-function fa_status(int $id): void {
-    fa_query("UPDATE fee_invoices i JOIN fee_account_items m ON m.invoice_id=i.id
-        LEFT JOIN (SELECT invoice_id,SUM(amount) total FROM fee_payments GROUP BY invoice_id) p ON i.id=p.invoice_id
-        SET i.status=CASE WHEN COALESCE(p.total,0)>=i.amount THEN 'paid' WHEN p.total>0 THEN 'partial' ELSE 'open' END
-        WHERE m.student_id=?",[$id]);
-}
 // Issue due items and selected prepayments. A credit transfer has zero net cash flow.
-function fa_issue(int $id,int $uid,string $today,array $bill,array $ledger,array $split=[]): void {
+function fa_issue(int $id,int $uid,string $today,array $bill,array $ledger,array $split=[],array $corrected=[]): void {
     foreach ($bill['rows'] as $key=>$row) {
         $amount = fa_decimal($row['amount']);
         if (isset($ledger[$key])) {
-            if ((isset($row['discount']) || str_starts_with($key,'care-')) && ($ledger[$key]['amount']!==$amount || $ledger[$key]['notes']!==$row['detail'])) {
-                fa_query('UPDATE fee_invoices SET title=?,amount=?,notes=? WHERE id=?',
-                    [$row['label'],$amount,$row['detail'],$ledger[$key]['id']]);
+            if (isset($corrected[$key])) {
+                $invoice=$ledger[$key];
+                $delta=$row['amount']-fa_amount($invoice['amount'])-(int)round(100*(float)$invoice['correction']);
+                if ($delta) fa_query('INSERT INTO fee_invoice_adjustments(invoice_id,event_id,delta) VALUES(?,?,?)',
+                    [$invoice['id'],$corrected[$key],fa_decimal($delta)]);
             }
         } elseif ($row['amount'] && ($row['on'] <= $today || isset($split[$key]) || str_starts_with($key,'day-'))) {
             fa_query('INSERT INTO fee_invoices(student_id,title,amount,issue_date,due_date,notes,created_by_user_id) VALUES(?,?,?,?,?,?,?)',
@@ -189,7 +187,7 @@ function fa_closures(bool $lock=false): array {
 function fa_book(array &$a,array $input,int $id,int $uid,string $today): string {
     $day=$input['day'];
     $date=fa_date($day);
-    fa_check($day>=max($today,$a['start']) && $day<=fa_day($today,'+3 months'),'Choose a day within the booking window.');
+    fa_check($day>=max($today,fp_at($a,$day)['start']) && $day<=fa_day($today,'+3 months'),'Choose a day within the booking window.');
     fa_check(!fa_closed($day,fa_closures(true)),'The centre is closed that day.');
     $here = $input['op']==='arrive';
     $walkin = $day===$today;
@@ -203,7 +201,8 @@ function fa_book(array &$a,array $input,int $id,int $uid,string $today): string 
         $kind=$existing['kind'];
     } else {
         $kind=$input['kind']??'';
-        fa_check($a['allowDays'] && in_array($kind,['halfDay','fullDay'],true),'Choose an allowed day rate.');
+        $agreed=fp_at($a,$day);
+        fa_check($agreed['allowDays'] && in_array($kind,fp_day_codes($agreed),true),'Choose an allowed day rate.');
         $a['days'][$day]=compact('kind','walkin','here');
     }
     if ($here) {
@@ -242,17 +241,6 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
     $uid=(int)$user['id'];
     $id=(int)($input['student_id']??0);
     fa_check($user['role']==='admin' || in_array($op,['pay','book','arrive'],true),'Administrator access required.');
-    if ($op==='plan') {
-        $name=fa_text($input,'name',90);
-        $rates=[];
-        foreach (FA_GUIDE as $code=>$rate) {
-            $n=filter_var($input['rates'][$code]??'',FILTER_VALIDATE_INT);
-            fa_check($n!==false && $n>=0 && $n<=($code==='grace'?60:999999),'Check the amount for '.FA_LABELS[$code].'.');
-            $rates[$code]=$n;
-        }
-        fa_query('INSERT INTO fee_plans(name,rates,created_by) VALUES(?,?,?)',[$name,fa_json($rates),$uid]);
-        return ['?view=plans','Rate card saved.'];
-    }
     if ($op==='close') {
         $day=$input['day'];
         fa_date($day);
@@ -288,6 +276,16 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
     } else {
         $a=fa_decode($record['arrangement']);
         switch ($op) {
+            case 'usage':
+                $current=fp_at($a,$today);
+                $item=null;
+                foreach ($current['definition']['items']??[] as $choice) {
+                    if ($choice['cycle']==='use' && $choice['id']===($input['item']??'') && in_array($choice['id'],$current['selected'],true)) $item=$choice;
+                }
+                fa_check($item && $current['start']<=$today,'Choose an active per-use service.');
+                $a['extras']['use-'.bin2hex(random_bytes(8))]=['label'=>$item['label'],'on'=>$today,'amount'=>$item['amount']*100];
+                $desc='Recorded one use · '.$item['label'].' · '.fp_price($item);
+                break;
             case 'adjust':
                 [$a,$desc,$refund]=fa_adjust($a,$input,$today,$ledger);
                 break;
@@ -315,7 +313,7 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
     }
     fa_query('INSERT INTO fee_accounts(student_id,arrangement,active) VALUES(?,?,?)
         ON DUPLICATE KEY UPDATE arrangement=VALUES(arrangement),active=VALUES(active),revision=revision+1',[$id,fa_json($a),(int)$active]);
-    if (isset($desc)) fa_event($id,$uid,$op,$desc);
+    $event=isset($desc)?fa_event($id,$uid,$op,$desc):0;
     if ($active) {
         $bill=fa_bill($a,$today,$ledger);
         if ($refund) {
@@ -323,13 +321,19 @@ function fa_post(array $input,array $user,string $today,array $plans): array {
             $ledger=fa_ledger($id);
             $bill=fa_bill($a,$today,$ledger);
         }
-        fa_issue($id,$uid,$today,$bill,$ledger,$split);
+        $corrected=[];
+        if ($op==='adjust' && $input['action']!=='extra') $corrected[$input['charge']]=$event;
+        if ($op==='change') {
+            foreach ($before['rows'] as $key=>$old) {
+                if (str_starts_with($key,'care-') && $old['amount']!==($after['rows'][$key]['amount']??0)) $corrected[$key]=$event;
+            }
+        }
+        fa_issue($id,$uid,$today,$bill,$ledger,$split,$corrected);
         if ($split) {
             $ledger=fa_ledger($id);
             $bill=fa_bill($a,$today,$ledger);
             $receipt=fa_receipt($student,$user,$input,$split,$today,$bill,$ledger,$a);
         }
-        fa_status($id);
     }
     return ["?view=$next&student_id=$id".($receipt?"&receipt=$receipt":''),$receipt?'Recorded. Receipt ready to share.':'Saved.'];
 }

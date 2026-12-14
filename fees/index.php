@@ -13,7 +13,6 @@ header('Cache-Control: private, no-store');
 $admin=$user['role']==='admin';
 $canArrive=user_has_module($user,'daycare');
 $today=date('Y-m-d');
-$plans=fa_plans();
 $view=$_GET['view']??'today';
 $sid=(int)($_GET['student_id']??0);
 $children=array_column(fee_student_options(),null,'id');
@@ -30,21 +29,40 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $preview=isset($_POST['preview']);
     if (($_POST['op']??'')==='arrive' && !$canArrive) { http_response_code(403); exit('Daycare access required.'); }
     try {
-        if ($preview) {
-            fa_check($admin && $student,'Choose a child.');
-            if ($active) {
+        $process=$_POST['process']??'';
+        if ($process==='import') {
+            fa_check($admin && isset($_POST['confirm']),'Confirm the import as an administrator.');
+            db()->beginTransaction();
+            fp_import((int)$user['id']);
+            [$url,$message]=['?view=plans','Rate cards imported. Existing agreements are unchanged.'];
+        } elseif ($process==='editor') {
+            fa_check($admin,'Administrator access required.');
+            if ($preview) { fp_preview_rates(fp_definition($_POST)); exit; }
+            db()->beginTransaction();
+            [$url,$message]=fp_save($_POST,$user,$today);
+        } elseif ($process==='assignment') {
+            fa_check($student && $sid===(int)$_POST['student_id'] && ($admin || (!$active && !isset($_POST['exception']))),'Check the child and permissions.');
+            if ($preview) {
+                [$new,$token]=fp_review($_POST,$sid,$today,$record?:null,$ledger);
+                fp_bill_preview($new,$active?$a:null,$token);
+                exit;
+            }
+            db()->beginTransaction();
+            [$url,$message]=fp_assign($_POST,$user,$today);
+        } else {
+            fa_check(!in_array($_POST['op']??'',['draft','activate','plan'],true),'Reload the plan manager.');
+            if ($preview) {
+                fa_check($admin && $student && $active,'Choose an active child.');
                 [$new,$before,$after,$refund]=fa_amendment($a,$_POST,$today,$ledger);
                 fa_change_preview($new,$before,$after,$refund,$_POST['on']);
-            } else {
-                fa_preview(fa_setup($_POST,$today,$plans,true),$today);
+                exit;
             }
-            exit;
+            if (in_array($_POST['op']??'', ['usage','change','adjust','pay','issue','book'],true)) {
+                fa_check($student && $sid===(int)($_POST['student_id']??0),'Choose the child again.');
+            }
+            db()->beginTransaction();
+            [$url,$message]=fa_post($_POST,$user,$today,[]);
         }
-        if (in_array($_POST['op']??'', ['draft','activate','change','adjust','pay','issue','book'],true)) {
-            fa_check($student && $sid===(int)($_POST['student_id']??0),'Choose the child again.');
-        }
-        db()->beginTransaction();
-        [$url,$message]=fa_post($_POST,$user,$today,$plans);
         db()->commit();
         flash_set('ok',$message);
         redirect($url);
@@ -58,18 +76,19 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     }
 }
 if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments'],true)) $view='today';
-if (in_array($view,['setup','change'],true) && !$admin) $view='account';
+if (($view==='change' || ($view==='setup' && $active)) && !$admin) $view='account';
 if (!$student && in_array($view,['setup','change','account','payments','history'],true)) $view='children';
-if ($student && !$active && !in_array($view,['today','children','plans'],true)) $view=$admin?'setup':'account';
-if ($active && $view==='setup') $view='account';
+if ($student && !$active && !in_array($view,['today','children','plans'],true)) $view='setup';
+
 $legacy=$student?fa_legacy($sid):null;
-$title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','reports'=>'Reports','plans'=>'Fee settings'];
+$title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
 $section=isset($title[$view])?$view:'children';
 $pageTitle='Fees · '.($title[$view]??'Child account');
 $bodyClass='page-fee-accounts';
 require __DIR__.'/../includes/header.php';
 ?>
 <link rel="stylesheet" href="/assets/css/fee-accounts.css?v=<?= filemtime(__DIR__."/../assets/css/fee-accounts.css") ?>">
+<script defer src="/assets/js/fee-plans.js?v=<?= filemtime(__DIR__."/../assets/js/fee-plans.js") ?>"></script>
 <script defer src="/assets/js/fee-accounts.js?v=<?= filemtime(__DIR__."/../assets/js/fee-accounts.js") ?>"></script>
 <div class="fa">
 <nav class="fa-nav" aria-label="Fees">
@@ -92,7 +111,7 @@ require __DIR__.'/../includes/header.php';
     <div class="fa-actions">
     <?php if ($active && $admin && in_array($view,['account','history','payments'],true)): ?><button type="button" data-open-adjust>Adjust fees</button><?php endif; ?>
     <?php if ($active): ?>
-        <?php foreach (['account'=>'Account','care'=>'Care days','change'=>'Change care','collect'=>'Collect payment'] as $key=>$label):
+        <?php foreach (['account'=>'Account','care'=>'Calendar','change'=>'Change care','collect'=>'Collect payment'] as $key=>$label):
             if ($view===$key || (!$admin && $key==='change')) continue; ?>
         <a data-desk class="fa-btn <?= $key==='collect'?'primary':'' ?>" href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>"><?= $label ?></a>
         <?php endforeach; ?>
@@ -100,6 +119,7 @@ require __DIR__.'/../includes/header.php';
     </div>
 </div>
 <div class="fa-context">
+<?php if ($admin && $active && $view!=='setup'): ?><a href="?view=setup&amp;student_id=<?= $sid ?>">Change fee plan</a><?php endif; ?>
 <a href="/students/view.php?id=<?= $sid ?>">Student profile</a>
 <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger</a>
 <?php if ($active): ?><a href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><?php endif; ?>
@@ -113,7 +133,7 @@ require __DIR__.'/../includes/header.php';
 <?php endif; ?>
 <?php if ($active && $view!=='care') fa_metrics($bill); ?>
 <?php require __DIR__.'/../includes/fee_views/'.match($view) {
-    'setup','change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'
+    'setup'=>'assignment.php', 'change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'
 }; ?>
 </div></div>
 <?php endif; ?>

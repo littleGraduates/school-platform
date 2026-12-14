@@ -70,6 +70,18 @@ class DeploymentFiles(unittest.TestCase):
         return subprocess.run(['bash', str(self.source / '.github/scripts/deploy-cpanel.sh')],
             env=env, capture_output=True, text=True)
 
+    def test_fee_preflight_failure_prevents_copy(self):
+        self.write(self.source / '.github/scripts/prepare-fee-plans.php', '<?php echo "Import interrupted";')
+        self.assertNotEqual(self.run_deploy().returncode, 0)
+        self.assertFalse((self.live / 'index.php').exists())
+        self.assertEqual((self.live / 'build-id.txt').read_text(), 'old revision')
+
+    def test_fee_preflight_before_copy(self):
+        self.write(self.source / '.github/scripts/prepare-fee-plans.php',
+                   '<?php if (is_file($argv[1]."/index.php") || !is_dir($argv[2])) exit(1); echo "Fee plans ready";')
+        self.assertEqual(self.run_deploy().returncode, 0)
+        self.assertFalse((self.live / '.github').exists())
+
     def test_success_preserves_data_excludes_tools_and_publishes_revision(self):
         result = self.run_deploy()
         logs = '\n'.join(p.read_text() for p in self.logs.rglob('*.log'))

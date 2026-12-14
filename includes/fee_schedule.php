@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/fee_exceptions.php';
+require_once __DIR__.'/fee_plan_schedule.php';
 
 // Versioned rate cards use whole rupees. Ledger calculations use integer paise.
 const FA_GUIDE = [
@@ -51,6 +52,7 @@ function fa_closed(string $day, array $closures): string {
     return $closures[$day] ?? '';
 }
 function fa_care_at(array $a, string $date): string {
+    $a=fp_at($a,$date);
     if ($date < $a['start']) return 'none';
     $care = $a['care'];
     foreach ($a['changes'] as $on=>$code) if ($on <= $date) $care = $code;
@@ -63,6 +65,7 @@ function fa_charge(string $name, string $on, int $amount, string $detail, int $g
 
 // Add up all segments before rounding, including multiple changes in one month.
 function fa_care_month(array $a, string $month): array {
+    $a=fp_at($a,$month);
     $start = max($month, $a['start']);
     $count = (int)fa_date($month)->format('t');
     $end = substr($month,0,8).$count;
@@ -83,7 +86,7 @@ function fa_care_month(array $a, string $month): array {
     return fa_charge($title.' · '.fa_date($month)->format('M Y'), $start, (int)round($value/$count)*100, implode(' + ', $detail), $a['rates']['grace']);
 }
 
-function fa_schedule(array $a, string $through): array {
+function fa_legacy_schedule(array $a, string $through): array {
     $start = $a['start'];
     $r = $a['rates'];
     $first = substr($start,0,7).'-01';
@@ -126,9 +129,13 @@ function fa_schedule(array $a, string $through): array {
     return $out;
 }
 
+function fa_recurring(string $key,array $row): bool {
+    return $row['recurring']??(preg_match('/^(school|care|ukg)-/',$key)===1);
+}
+
 // A projection is read-only. Only an explicit action posts invoices to the ledger.
 function fa_bill(array $a, string $today, array $ledger): array {
-    $end = fa_day(substr(max($today,$a['start']),0,7).'-01','+4 months -1 day');
+    $end = fa_day(substr(max($today,$a['anchor']??$a['start']),0,7).'-01','+4 months -1 day');
     $rows = fa_schedule($a,$end);
     foreach ($ledger as $key=>$item) {
         if (isset($rows[$key])) continue;
@@ -165,14 +172,15 @@ function fa_bill(array $a, string $today, array $ledger): array {
             if ($left > 0) $gap = true;
             if (!$gap) $through = $row['through'];
         }
+        $policy=fp_at($a,$row['on']);
         if ($left <= 0 || $row['until'] >= $today || $row['until'] < $a['activated']
-            || !preg_match('/^(school|care|ukg)-/', $key) || !$a['rates']['late']) continue;
+            || !fa_recurring($key,$row) || !$policy['rates']['late']) continue;
         $ym = substr($row['on'],0,7);
         $late = 'late-'.$ym;
         if (!isset($rows[$late])) {
             $rows[$late] = fa_charge('Late fee · '.fa_date($row['on'])->format('M Y'),fa_day($row['until'],'+1 day'),
-                100*$a['rates']['late'],'Once per month after grace',0) +
-                ['paid'=>0,'left'=>100*$a['rates']['late'],'credit'=>0,'issued'=>false];
+                100*$policy['rates']['late'],'Once per month after grace',0) +
+                ['paid'=>0,'left'=>100*$policy['rates']['late'],'credit'=>0,'issued'=>false];
         }
     }
     uasort($rows,$byDate);

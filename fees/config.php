@@ -99,8 +99,8 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <a href="/fees/?view=plans">← Fee settings</a><h1>School rates</h1>
-        <p class="muted">New accounts start from these rates. Existing accounts keep their agreed amounts. Shared rates also apply to the <a href="/fees_calculator.php" target="_blank">public fee calculator</a> and the parent fee guide.</p>
+        <a href="/fees/?view=plans">← Fee settings</a><h1>Calculator and template rates</h1>
+        <p class="muted">These rates supply new plan templates, the <a href="/fees_calculator.php" target="_blank">public fee calculator</a> and the parent fee guide. Edit published rates in <a href="/fees/?view=plans">Fee plans</a>. Existing agreements stay unchanged.</p>
     </div>
     <div class="actionbar">
         <a class="btn" href="/fees_calculator.php" target="_blank">Preview calculator</a>

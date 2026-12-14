@@ -5,6 +5,7 @@
 <div class="fa-head"><h2 id="adjust-title">Adjust fees</h2><button type="button" data-dismiss aria-label="Close">×</button></div>
 <strong><?= e(fa_name($student)) ?></strong>
 <small>Prepaid · non-refundable. Approve exceptions only on parent request. Attendance never changes the bill.</small>
+<input type="hidden" name="dates"><small data-reviewed-days></small>
 <label>Exception<select name="action">
 <option value="reduce">Reduce a fee</option><option value="waive">Waive a fee</option>
 <option value="extra">Add a charge</option><option value="pause">Pause one billing period</option>
@@ -15,7 +16,7 @@
 <optgroup label="<?= $group ?>">
 <?php foreach ($bill['rows'] as $key=>$row):
     if (!$row['amount'] || ($row['left']?($row['on']>$today?2:0):1)!==$i) continue; ?>
-<option value="<?= e($key) ?>" data-cost="<?= $row['amount'] ?>" data-paid="<?= $row['paid'] ?>"><?= e($row['label']) ?> · <?= fa_rupees($row['amount']) ?> · <?= fa_short($row['on']) ?></option>
+<option value="<?= e($key) ?>" data-recurring="<?= fa_recurring($key,$row)?1:0 ?>" data-cost="<?= $row['amount'] ?>" data-paid="<?= $row['paid'] ?>"><?= e($row['label']) ?> · <?= fa_rupees($row['amount']) ?> · <?= fa_short($row['on']) ?></option>
 <?php endforeach; ?></optgroup>
 <?php endforeach; ?>
 </select></label>

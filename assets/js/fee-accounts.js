@@ -4,6 +4,7 @@
     const money = n => '₹' + (n / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const paise = field => Math.round(Number(field.value) * 100);
     function init() {
+        document.dispatchEvent(new Event('fees:init'));
         const picker = $('[data-picker]');
         if (picker && matchMedia('(max-width: 1050px)').matches) picker.open = false;
         const search = $('[data-find]');
@@ -28,7 +29,6 @@
 
         const form = $('[data-arrangement]');
         if (form) {
-            const setup = form.dataset.arrangement === 'setup';
             const f = form.elements;
             const submit = form.querySelector('.primary');
             const box = $('[data-preview]');
@@ -37,31 +37,9 @@
                 clearTimeout(timer);
                 pending?.abort();
                 submit.disabled = true;
-                if (setup) {
-                    const rates = JSON.parse(f.planId.selectedOptions[0].dataset.rates);
-                    const school = f.pack.value === 'school';
-                    for (const option of f.care.options) {
-                        option.disabled = option.value !== 'none' && school === ['after', 'evening'].includes(option.value);
-                    }
-                    if (f.care.selectedOptions[0].disabled) f.care.value = school ? 'none' : 'after';
-                    all('[data-rate]').forEach(opt => {
-                        opt.dataset.label ||= opt.textContent;
-                        const amount = rates[opt.dataset.rate];
-                        opt.textContent = opt.dataset.label + (amount == null ? '' : ' · ' + money(amount * 100));
-                    });
-                    all('[data-price]').forEach(span => span.textContent = money(rates[span.dataset.price] * 100));
-                    all('[data-school]').forEach(el => el.hidden = !school);
-                    $('[data-exception]').hidden = !school || !f.joining.checked;
-                    const waive = school && f.joining.checked && f.exception.checked;
-                    all('[data-waive]').forEach(el => el.hidden = !waive);
-                    f.reason.required = waive;
-                    f.admission.disabled = !waive;
-                    f.reviewed.checked = false;
-                } else {
-                    f.refund.checked = false;
-                    $('[data-refund]').hidden = true;
-                    $('[data-refund-fields]').hidden = true;
-                }
+                f.refund.checked = false;
+                $('[data-refund]').hidden = true;
+                $('[data-refund-fields]').hidden = true;
                 box.textContent = 'Updating preview…';
                 timer = setTimeout(async () => {
                     pending = new AbortController();
@@ -71,7 +49,7 @@
                         const res = await fetch(location.href, { method:'POST', body:data, signal:pending.signal, redirect:'error' });
                         if (!res.ok && res.status !== 422) throw Error();
                         box.innerHTML = await res.text();
-                        if (!setup) $('[data-refund]').hidden = !$('[data-credit]');
+                        $('[data-refund]').hidden = !$('[data-credit]');
                         submit.disabled = !res.ok;
                     } catch (err) {
                         if (err.name !== 'AbortError') box.textContent = 'Preview unavailable. Reload and try again.';
@@ -82,15 +60,6 @@
                 if (e.target.name === 'refund') $('[data-refund-fields]').hidden = !f.refund.checked;
                 if (!['reviewed','legacy','reason','refund','method','reference','date'].includes(e.target.name)) refresh();
             });
-            all('[data-copy]').forEach(btn => btn.onclick = () => {
-                Object.entries(JSON.parse(btn.dataset.copy)).forEach(([key,val]) => {
-                    if (key === 'allowDays') f[key].checked = val;
-                    else f[key].value = val;
-                });
-                refresh();
-            });
-            if (setup) refresh();
-            else submit.disabled = true;
         }
         const dialog = $('[data-adjust]');
         if (dialog) {
@@ -116,8 +85,8 @@
                 const fields = $('[data-refund-details]');
                 fields.disabled = fields.hidden = !refund;
                 submit.disabled = true;
-                if (kind === 'pause' && !/^(care|school|ukg)-/.test(f.charge.value)) {
-                    preview.textContent = 'Choose a school, care or readiness charge. Only the selected billing period is paused.';
+                if (kind === 'pause' && option?.dataset.recurring !== '1') {
+                    preview.textContent = 'Choose a recurring charge. Only the selected billing period is paused.';
                 } else if ((refund || kind === 'credit') && paid < cost) {
                     preview.textContent = 'Choose a fully paid fee. For partial payments use Reduce a fee.';
                 } else if (amount <= 0 || revised < 0 || !Number.isFinite(amount)) {
@@ -131,6 +100,60 @@
                 }
             }
             $('[data-open-adjust]').onclick = () => { quote(); panel.showModal(); };
+            const choose = $('[data-select-dates]');
+            if (choose) {
+                const review = $('[data-review-dates]');
+                const selected = new Map();
+                const grid = $('.fp-calendar .fa-calendar');
+                function mark(cell) {
+                    const day = cell.dataset.day;
+                    if (selected.has(day)) selected.delete(day);
+                    else selected.set(day,cell.dataset.mark);
+                    cell.classList.toggle('fp-selected',selected.has(day));
+                    cell.setAttribute('aria-pressed',String(selected.has(day)));
+                    review.hidden = !selected.size;
+                    review.textContent = 'Review ' + selected.size + (selected.size===1?' day':' days');
+                }
+                choose.onclick = () => {
+                    const selecting = choose.getAttribute('aria-pressed') !== 'true';
+                    choose.setAttribute('aria-pressed',String(selecting));
+                    choose.textContent = selecting ? 'Cancel selection' : 'Select dates for review';
+                    grid.classList.toggle('fp-selecting',selecting);
+                    for (const cell of grid.querySelectorAll('[data-day]')) {
+                        if (!selecting && selected.has(cell.dataset.day)) mark(cell);
+                        if (selecting) {
+                            cell.tabIndex = 0;
+                            cell.setAttribute('role','button');
+                            cell.setAttribute('aria-pressed','false');
+                        } else {
+                            for (const attr of ['role','tabindex','aria-pressed']) cell.removeAttribute(attr);
+                        }
+                    }
+                };
+                function select(event) {
+                    const cell = event.target.closest('[data-day]');
+                    if (!cell || !grid.classList.contains('fp-selecting')) return;
+                    event.preventDefault();
+                    mark(cell);
+                }
+                grid.addEventListener('click',select);
+                grid.addEventListener('keydown',event => {
+                    if (event.key === 'Enter' || event.key === ' ') select(event);
+                });
+                review.onclick = () => {
+                    dialog.reset();
+                    const dates = Array.from(selected.keys()).sort();
+                    const summary = dates.map(day => day.slice(-2) + ' ' + selected.get(day)).join(', ');
+                    dialog.querySelector('[data-reviewed-days]').textContent = dates[0].slice(0,7) + ' · ' + summary;
+                    f.dates.value = dates.join(',');
+                    quote();
+                    panel.showModal();
+                };
+                panel.addEventListener('close',()=>{
+                    f.dates.value = '';
+                    dialog.querySelector('[data-reviewed-days]').textContent = '';
+                });
+            }
             $('[data-dismiss]').onclick = () => panel.close();
             dialog.addEventListener('input', e => {
                 if (['action','charge','amount'].includes(e.target.name)) {
@@ -188,7 +211,12 @@
         if (book) {
             const day = book.elements.day;
             day.onchange = () => {
-                const today = day.selectedOptions[0].dataset.today === '1';
+                const {today:flag,rates,lead,grace} = day.selectedOptions[0].dataset;
+                const today = flag === '1';
+                book.elements.kind.replaceChildren(...Object.entries(JSON.parse(rates)).map(([key,text])=>new Option(text,key)));
+                book.querySelector('[data-book-info]').textContent = today
+                    ? 'Walk-in records attendance and a charge today, with ' + grace + ' days of grace.'
+                    : 'Charge due ' + lead + ' day(s) before care.';
                 book.querySelector('[value=book]').hidden = today;
                 book.querySelector('[value=arrive]').hidden = !today;
             };
