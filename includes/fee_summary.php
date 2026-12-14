@@ -44,6 +44,7 @@ function fa_positions(PDO $pdo,string $today,?array $ids=null,bool $withDays=fal
         $b=fa_bill(fa_decode($s['arrangement']),$today,$ledger[$id]??[]);
         $positions[$id]??=['student_id'=>$id,'first_name'=>$s['first_name'],'last_name'=>$s['last_name'],'grade'=>$s['grade']]+$empty;
         $positions[$id]['account']=true;
+        $positions[$id]['credit']=fa_balance_credit($b);
         $positions[$id]['planDue']=$b['due'];
         $positions[$id]['due']+=$b['due'];
         $positions[$id]['soon']=$b['soon'];

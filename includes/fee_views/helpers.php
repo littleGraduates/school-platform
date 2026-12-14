@@ -11,10 +11,11 @@ function fa_line(string $label,string $value,string $detail='',string $style='')
 <div class="fa-line <?= e($style) ?>"><div><?= e($label) ?><?php if ($detail!==''): ?><small><?= e($detail) ?></small><?php endif; ?></div><b><?= e($value) ?></b></div>
 <?php }
 function fa_metrics(array $b): void { ?>
-<div class="fa-stats">
+<div class="fa-stats fa-account-stats">
 <div><small>Due now</small><strong class="<?= $b['due']?'amber':'green' ?>"><?= fa_rupees($b['due']) ?></strong><?= $b['due']?'Including charges in grace':'All clear' ?></div>
 <div><small>Coming up</small><strong><?= fa_rupees($b['soon']) ?></strong>Through <?= fa_short($b['end']) ?></div>
 <div><small>Paid since start</small><strong><?= fa_rupees($b['paid']) ?></strong><?= $b['through']?'School paid to '.fa_short($b['through']):'Net of refunds' ?></div>
+<div><small>Credit</small><strong class="green"><?= fa_rupees(fa_balance_credit($b)) ?></strong>For future bills</div>
 </div>
 <?php }
 function fa_preview(array $a,string $today): void {

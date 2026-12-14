@@ -107,4 +107,49 @@ try {
     fees_reject(fn()=>$save('2027-03-01','pay',$cofee));
     fees_expect(fa_positions(db(),'2027-03-01',[$sid])[$sid]['due'],87500,'CoFee applied only once');
     echo "Ledger, receipts, credits, refunds and attendance OK\n";
+    // Second fixture exercises the front desk and the admin-only exception paths.
+    fa_query("INSERT INTO students(first_name,grade,teacher_id) VALUES ('Desk','Grade 1',1)");
+    $deskId=(int)db()->lastInsertId();
+    $deskDate='2027-01-01';
+    $deskSave=static function(string $op,array $data=[],string $role='admin') use ($deskId,$deskDate,$plans,$user) {
+        $revision=(int)fa_query('SELECT revision FROM fee_accounts WHERE student_id=?',[$deskId])->fetchColumn();
+        return fa_post($data+['student_id'=>$deskId,'asof'=>$deskDate,'revision'=>$revision,'op'=>$op,
+            'date'=>$deskDate,'method'=>'upi','reason'=>'Parent requested review'],['role'=>$role]+$user,$deskDate,$plans);
+    };
+    $deskBill=static function() use ($deskId,$deskDate) {
+        return fa_bill(fa_decode(fa_query('SELECT arrangement FROM fee_accounts WHERE student_id=?',[$deskId])->fetchColumn()),$deskDate,fa_ledger($deskId));
+    };
+    $deskSave('activate',['planId'=>0,'pack'=>'school','start'=>$deskDate,'care'=>'mid','frequency'=>'monthly','reviewed'=>1]);
+    fa_query("INSERT INTO attendance(student_id,attendance_date,status,marked_by_user_id) VALUES(?,?,'absent',1)",[$deskId,$deskDate]);
+    fees_expect($deskBill()['due'],1040000,'Absence never changes the bill');
+    $cut=['action'=>'reduce','charge'=>'care-2027-01','amount'=>'1000'];
+    fees_reject(fn()=>$deskSave('adjust',$cut,'teacher'));
+    fees_reject(fn()=>$deskSave('adjust',['reason'=>'']+$cut));
+    fees_reject(fn()=>$deskSave('adjust',['amount'=>'2200.01']+$cut));
+    $deskSave('adjust',$cut);
+    fees_expect($deskBill()['due'],940000,'One-off reduction applied');
+    $deskSave('pay',['total'=>'8400.05','allocation'=>'oldest'],'teacher');
+    fees_expect($deskBill()['rows']['school-2027-01']['left'],0,'Automatic allocation pays oldest first');
+    fees_expect($deskBill()['due'],99995,'Automatic partial with paise');
+    $deskSave('pay',['total'=>'999.95','allocation'=>'oldest']);
+    $previous=fa_query("SELECT snapshot FROM fee_account_events WHERE student_id=? AND event_type='payment' ORDER BY id DESC LIMIT 1",[$deskId])->fetchColumn();
+    $deskSave('adjust',['action'=>'credit','amount'=>'200']+$cut);
+    fees_expect(fa_balance_credit($deskBill()),20000,'Credit on a paid charge');
+    fees_expect($deskBill()['rows']['school-2027-02']['left'],800000,'Carried credit reserved once');
+    $deskSave('adjust',['action'=>'pause','charge'=>'care-2027-02']);
+    fees_expect($deskBill()['rows']['care-2027-02']['amount'],0,'Pause chosen billing cycle');
+    fees_expect($deskBill()['rows']['care-2027-03']['amount'],220000,'Resume after pause');
+    $deskSave('adjust',['action'=>'extra','label'=>'Materials','amount'=>'450']);
+    fees_expect($deskBill()['due'],45000,'Extra charge');
+    $extra=array_key_first(array_filter($deskBill()['rows'],fn($row)=>$row['label']==='Materials'));
+    $deskSave('adjust',['action'=>'waive','charge'=>$extra]);
+    fees_expect($deskBill()['due'],0,'Waived extra');
+    fees_reject(fn()=>$deskSave('adjust',['action'=>'refund','amount'=>'100']+$cut));
+    $deskSave('adjust',['action'=>'refund','amount'=>'100','confirmed'=>1]+$cut);
+    fees_expect($deskBill()['paid'],930000,'Exceptional refund net');
+    fees_expect(fa_balance_credit($deskBill()),20000,'Refund leaves earlier credit unchanged');
+    fees_expect(fa_query("SELECT snapshot FROM fee_account_events WHERE student_id=? AND event_type='payment' ORDER BY id DESC LIMIT 1",[$deskId])->fetchColumn(),$previous,'Old receipt frozen after reduction');
+    fees_expect(fa_positions(db(),$deskDate,[$deskId])[$deskId]['credit'],20000,'Credit matches summary');
+    fees_reject(fn()=>fa_split(['allocation'=>'oldest','total'=>'9999999'],$deskBill()));
+    echo "Automatic allocation, absence policy and six adjustment paths OK\n";
 } finally { db()->rollBack(); }

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fee_exceptions.php';
 
 // Versioned rate cards use whole rupees. Ledger calculations use integer paise.
 const FA_GUIDE = [
@@ -137,6 +138,7 @@ function fa_bill(array $a, string $today, array $ledger): array {
             $rows[$key] = fa_charge($item['title'],$item['issue_date'],fa_amount($item['amount']),$item['notes'] ?? '',0);
         }
     }
+    fa_apply_exceptions($a,$rows);
     $byDate = static fn($l,$r)=>strcmp($l['on'],$r['on']);
     uasort($rows,$byDate);
     $credits = $moves = [];
@@ -181,4 +183,8 @@ function fa_bill(array $a, string $today, array $ledger): array {
         } elseif ($row['on'] <= $end) $soon += $row['left'];
     }
     return compact('rows','due','soon','paid','through','pending','moves','credits','end');
+}
+
+function fa_balance_credit(array $bill): int {
+    return array_sum($bill['credits'])+array_sum(array_column($bill['moves'],2));
 }

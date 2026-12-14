@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             }
             exit;
         }
-        if (in_array($_POST['op']??'', ['draft','activate','change','pay','issue','book'],true)) {
+        if (in_array($_POST['op']??'', ['draft','activate','change','adjust','pay','issue','book'],true)) {
             fa_check($student && $sid===(int)($_POST['student_id']??0),'Choose the child again.');
         }
         db()->beginTransaction();
@@ -63,41 +63,49 @@ if (!$student && in_array($view,['setup','change','account','payments','history'
 if ($student && !$active && !in_array($view,['today','children','plans'],true)) $view=$admin?'setup':'account';
 if ($active && $view==='setup') $view='account';
 $legacy=$student?fa_legacy($sid):null;
-$title=['today'=>'Today','children'=>'Children','collect'=>'Collect','plans'=>'Fee plans','care'=>'Care days'];
+$title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','reports'=>'Reports','plans'=>'Fee settings'];
+$section=isset($title[$view])?$view:'children';
 $pageTitle='Fees · '.($title[$view]??'Child account');
 $bodyClass='page-fee-accounts';
 require __DIR__.'/../includes/header.php';
 ?>
-<link rel="stylesheet" href="/assets/css/fee-accounts.css?v=<?= e(asset_version()) ?>">
-<script defer src="/assets/js/fee-accounts.js?v=<?= e(asset_version()) ?>"></script>
+<link rel="stylesheet" href="/assets/css/fee-accounts.css?v=<?= filemtime(__DIR__."/../assets/css/fee-accounts.css") ?>">
+<script defer src="/assets/js/fee-accounts.js?v=<?= filemtime(__DIR__."/../assets/js/fee-accounts.js") ?>"></script>
 <div class="fa">
 <nav class="fa-nav" aria-label="Fees">
 <strong>Fees</strong>
 <?php foreach ($title as $key=>$label): ?>
-<a href="?view=<?= $key ?>" <?= ($title[$view]??'Children')===$label?'aria-current="page"':'' ?>><?= $label ?></a>
+<a href="<?= $key==='reports'?'/students/fees_report.php':'?view='.$key ?>" <?= $section===$key?'aria-current="page"':'' ?> <?= $key==='plans'?'class="fa-settings"':'' ?>><?php if ($key==='plans'): ?><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3.5 2-2v-2L2 9l2-3.5L7 6l2-1z"/></svg><?php endif; ?><?= $label ?></a>
 <?php endforeach; ?>
-<a href="/students/fees_report.php">Reports</a><a href="/fees/tools.php">Tools</a>
 </nav>
 <?php if (in_array($view,['today','children','plans'],true) || !$student): ?>
     <?php require __DIR__.'/../includes/fee_views/directory.php'; ?>
 <?php else: ?>
-<?php student_tab_strip($sid,'fees',$user); ?>
+<div class="fa-desk">
+<?php require __DIR__.'/../includes/fee_views/rail.php'; ?>
+<div data-detail>
+
 <div class="fa-head">
     <div class="fa-person"><span class="fa-avatar"><?= e(mb_substr($student['first_name'],0,1).mb_substr($student['last_name'],0,1)) ?></span>
     <div><h1><?= e(fa_name($student)) ?></h1>
     <small><?= e(implode(' · ',array_filter([$student['grade'],$student['admission_number'],$student['parent_name'],$student['parent_phone']]))) ?></small></div></div>
     <div class="fa-actions">
+    <?php if ($active && $admin && in_array($view,['account','history','payments'],true)): ?><button type="button" data-open-adjust>Adjust fees</button><?php endif; ?>
     <?php if ($active): ?>
         <?php foreach (['account'=>'Account','care'=>'Care days','change'=>'Change care','collect'=>'Collect payment'] as $key=>$label):
             if ($view===$key || (!$admin && $key==='change')) continue; ?>
-        <a class="fa-btn <?= $key==='collect'?'primary':'' ?>" href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>"><?= $label ?></a>
+        <a data-desk class="fa-btn <?= $key==='collect'?'primary':'' ?>" href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>"><?= $label ?></a>
         <?php endforeach; ?>
     <?php endif; ?>
-    <?php if (user_has_module($user,'crm')):
-        $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
-        if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
-    <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger →</a>
     </div>
+</div>
+<div class="fa-context">
+<a href="/students/view.php?id=<?= $sid ?>">Student profile</a>
+<a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger</a>
+<?php if ($active): ?><a href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><?php endif; ?>
+<?php if (user_has_module($user,'crm')):
+    $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
+    if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
 </div>
 <?php if ($legacy['n']): ?>
 <p class="fa-note">This account excludes <?= (int)$legacy['n'] ?> separate invoice(s) with a balance of <?= fa_rupees((int)round(100*(float)$legacy['balance'])) ?>.
@@ -107,6 +115,7 @@ require __DIR__.'/../includes/header.php';
 <?php require __DIR__.'/../includes/fee_views/'.match($view) {
     'setup','change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'
 }; ?>
+</div></div>
 <?php endif; ?>
 </div>
 <?php require __DIR__.'/../includes/footer.php'; ?>
