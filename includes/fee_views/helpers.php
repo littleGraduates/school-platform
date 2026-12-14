@@ -18,24 +18,6 @@ function fa_metrics(array $b): void { ?>
 <div><small>Credit</small><strong class="green"><?= fa_rupees(fa_balance_credit($b)) ?></strong>For future bills</div>
 </div>
 <?php }
-function fa_preview(array $a,string $today): void {
-    $b=fa_bill($a,$today,[]);
-    $total=0;
-    echo '<h2>First bill · '.fa_short($a['start']).'</h2>';
-    foreach ($b['rows'] as $row) {
-        if ($row['on']!==$a['start']) continue;
-        fa_line($row['label'],fa_rupees($row['amount']),$row['detail']);
-        $total+=$row['amount'];
-    }
-    fa_line('On the start date',fa_rupees($total),'','fa-total');
-    if ($a['start']<$today) fa_line('Including all months through today',fa_rupees($b['due']),'Backdated charges will be issued.');
-    echo '<h3>Coming up</h3>';
-    foreach ($b['rows'] as $row) if ($row['on']>max($today,$a['start'])) fa_line($row['label'],fa_rupees($row['amount']),fa_short($row['on']));
-    $firstQuarter = fa_schedule($a,fa_day(substr($a['start'],0,7).'-01','+3 months'));
-    fa_line('Through '.fa_short(fa_day(substr($a['start'],0,7).'-01','+3 months')),fa_rupees(array_sum(array_column($firstQuarter,'amount'))),'Includes the first bill and the next three billing dates');
-    if ($a['pack']==='school') echo '<small>Resource renewal repeats yearly on the billing anniversary.</small>';
-    echo '<small>Pay in advance · '.$a['rates']['grace'].' days of grace · '.fa_rupees($a['rates']['late']*100).' once per late month on recurring fees.</small>';
-}
 function fa_change_preview(array $new,array $before,array $after,array $refund,string $on): void {
     echo '<h2>What changes</h2>';
     $first=substr($on,0,7).'-01';
@@ -68,3 +50,38 @@ function fa_receipt_link(array $event,array $student): void {
     <?php if ($phone): ?><button type="button" data-phone="<?= e($phone) ?>" data-share="<?= e($path) ?>">WhatsApp</button><?php endif; ?>
     <?php if (filter_var($student['parent_email'],FILTER_VALIDATE_EMAIL)): ?><button type="button" data-email="<?= e($student['parent_email']) ?>" data-share="<?= e($path) ?>">Email</button><?php endif; ?></div>
 <?php }
+
+function fp_preview_rates(array $d): void {
+    echo '<strong class="fp-rate">'.e(fp_rate($d)).'</strong>';
+    foreach ($d['items'] as $i) fa_line($i['label'],fa_rupees(100*$i['amount']),FP_CYCLES[$i['cycle']].($i['optional']?' · Optional':''));
+}
+
+function fp_bill_preview(array $new,?array $old,string $token): void {
+    $start=$new['start'];
+    $end=fa_day(substr($start,0,7).'-01','+4 months -1 day');
+    $first=$next=[];
+    $schedule=fa_schedule($new,$end);
+    foreach ($schedule as $row) {
+        if ($row['on']<$start) continue;
+        if ($row['on']===$start) $first[]=$row;
+        else $next[]=$row;
+    }
+    usort($next,fn($l,$r)=>strcmp($l['on'],$r['on']));
+    $total=array_sum(array_column($first,'amount'));
+    $sum=$total+array_sum(array_column($next,'amount'));
+    if ($old) {
+        $prior=fa_schedule($old,$end);
+        fa_apply_exceptions($old,$prior);
+        $prior=array_filter($prior,fn($r)=>$r['on']>=$start);
+        $was=array_sum(array_column($prior,'amount'));
+        echo '<h3>Impact through '.fa_short($end).'</h3>';
+        fa_line('Scheduled charges',fa_rupees($was).' → '.fa_rupees($sum),'Change of '.fa_rupees($sum-$was));
+    }
+    echo '<h3>First bill · '.fa_short($start).'</h3>';
+    foreach ($first as $row) fa_line($row['label'],fa_rupees($row['amount']),$row['detail']);
+    fa_line('On start date',fa_rupees($total),'','fa-total');
+    echo '<h3>Upcoming charges</h3>';
+    foreach ($next as $row) fa_line($row['label'],fa_rupees($row['amount']),fa_short($row['on']).' · Pay by '.fa_short($row['until']).' '.$row['detail']);
+    fa_line('Through '.fa_short($end),fa_rupees($sum),'Includes the first bill. Future bookings and late fees excluded.');
+    echo '<input type="hidden" form="fp-assignment" name="token" value="'.$token.'">';
+}

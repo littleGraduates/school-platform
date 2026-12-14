@@ -1,12 +1,8 @@
 <?php
 if (!$active) { echo '<p>An administrator needs to set up this account.</p>'; return; }
 $events=fa_query('SELECT e.*,u.name FROM fee_account_events e JOIN users u ON u.id=e.actor_id WHERE student_id=? ORDER BY e.id DESC',[$sid])->fetchAll();
-$months=[];
 $explanation=['Fees for '.fa_name($student).' · '.fa_short($today)];
 foreach ($bill['rows'] as $row) {
-    $ym=substr($row['on'],0,7);
-    $months[$ym]['total']=($months[$ym]['total']??0)+$row['amount'];
-    $months[$ym]['left']=($months[$ym]['left']??0)+$row['left'];
     if ($row['on']<=$today && $row['left']) {
         $explanation[]=$row['label'].' · '.fa_rupees($row['left']).' by '.fa_short($row['until']);
     }
@@ -22,12 +18,10 @@ foreach ($events as $event) if ($event['event_type']==='credit' && substr($event
 foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] && $event['receipt_key']): ?>
 <section class="fa-card fa-success"><h2><?= e($event['description']) ?></h2><?php fa_receipt_link($event,$student); ?></section>
 <?php endif; ?>
-<details class="fa-timeline"><summary>Monthly breakdown</summary><div class="fa-months" aria-label="Charges by month">
-<?php foreach ($months as $ym=>$month): ?>
-<div class="<?= $ym===substr($today,0,7)?'current':'' ?>"><small><?= fa_date($ym.'-01')->format('M Y') ?></small><b><?= fa_rupees($month['total']) ?></b>
-<small class="<?= !$month['left']?'green':'' ?>"><?= !$month['left']?'✓ Settled':fa_rupees($month['left']).' left' ?></small></div>
-<?php endforeach; ?></div></details>
+<?php if ($view==='account') require __DIR__.'/timeline.php'; ?>
 <div class="fa-columns">
+<div>
+<?php if ($view==='account') require __DIR__.'/calendar.php'; ?>
 <section class="fa-card">
 <nav class="fa-nav" aria-label="Account details"><?php foreach (['account'=>'Charges','payments'=>'Payments','history'=>'History'] as $key=>$label): ?>
 <a data-desk href="?view=<?= $key ?>&amp;student_id=<?= $sid ?>" <?= $view===$key?'aria-current="page"':'' ?>><?= $label ?></a>
@@ -60,23 +54,33 @@ foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] &
     fa_receipt_link($event,$student);
 endif; ?></article>
 <?php endforeach; if (!$seen): ?><p>No payments recorded yet.</p><?php endif; endif; ?>
-</section>
+</section></div>
 <aside>
-<?php require __DIR__.'/attendance.php'; ?>
+<?php $current=fp_at($a,$today); ?>
 <section class="fa-card">
 <h2>Fee arrangement</h2>
-<p><?= e($a['plan']) ?> · from <?= fa_short($a['start']) ?></p>
-<?php if ($a['pack']==='school'): fa_line(FA_LABELS[$a['frequency']],fa_rupees(100*$a['rates'][$a['frequency']]));
-if ($a['ukg']) fa_line(FA_LABELS['ukg'],fa_rupees(100*$a['rates']['ukg'])); endif;
-$care=fa_care_at($a,max($today,$a['start']));
-fa_line(FA_LABELS[$care],fa_rupees(100*($a['rates'][$care]??0)),'Weekdays');
-foreach ($a['changes'] as $when=>$code) if ($when>$today) fa_line(FA_LABELS[$code],fa_short($when),'Scheduled change');
+<p><?= e($current['plan']) ?> · from <?= fa_short($current['start']) ?></p>
+<?php if (isset($current['definition'])):
+foreach ($current['definition']['items'] as $item):
+    if (!in_array($item['id'],$current['selected'],true)) continue;
+    fa_line($item['label'],fa_rupees($item['amount']*100),FP_CYCLES[$item['cycle']]);
+    if ($admin && $item['cycle']==='use'): ?>
+<form method="post"><?php fa_hidden($sid,$revision); ?><input type="hidden" name="item" value="<?= $item['id'] ?>"><button name="op" value="usage">Record one use</button></form>
+<?php endif; endforeach;
+elseif ($current['pack']==='school'):
+    fa_line(FA_LABELS[$current['frequency']],fa_rupees(100*$current['rates'][$current['frequency']]));
+    if ($current['ukg']) fa_line(FA_LABELS['ukg'],fa_rupees(100*$current['rates']['ukg']));
+endif;
+$care=fa_care_at($a,max($today,$current['start']));
+fa_line(FA_LABELS[$care],fa_rupees(100*($current['rates'][$care]??0)),'Weekdays');
+foreach ($current['changes'] as $when=>$code) if ($when>$today) fa_line(FA_LABELS[$code],fa_short($when),'Scheduled change');
+foreach (array_merge($a['past']??[],[$a]) as $part) if ($part['start']>$today) fa_line($part['plan'],fa_short($part['start']),'Scheduled plan');
 foreach ($bill['moves'] as [$source,$target,$value]) fa_line('Credit toward '.$bill['rows'][$target]['label'],fa_rupees($value),'From '.$bill['rows'][$source]['label'],'green');
 if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bill['credits'])));
 ?>
-<small>Prepaid · non-refundable · <?= $a['rates']['grace'] ?> days of grace · <?= fa_rupees($a['rates']['late']*100) ?> late fee once per overdue month</small>
+<small>Prepaid · non-refundable · <?= $current['rates']['grace'] ?> days of grace · <?= fa_rupees($current['rates']['late']*100) ?> late fee once per overdue month</small>
 </section>
-<section class="fa-card"><h2>Parent statement</h2>
+<section class="fa-card"><h2>Explain this bill</h2>
 <p class="fa-message" data-message><?= e(implode("\n",$explanation)) ?></p>
 <div class="fa-actions"><a class="fa-btn" href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><button type="button" data-copy-message>Copy summary</button>
 <?php $phone=preg_replace('/\D/','',$student['parent_phone']??''); if ($phone): ?>

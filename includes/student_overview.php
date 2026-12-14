@@ -116,7 +116,7 @@ function student_overview_batch(array $user, array $students, ?PDO $pdo = null):
     }
 
     if ($admin || $hasStudents) {
-        $invoices = $query("SELECT fi.id, fi.student_id, fi.amount, fi.status, fi.due_date,
+        $invoices = $query("SELECT fi.id, fi.student_id, fi.amount + COALESCE((SELECT SUM(delta) FROM fee_invoice_adjustments WHERE invoice_id=fi.id),0) AS amount, fi.status, fi.due_date,
                 COALESCE(SUM(fp.amount), 0) AS paid_total
             FROM fee_invoices fi LEFT JOIN fee_payments fp ON fp.invoice_id = fi.id
             WHERE fi.student_id IN ($placeholders)

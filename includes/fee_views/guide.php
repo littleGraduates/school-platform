@@ -6,6 +6,7 @@ $student=fee_student_lookup($studentId);
 $bill=$context['bill'];
 $a=$context['plan'];
 $today=date('Y-m-d');
+$a=fp_at($a,$today);
 ?>
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,7 +18,7 @@ $today=date('Y-m-d');
 <section class="fa-card">
 <div class="fa-head"><b><?= e(app_name()) ?></b><small>Fee statement · <?= fa_short($today) ?></small></div>
 <h1><?= e(fa_name($student)) ?></h1>
-<p><?= e($student['grade']) ?> · <?= $a['pack']==='school'?FA_LABELS[$a['frequency']]:'External daycare' ?> · From <?= fa_short($a['start']) ?></p>
+<p><?= e($student['grade']) ?> · <?= e($a['plan']) ?> · From <?= fa_short($a['start']) ?></p>
 <?php fa_metrics($bill); ?>
 <h2>What’s due</h2>
 <?php if (!$bill['due']) echo '<p>All clear.</p>';
@@ -38,6 +39,6 @@ foreach ($bill['moves'] as [$from,$to,$amt]) fa_line('Care credit toward '.$bill
 foreach (fa_query("SELECT description FROM fee_account_events WHERE student_id=? AND event_type='credit' ORDER BY id DESC",[$studentId]) as $credit): ?>
 <p class="green"><?= e($credit['description']) ?></p>
 <?php endforeach; ?>
-<p>Fees are prepaid and non-refundable. Recurring charges have <?= $a['rates']['grace'] ?> days of grace. A <?= fa_rupees($a['rates']['late']*100) ?> late fee applies once per overdue month. Day bookings are due the day before care.</p>
+<p>Fees are prepaid and non-refundable. Recurring charges have <?= $a['rates']['grace'] ?> days of grace. A <?= fa_rupees($a['rates']['late']*100) ?> late fee applies once per overdue month. Day bookings are due <?= (int)($a['definition']['lead']??1) ?> day(s) before care.</p>
 <small>Amounts cover this fee plan. Separate invoices are excluded.</small>
 </section></main></body></html>

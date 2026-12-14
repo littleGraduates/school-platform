@@ -26,6 +26,12 @@ mkdir "$run_root"
 exec >"$run_root/deploy.log" 2>&1
 printf 'Deploying %s at %s\n' "$revision" "$started_at"
 
+# Prepare the additive fee upgrade while the existing app is still serving requests.
+if [[ -f "$source_root/.github/scripts/prepare-fee-plans.php" ]]; then
+  "$php_bin" "$source_root/.github/scripts/prepare-fee-plans.php" "$deploy_root" "$run_root" >"$run_root/fees.log"
+  grep -qx 'Fee plans ready' "$run_root/fees.log" || exit 1
+fi
+
 # Move known obsolete tooling/logs outside webroot. No broad deletion.
 quarantine() {
   local relative=$1

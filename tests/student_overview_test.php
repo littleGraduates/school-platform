@@ -26,6 +26,9 @@ try {
         'students' => 'id INTEGER PRIMARY KEY, teacher_id INTEGER, grade VARCHAR(40)',
         'attendance' => 'student_id INTEGER, attendance_date VARCHAR(10), status VARCHAR(20)',
         'student_parents' => 'id INTEGER PRIMARY KEY, student_id INTEGER, name VARCHAR(120), relation VARCHAR(20), phone VARCHAR(40), email VARCHAR(120), is_primary INTEGER',
+        'fee_accounts' => 'student_id INTEGER PRIMARY KEY, active INTEGER, arrangement TEXT',
+        'fee_account_items' => 'invoice_id INTEGER PRIMARY KEY, item_key VARCHAR(60)',
+        'fee_invoice_adjustments' => 'invoice_id INTEGER, delta DECIMAL(12,2)',
         'fee_invoices' => 'id INTEGER PRIMARY KEY, student_id INTEGER, amount DECIMAL(12,2), status VARCHAR(20), due_date VARCHAR(10)',
         'fee_payments' => 'id INTEGER PRIMARY KEY, invoice_id INTEGER, amount DECIMAL(12,2)',
         'skill_indicators' => 'id INTEGER PRIMARY KEY, grade VARCHAR(40), category VARCHAR(60), is_active INTEGER',
@@ -79,6 +82,13 @@ try {
         [10, 16, 25, 'open', '0000-00-00'], [11, 16, 40, 'open', $future], [12, 16, 30, 'open', $today],
     ]);
     $insert('fee_payments', [[1, 2, 300], [2, 3, 1000], [3, 4, 500], [4, 7, 100]]);
+    // Shadow every table referenced by the joined fee account projection.
+    foreach (['first_name','last_name','is_active','enrollment_status'] as $column) {
+        $pdo->exec("ALTER TABLE students ADD COLUMN $column VARCHAR(50)");
+    }
+    foreach (['title','issue_date','notes'] as $column) {
+        $pdo->exec("ALTER TABLE fee_invoices ADD COLUMN $column VARCHAR(100)");
+    }
     $insert('skill_indicators', [[100, 'Nursery', 'Practical life', 1], [101, 'Nursery', 'Language', 1],
         [102, 'Nursery', 'Language', 1], [103, 'Nursery', 'Retired', 0], [104, 'LKG', 'Maths', 1]]);
     $insert('student_custom_indicators', [[200, 10, 'Practical life', 1], [201, 11, 'Maths', 1], [202, 10, 'Retired custom', 0]]);

@@ -170,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---------- GET: load invoices + their payments --------------------------
 $inv = db()->prepare("
-    SELECT fi.*, EXISTS(SELECT 1 FROM fee_account_items m WHERE m.invoice_id=fi.id) AS managed, COALESCE(SUM(fp.amount), 0) AS paid_total, COUNT(fp.id) AS n_payments
+    SELECT fi.*, COALESCE((SELECT SUM(delta) FROM fee_invoice_adjustments WHERE invoice_id=fi.id),0) correction, EXISTS(SELECT 1 FROM fee_account_items m WHERE m.invoice_id=fi.id) AS managed, COALESCE(SUM(fp.amount), 0) AS paid_total, COUNT(fp.id) AS n_payments
     FROM fee_invoices fi
     LEFT JOIN fee_payments fp ON fp.invoice_id = fi.id
     WHERE fi.student_id = :sid
@@ -179,6 +179,13 @@ $inv = db()->prepare("
 ");
 $inv->execute([':sid' => $studentId]);
 $invoices = $inv->fetchAll();
+foreach ($invoices as &$invoice) {
+    if (!$invoice['managed']) continue;
+    $invoice['issued']=$invoice['amount'];
+    $invoice['amount']=(float)$invoice['amount']+(float)$invoice['correction'];
+    $invoice['status']=$invoice['paid_total']>=$invoice['amount']?'paid':($invoice['paid_total']>0?'partial':'open');
+}
+unset($invoice);
 
 // Pull payments for all of those invoices in one shot, grouped by invoice_id.
 $paymentsByInv = [];
@@ -283,6 +290,7 @@ require __DIR__ . '/../includes/header.php';
             <summary>
                 <span class="invoice-title">
                     <strong><?= e($i['title']) ?></strong>
+                    <?php if ((float)$i['correction']): ?><small>Issued <?= e(money($i['issued'])) ?> · Adjustments <?= e(money($i['correction'])) ?></small><?php endif; ?>
                     <?php if (!empty($i['period'])): ?><span class="muted small"> · <?= e($i['period']) ?></span><?php endif; ?>
                 </span>
                 <span class="invoice-figures">

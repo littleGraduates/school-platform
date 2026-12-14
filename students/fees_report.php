@@ -36,7 +36,7 @@ if ($gradeFilter !== '') {
 
 $sql = "
     SELECT s.id, s.first_name, s.last_name, s.grade, s.admission_number,
-           COALESCE(SUM(CASE WHEN fi.status NOT IN ('cancelled','waived') THEN fi.amount ELSE 0 END), 0) AS billed,
+           COALESCE(SUM(CASE WHEN fi.status NOT IN ('cancelled','waived') THEN fi.amount + COALESCE((SELECT SUM(delta) FROM fee_invoice_adjustments WHERE invoice_id=fi.id),0) ELSE 0 END), 0) AS billed,
            COALESCE((
                SELECT SUM(fp.amount)
                FROM fee_payments fp
