@@ -66,10 +66,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['_section'] ?? '') === 'cof
     csrf_check();
     $pdo = db();
     $pdo->beginTransaction();
-    $cofeeFields = ['cofee_org_id', 'cofee_branch_id', 'cofee_token'];
+    $cofeeFields = ['cofee_branch_name', 'cofee_org_id', 'cofee_branch_id', 'cofee_token'];
     foreach ($cofeeFields as $k) {
         $val = trim((string)($_POST[$k] ?? ''));
-        if (($k==='cofee_token' && $val==='') || !isset($_POST[$k])) continue;
+        if ((in_array($k,['cofee_token','cofee_branch_name'],true) && $val==='') || !isset($_POST[$k])) continue;
         $pdo->prepare("
             INSERT INTO app_settings (setting_key, setting_value)
             VALUES (:k, :v)
@@ -144,12 +144,16 @@ require __DIR__ . '/../includes/header.php';
 
 <section class="card" id="cofee">
     <h2>CoFee API Integration</h2>
-    <p class="muted small">Connect to <a href="https://web.cofee.life" target="_blank">web.cofee.life</a> so the enrollment wizard can create members directly. Get the token from DevTools → Application → Local Storage → token.</p>
+    <p class="muted small"><a href="/fees/cofee_sync.php">CoFee sync</a> uses branch exports and requires no login token. API credentials below are for the separate enrolment wizard.</p>
     <form method="post">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="_section" value="cofee">
         <table class="data-table">
             <tbody>
+                <tr>
+                    <td><label for="cofee_branch_name">Branch name in reports</label></td>
+                    <td><input required maxlength="150" id="cofee_branch_name" name="cofee_branch_name" value="<?= e(app_setting('cofee_branch_name','The Little Graduates')) ?>"></td>
+                </tr>
                 <tr>
                     <td><label for="cofee_org_id">Organisation ID</label></td>
                     <td><input id="cofee_org_id" name="cofee_org_id" value="<?= e((string)app_setting('cofee_org_id', 'org_DmdMcjbAFx2232')) ?>" placeholder="org_..."></td>

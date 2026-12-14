@@ -122,6 +122,7 @@ require __DIR__.'/../includes/header.php';
 <?php if ($admin && $active && $view!=='setup'): ?><a href="?view=setup&amp;student_id=<?= $sid ?>">Change fee plan</a><?php endif; ?>
 <a href="/students/view.php?id=<?= $sid ?>">Student profile</a>
 <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger</a>
+<?php if ($admin): ?><a href="/fees/cofee_sync.php?student_id=<?= $sid ?>">CoFee history</a><?php endif; ?>
 <?php if ($active): ?><a href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><?php endif; ?>
 <?php if (user_has_module($user,'crm')):
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();

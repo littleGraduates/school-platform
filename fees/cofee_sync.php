@@ -1,0 +1,182 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/../includes/auth.php';
+require_once __DIR__.'/../includes/functions.php';
+require_once __DIR__.'/../includes/cofee_roster.php';
+require_once __DIR__.'/../includes/fee_views/helpers.php';
+
+$user=require_admin();
+header('Cache-Control: private, no-store');
+$branch=app_setting('cofee_branch_name','The Little Graduates');
+$today=date('Y-m-d');
+$end=$today;
+$error='';
+$data=null;
+$history=[];
+$rosterOnly=false;
+$enrolled=(int)db()->query("SELECT COUNT(*) FROM students WHERE is_active=1 AND enrollment_status='enrolled'")->fetchColumn();
+$focus=(int)($_GET['student_id']??0);
+if ($_SERVER['REQUEST_METHOD']==='POST') csrf_check();
+try {
+    if ($_SERVER['REQUEST_METHOD']==='POST' && in_array($_POST['op']??'',['roster','live'],true)) {
+        $rosterOnly=true;
+        $focus=0;
+        if ($_POST['op']==='live') {
+            $members=cf_fetch_members();
+        } else {
+            $file=$_FILES['roster']??null;
+            fa_check($file && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose a Members List file.');
+            $members=cf_read($file['tmp_name'],'members',cf_start($today),$today,$branch);
+        }
+        [$school]=cf_local(db());
+        $data=cf_collect(['members'=>$members],$school,[],cf_start($today),$today);
+    } elseif ($_SERVER['REQUEST_METHOD']==='POST') {
+        $paths=[];
+        foreach (CF_FILES as $kind=>$label) {
+            $file=$_FILES[$kind]??null;
+            fa_check($file && $file['error']===UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name']),'Choose the file for '.$label.'.');
+            $paths[$kind]=$file['tmp_name'];
+        }
+        $end=(string)$_POST['end'];
+        $checks=[];
+        if (trim($_POST['expected']??'')!=='') $checks['members']=(int)$_POST['expected'];
+        if (trim($_POST['paid_total']??'')!=='') $checks['received']=cf_amount($_POST['paid_total']);
+        if (trim($_POST['link_total']??'')!=='') $checks['by_link']=cf_amount($_POST['link_total']);
+        $data=cf_sync(db(),$paths,$branch,$end,($_POST['op']??'')==='save',(int)$user['id'],$checks);
+        if (isset($data['id']) && !$data['blocks'] && $_POST['op']==='save') {
+            flash_set('ok',$data['action'].' · No changes to invoices or payments.');
+            redirect('/fees/cofee_sync.php?run='.$data['id']);
+        }
+    }
+    $q=db()->prepare('SELECT id,as_of,fy_start,created_at FROM fee_cofee_runs WHERE branch_key=? ORDER BY id DESC');
+    $q->execute([cf_scope($branch)]);
+    $history=$q->fetchAll(PDO::FETCH_UNIQUE|PDO::FETCH_ASSOC);
+    if (!$data && $history) {
+        $run=isset($_GET['run'])?(int)$_GET['run']:array_key_first($history);
+        fa_check(isset($history[$run]),'Choose an available report.');
+        $data=cf_previous(db(),$branch,$history[$run]['fy_start'],$run);
+    }
+    if ($data && !$rosterOnly) [$school]=cf_local(db());
+} catch (Throwable $err) {
+    $data=null;
+    $error=$err instanceof DomainException?$err->getMessage():'Could not read the report. Check the file format and migration 085.';
+}
+$pageTitle='Fees · CoFee sync';
+$bodyClass='page-fee-accounts';
+require __DIR__.'/../includes/header.php';
+?>
+<link rel="stylesheet" href="/assets/css/fee-accounts.css?v=<?= filemtime(__DIR__.'/../assets/css/fee-accounts.css') ?>">
+<div class="fa">
+<nav class="fa-nav"><a href="/fees/?view=plans">← Fee settings</a><a href="/fees/?view=children">Children</a>
+<a href="https://web.cofee.life/branches/reports" rel="noopener" target="_blank">CoFee reports ↗</a></nav>
+<div class="fa-head"><div><h1>CoFee sync</h1><small><?= e($branch) ?> · Separate from the school ledger. No bills, reminders or payments are created.</small></div>
+<?php if ($history): ?><form class="fa-actions" method="get">
+<select name="run" aria-label="Import history"><?php foreach ($history as $id=>$run): ?><option value="<?= $id ?>" <?= $id==($data['id']??0)?'selected':'' ?>>#<?= $id ?> · <?= fa_short($run['as_of']) ?> · <?= e($run['created_at']) ?></option><?php endforeach; ?></select><button>View</button></form><?php endif; ?></div>
+<?php if ($error): ?><p role="alert" class="amber"><?= e($error) ?></p><?php endif; ?>
+<section class="fa-card">
+<div class="fa-head"><h2>Check student matches</h2><strong><?= $enrolled ?> enrolled in school</strong></div>
+<small>Preview only · No financial data is imported. Check the member count against CoFee.</small>
+<div class="fa-actions">
+<?php if (cofee_is_configured()): ?>
+<form method="post"><?php fa_hidden(); ?><button name="op" value="live">Check connected roster</button></form>
+<?php else: ?><small>CoFee API is not connected.</small><?php endif; ?>
+<form class="fa-actions" method="post" enctype="multipart/form-data">
+<?php fa_hidden(); ?><label>Members List<input required name="roster" type="file" accept=".csv,.xlsx"></label>
+<button name="op" value="roster">Check file</button></form>
+</div></section>
+<details class="fa-card" <?= !$data?'open':'' ?>><summary>Import financial-year reports</summary>
+<p>Export Members List with all groups, ungrouped members, Group and Admission Number. In Branch Reports, export Collection Report four times, once for each date filter below.</p>
+<p>Use 1 April through the same end date, all groups, Quick Collect, all columns and no grouping. Choose UTF-8 CSV or single-sheet XLSX. Use a header-only file for an empty report.</p>
+<form method="post" enctype="multipart/form-data">
+<?php fa_hidden(); ?>
+<div class="fa-fields">
+<label>Through<input type="date" name="end" required max="<?= $today ?>" value="<?= e($end) ?>"></label>
+<?php foreach (CF_FILES as $kind=>$label): ?>
+<label><?= e($label) ?><input required name="<?= $kind ?>" type="file" accept=".csv,.xlsx"></label>
+<?php endforeach; ?>
+<label>Roster count to check<input type="number" name="expected" min="1" placeholder="Optional"></label>
+<label>Link-date total to check (₹)<input name="link_total" inputmode="decimal" placeholder="Optional"></label>
+<label>Paid-date total to check (₹)<input name="paid_total" inputmode="decimal" placeholder="Optional"></label>
+</div>
+<div class="fa-actions"><button name="op" value="preview">Preview only</button>
+<button class="primary" name="op" value="save">Save comparison</button></div>
+<small>Preview stores nothing. Choose the files again to save. Older comparisons remain available.</small>
+</form></details>
+<?php if ($data):
+$s=$data['stats'];
+$byPerson=[];
+foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
+?>
+<?php if ($rosterOnly): ?>
+<h2>Roster preview · <?= $s['roster_rows'] ?> records</h2>
+<p><?= $s['matched'] ?> matched · <?= $s['review'] ?> identities to check · <?= $s['school_only'] ?> active school children without a confirmed match</p>
+<?php else: ?>
+<div class="fa-head"><h2><?= e($data['action']??('Saved #'.$data['id'])) ?> · <?= fa_short($data['start']) ?> – <?= fa_short($data['end']) ?></h2>
+<?php if ($focus): ?><a href="/fees/cofee_sync.php">Show everyone</a><?php endif; ?></div>
+<?php foreach ($data['blocks']??[] as $reason): ?><p role="alert" class="amber">Not saved · <?= e($reason) ?></p><?php endforeach; ?>
+<?php if (!empty($data['missing'])): ?>
+<details class="fa-card"><summary>Previously listed members missing or changed</summary>
+<?php foreach ($data['missing'] as $member): ?><p><?= e($member) ?></p><?php endforeach; ?>
+</details><?php endif; ?>
+<div class="fa-stats fa-account-stats">
+<div><small>Matched to school</small><strong><?= $s['matched'] ?></strong>of <?= $s['members'] ?> roster identities</div>
+<div><small>Check identity</small><strong class="amber"><?= $s['review'] ?></strong><?= $s['school_only'] ?> active children without a match</div>
+<div><small>Received by paid date</small><strong><?= fa_rupees($s['received']) ?></strong><?= $s['local_confirmed'] ?> matched receipts</div>
+<div><small>Remaining by due date</small><strong><?= fa_rupees($s['due']) ?></strong><?= $s['flagged_rows'] ?> rows to review</div>
+</div>
+<p>Roster rows · <?= $s['roster_rows'] ?> &nbsp; Invoice IDs · <?= $s['invoices'] ?> &nbsp; Transaction IDs · <?= $s['transactions'] ?> &nbsp; Missing local references · <?= $s['unrecorded'] ?></p>
+<?php if (isset($s['by_link'])): ?>
+<p>Collected by link creation date · <strong><?= fa_rupees($s['by_link']) ?></strong> &nbsp; Difference from paid date · <?= fa_rupees($s['received']-$s['by_link']) ?></p>
+<?php endif; ?>
+<small>Review totals before use. Conflicting transaction IDs and unverified amounts are excluded. Local matches reflect the time of import. Unmatched receipts may already exist under a different reference.</small>
+<?php if (!$focus): ?>
+<details class="fa-card"><summary>Activity by group · <?= count($data['groups']) ?></summary>
+<?php foreach ($data['groups'] as $name=>$g) fa_line((string)$name,fa_rupees($g['received']).' paid',$g['people'].' identities · '.fa_rupees($g['due']).' remaining'); ?>
+</details>
+<?php endif; endif; if (!$focus): ?>
+<details class="fa-card"><summary>Active school children without a confirmed match · <?= count($data['schoolOnly']) ?></summary>
+<?php foreach ($data['schoolOnly'] as $id): ?><p><a href="/students/view.php?id=<?= (int)$id ?>"><?= e($school[$id]['name']??'Former student') ?> · <?= e($school[$id]['admission']??'') ?></a></p><?php endforeach; ?>
+</details>
+<?php endif; ?>
+<label>Find a member, group, invoice or reference<input type="search" id="cf-find" placeholder="Search this comparison"></label>
+<label><input type="checkbox" id="cf-review"> Only show items to check</label>
+<?php
+$found=false;
+foreach (['Check identity','Matched'] as $category) {
+    foreach ($data['people'] as $key=>$person) {
+        $id=$person['student'];
+        if (($id?'Matched':'Check identity')!==$category || ($focus && $id!==$focus)) continue;
+        $found=true;
+        $entries=$byPerson[$key]??[];
+        $review=!$id || array_filter($entries,static fn($row)=>$row['issues'] || $row['reconciliation']==='No local reference');
+?>
+<details class="fa-card" data-cf-item="<?= $review?'review':'ok' ?>" <?= $focus?'open':'' ?>>
+<summary><?= e($person['name']?:'Unnamed payment') ?> · <?= e($person['admission']) ?> <span class="<?= $review?'amber':'green' ?>"><?= $category ?><?= $id && $review?' · Check receipts':'' ?></span>
+<small><?= e(implode(' · ',array_unique(array_merge($person['groups'],$person['activity'])))) ?><?php if (!$rosterOnly): ?> · <?= fa_rupees($person['received']) ?> paid · <?= fa_rupees($person['due']) ?> left<?php endif; ?></small></summary>
+<?php if ($id): ?><a href="/fees/?view=account&amp;student_id=<?= (int)$id ?>"><?= e($school[$id]['name']??'Child account') ?> →</a> · <?= e($person['reason']) ?>
+<?php else: ?><p class="amber"><?= e(implode(' · ',array_unique($person['issues']))) ?></p>
+<?php foreach ($person['possible'] as $candidate): ?><p>Possible match · <a href="/students/view.php?id=<?= (int)$candidate ?>"><?= e($school[$candidate]['name']??'Former student') ?> · <?= e($school[$candidate]['admission']??'') ?></a></p><?php endforeach; endif; ?>
+<?php if (!$entries && !$rosterOnly): ?><p>No financial activity in these reports.</p><?php endif; ?>
+<?php foreach ($entries as $r):
+    $details=[$r['group'],$r['head'],$r['invoice']?'Invoice '.$r['invoice']:'',$r['tx']?'Transaction '.$r['tx']:'',$r['method'],$r['utr']];
+    foreach (CF_DATE_COLUMNS as $k=>$label) if ($r[$k]) $details[]=ucfirst($label).' '.$r[$k];
+    foreach (['total'=>'Billed','paid_to_date'=>'Paid to date','balance'=>'Remaining','settlement'=>'Settled'] as $k=>$label) if ($r[$k]!==null) $details[]=$label.' '.fa_rupees($r[$k]);
+    $details[]=$r['reconciliation'];
+    fa_line($r['status']?:'Check status',$r['amount']===null?'—':fa_rupees($r['amount']),implode(' · ',array_filter(array_merge($details,$r['issues']))),$r['issues']?'amber':'');
+endforeach; ?>
+</details>
+<?php } } if (!$found): ?><p>No matched CoFee history for this child in this comparison.</p><?php endif; ?>
+<script>
+(() => {
+    const search = document.getElementById('cf-find'), review = document.getElementById('cf-review');
+    const rows = [...document.querySelectorAll('[data-cf-item]')].map(el => [el, el.textContent.toLowerCase()]);
+    const filter = () => {
+        for (const [el, text] of rows) el.hidden = (review.checked && el.dataset.cfItem !== 'review') || !text.includes(search.value.toLowerCase().trim());
+    };
+    search.addEventListener('input', filter);
+    review.addEventListener('change', filter);
+})();
+</script>
+<?php endif; ?>
+</div>
+<?php require __DIR__.'/../includes/footer.php'; ?>
