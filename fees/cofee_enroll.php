@@ -76,7 +76,30 @@ $showSteps = ($childName !== '' && $grade !== '' && $joinDate !== '');
 
 // Build the enrollment steps.
 $steps = [];
-if ($showSteps) {
+require_once __DIR__.'/../includes/fee_summary.php';
+$context=fa_tool_context($studentId,$user);
+if ($context) {
+    // A rolling plan can contain split months, credits and day bookings.
+    // Never turn the calculator's fixed cadence into a second bill.
+    $showSteps=true;
+    $parentPhone=$stu['parent_phone']??'';
+    $parentEmail=$stu['parent_email']??'';
+    $parentName=$stu['parent_name']??'';
+    $memberName=fa_name($stu).' - '.($parentName?:'Parent');
+    $joinDate=$stu['joining_date']?:$context['plan']['start'];
+    $steps[]=['title'=>'Create the member in CoFee','icon'=>'1','where'=>'Members → Add Member',
+        'fields'=>['Name'=>$memberName,'Phone'=>$parentPhone,'Email'=>$parentEmail,'Admission Date'=>fa_short($joinDate)],
+        'note'=>'Skip this step if the member already exists.'];
+    $fields=[];
+    foreach ($context['bill']['rows'] as $charge) {
+        if ($charge['left'] && $charge['on']<=date('Y-m-d')) {
+            $fields[$charge['label'].' · '.fa_short($charge['on'])]=fa_rupees($charge['left']);
+        }
+    }
+    $steps[]=['title'=>'Review outstanding charges','icon'=>'2','where'=>'Fees → Child account',
+        'fields'=>$fields+['Due now'=>fa_rupees($context['bill']['due'])],
+        'note'=>'Check existing CoFee bills before adding any charge. Record confirmed payments in Collect with the CoFee reference.'];
+} elseif ($showSteps) {
     $gradeInfo  = $fs['grades'][$grade];
     $carePlan   = $fs['carePlans'][$care];
     $joinDt     = new DateTime($joinDate);
@@ -322,6 +345,11 @@ require __DIR__ . '/../includes/header.php';
         </form>
     <?php endif; ?>
 
+    <?php if ($context): ?>
+    <p>Using the confirmed plan for <?= e(fa_name($stu)) ?>. Charges and payments are reconciled manually.</p>
+    <a class="btn" href="/fees/?view=account&amp;student_id=<?= $studentId ?>">Open account</a>
+    <a class="btn" href="/fees/?view=collect&amp;student_id=<?= $studentId ?>&amp;method=cofee">Record CoFee payment</a>
+    <?php else: ?>
     <form method="get">
         <?php if ($inquiryId): ?><input type="hidden" name="inquiry_id" value="<?= $inquiryId ?>"><?php endif; ?>
         <?php if ($studentId): ?><input type="hidden" name="student_id" value="<?= $studentId ?>"><?php endif; ?>
@@ -364,6 +392,7 @@ require __DIR__ . '/../includes/header.php';
         </div>
         <button class="btn btn-primary" type="submit" style="margin-top:.6rem;">Show enrollment steps</button>
     </form>
+    <?php endif; ?>
 </div>
 
 <?php

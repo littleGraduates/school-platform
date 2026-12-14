@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/fee_summary.php';
 
 /** A missing optional table is unavailable, never an empty successful result. */
 function student_overview_rows(string $sql, array $params = [], ?PDO $pdo = null): ?array
@@ -144,12 +145,30 @@ function student_overview_batch(array $user, array $students, ?PDO $pdo = null):
                     $out[$id]['fees']['overdue'] += max(0, $amount - $paid);
                 }
             }
+            $positions=[];
+            if (user_has_module($user,'fees')) {
+                try {
+                    $positions=fa_positions($pdo ?? db(),$today,$ids);
+                } catch (PDOException $ex) {
+                    // Pre-migration and older test databases have invoices only.
+                    if (!in_array($ex->getCode(), ['42S02','HY000'],true)) throw $ex;
+                }
+            }
             foreach ($ids as $id) {
                 $fees = &$out[$id]['fees'];
                 // Keep the existing per-child fee page's aggregate semantics.
                 $fees['balance'] = max(0, $fees['billed'] - $fees['paid']);
                 $fees['status'] = $fees['invoice_count'] === 0 ? 'no_invoices'
                     : ($fees['overdue'] > 0.009 ? 'overdue' : ($fees['balance'] > 0.009 ? 'due' : 'clear'));
+                if (!empty($positions[$id]['account'])) {
+                    $position=$positions[$id];
+                    $fees['account']=true;
+                    $fees['balance']=$position['due']/100;
+                    $fees['overdue']=$position['overdue']/100;
+                    $fees['soon']=$position['soon']/100;
+                    $fees['through']=$position['through'];
+                    $fees['status']=$position['overdue']?'overdue':($position['due']?'due':'clear');
+                }
                 unset($fees);
             }
         }

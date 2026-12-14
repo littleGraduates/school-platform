@@ -38,6 +38,8 @@ if (!in_array('--local-db',$argv,true)) exit;
 require_once __DIR__.'/../includes/auth.php';
 require_once __DIR__.'/../includes/functions.php';
 require_once __DIR__.'/../includes/fees.php';
+require_once __DIR__.'/../includes/fee_summary.php';
+require_once __DIR__.'/../includes/daycare.php';
 if (app_config()['db']['host']!=='lg-dev-db') throw new RuntimeException('Local DB only');
 $user=['id'=>1,'name'=>'Demo','role'=>'admin'];
 db()->beginTransaction();
@@ -60,7 +62,13 @@ try {
     fees_reject(fn()=>$save('2026-12-02','book',['day'=>'2026-12-19','kind'=>'fullDay']));
     fees_reject(fn()=>$save('2026-12-02','book',['day'=>'2026-12-12','kind'=>'fullDay']));
     fees_expect($bill('2026-12-04')['due'],245000,'December dues');
+    $baseline=fa_collections('2026-12-04','2026-12-05');
+    fees_expect(isset(array_column(daycare_children('2026-12-05'),null,'id')[$sid]),true,'Daycare shows booked schoolchild');
     $save('2026-12-04','pay',['total'=>'2650','split'=>['care-2026-12'=>'2200','day-2026-12-05'=>'250','day-2026-12-19'=>'200']]);
+    $received=fa_collections('2026-12-04','2026-12-05');
+    fees_expect($received['payments']-$baseline['payments'],1,'One split receipt counted once');
+    fees_expect((float)$received['collected']-(float)$baseline['collected'],2650.0,'Full amount collected');
+    fees_expect(fa_positions(db(),'2026-12-04',[$sid])[$sid]['due'],0,'Calendar excludes future charges');
     fees_expect($bill('2026-12-04')['soon'],3050000,'Upcoming after split');
     fees_expect($bill('2026-12-04')['due'],0,'Due after split');
     $save('2026-12-18','pay',['total'=>'200','split'=>['day-2026-12-19'=>'200']]);
@@ -83,10 +91,20 @@ try {
     fees_expect($bill('2027-02-10')['rows']['care-2027-02']['amount'],160000,'February split');
     $save('2027-02-27','arrive',['day'=>'2027-02-27','kind'=>'fullDay']);
     fees_expect($bill('2027-03-01')['due'],80000,'Walk-in plus March less credit');
+    fees_expect(fa_positions(db(),'2027-03-01',[$sid])[$sid]['due'],80000,'Scheduled and issued dues agree');
     $save('2027-03-01','issue');
     $save('2027-03-01','issue');
     fees_expect($bill('2027-03-01')['paid'],6380000,'Credit transfer net zero');
     fees_expect($bill('2027-03-01')['due'],80000,'No duplicate issuance');
     fees_expect($receipt(),$frozen,'Receipt unchanged');
+    fa_query("INSERT INTO fee_invoices(student_id,title,amount,issue_date,due_date,created_by_user_id)
+        VALUES(?,'Other invoice',125,'2027-02-01','2027-02-20',1)",[$sid]);
+    $pos=fa_positions(db(),'2027-03-01',[$sid])[$sid];
+    fees_expect($pos['due'],92500,'No double counting separate and plan dues');
+    fees_expect($pos['overdue'],12500,'Grace excludes current charges from overdue total');
+    $cofee=['method'=>'cofee','total'=>'50','split'=>['care-2027-03'=>'50'],'reference'=>'demo-123'];
+    $save('2027-03-01','pay',$cofee);
+    fees_reject(fn()=>$save('2027-03-01','pay',$cofee));
+    fees_expect(fa_positions(db(),'2027-03-01',[$sid])[$sid]['due'],87500,'CoFee applied only once');
     echo "Ledger, receipts, credits, refunds and attendance OK\n";
 } finally { db()->rollBack(); }

@@ -5,6 +5,8 @@ if (!is_string($month) || !preg_match('/^20\d\d-(0[1-9]|1[012])$/D',$month)) $mo
 $first=fa_date($month.'-01');
 $limit=fa_day($today,'+3 months');
 $open=[];
+$marks=fa_query('SELECT attendance_date,check_in FROM attendance WHERE student_id=? AND attendance_date BETWEEN ? AND ?',
+    [$sid,$first->format('Y-m-d'),$first->format('Y-m-t')])->fetchAll(PDO::FETCH_KEY_PAIR);
 ?>
 <div class="fa-columns">
 <section class="fa-card">
@@ -26,10 +28,10 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
     if ($closed) { $label=$closed; $style='closed'; }
     elseif ($book) {
         $left=$bill['rows']['day-'.$day]['left'];
-        $label=($book['kind']==='fullDay'?'Full':'Half').' · '.($left?fa_rupees($left):'Paid').($book['here']?' ✓':'');
+        $label=($book['kind']==='fullDay'?'Full':'Half').' · '.($left?fa_rupees($left):'Paid').(!empty($marks[$day])?' ✓':'');
         $style=$left?'owed':'settled';
     } elseif ($included) {
-        $label=['early'=>'1:30','mid'=>'3:30','full'=>'6 pm','after'=>'1–6','evening'=>'3–6'][$code];
+        $label=['early'=>'1:30','mid'=>'3:30','full'=>'6 pm','after'=>'1–6','evening'=>'3–6'][$code].(!empty($marks[$day])?' ✓':'');
         $style='included';
     } elseif ($a['allowDays'] && $day>=max($today,$a['start']) && $day<=$limit && ($day>$today || $canArrive)) {
         $open[]=$day;
@@ -43,7 +45,7 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
 </section>
 <aside class="fa-card">
 <h2>Book or check in</h2>
-<?php if ($canArrive && isset($a['days'][$today]) && !$a['days'][$today]['here']): ?>
+<?php if ($canArrive && $month===substr($today,0,7) && isset($a['days'][$today]) && empty($marks[$today])): ?>
 <form method="post"><?php fa_hidden($sid,$revision); ?><input type="hidden" name="day" value="<?= $today ?>"><button name="op" value="arrive">Check in today’s booking</button></form>
 <?php endif; ?>
 <?php if ($open): ?>
@@ -56,5 +58,6 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
 <button name="op" value="arrive" class="primary">Check in and charge</button>
 </form>
 <?php else: ?><p><?= $a['allowDays']?'No available days this month.':'Day bookings are off for this account.' ?></p><?php endif; ?>
-<a href="?view=care">View care register →</a>
+<p><a href="?view=care">View care register →</a></p>
+<?php if ($canArrive): ?><a href="/daycare/index.php">Daycare attendance →</a><?php endif; ?>
 </aside></div>

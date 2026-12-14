@@ -15,6 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
+require_once __DIR__.'/includes/fee_summary.php';
 $user = require_login();
 $canFees     = $user['role'] === 'admin' || user_has_module($user, 'fees') || user_has_module($user, 'students');
 $canExpenses = $user['role'] === 'admin' || user_has_module($user, 'expenses');
@@ -37,12 +38,9 @@ $fromLabel = (new DateTime($monthStart))->format('j M Y');
 $collected = 0.0; $nPayments = 0; $collectionsAvailable = false;
 if ($canFees) {
     try {
-        $r = db()->prepare("SELECT COALESCE(SUM(amount),0) AS s, COUNT(*) AS n FROM fee_payments WHERE paid_on >= :ms");
-        $r->execute([':ms' => $monthStart]);
-        $row = $r->fetch();
-        if (!$row) throw new RuntimeException('Payment summary unavailable.');
-        $collected = (float)$row['s'];
-        $nPayments = (int)$row['n'];
+        $row=fa_collections($monthStart);
+        $collected=(float)$row['collected'];
+        $nPayments=(int)$row['payments'];
         $collectionsAvailable = true;
     } catch (Throwable $e) {}
 }
@@ -51,21 +49,9 @@ if ($canFees) {
 $dues = []; $duesTotal = 0.0; $duesAvailable = false;
 if ($canFees) {
     try {
-        $dues = db()->query("
-            SELECT s.id AS student_id, s.first_name, s.last_name, s.grade,
-                   SUM(fi.amount) AS billed,
-                   COALESCE(SUM(fp.paid), 0) AS paid
-            FROM fee_invoices fi
-            JOIN students s ON s.id = fi.student_id
-            LEFT JOIN (
-                SELECT invoice_id, SUM(amount) AS paid FROM fee_payments GROUP BY invoice_id
-            ) fp ON fp.invoice_id = fi.id
-            WHERE fi.status IN ('open', 'partial')
-            GROUP BY s.id
-            HAVING billed - paid > 0.009
-            ORDER BY SUM(fi.amount) - COALESCE(SUM(fp.paid), 0) DESC
-        ")->fetchAll();
-        foreach ($dues as $d) $duesTotal += (float)$d['billed'] - (float)$d['paid'];
+        $dues=array_filter(fa_positions(db(),date('Y-m-d')),static fn($r)=>$r['due']>0);
+        usort($dues,static fn($l,$r)=>$r['due']<=>$l['due']);
+        $duesTotal=array_sum(array_column($dues,'due'))/100;
         $duesAvailable = true;
     } catch (Throwable $e) {}
 }
@@ -158,7 +144,9 @@ require __DIR__ . '/includes/header.php';
                     <?php endif; ?>
                 </nav>
             </details>
-            <?php if ($canChildFees): ?>
+            <?php if ($canChildFees && $canFeeTools): ?>
+                <a class="btn btn-primary" href="/fees/?view=collect">Collect payment</a>
+            <?php elseif ($canChildFees): ?>
                 <a class="btn btn-primary" href="/students/fees_report.php">Manage child fees</a>
             <?php elseif ($canFeeTools): ?>
                 <a class="btn btn-primary" href="/fees/index.php">Open fees</a>
@@ -201,30 +189,30 @@ require __DIR__ . '/includes/header.php';
         <?php if ($canFees): ?>
             <section class="money-panel money-dues" aria-labelledby="money-dues-title">
                 <div class="money-section-heading">
-                    <div><h2 id="money-dues-title">Who owes what</h2><p>Open and partial invoices · all dates</p></div>
+                    <div><h2 id="money-dues-title">Who owes what</h2><p>Scheduled dues and separate open invoices</p></div>
                     <?php if ($canChildFees): ?><a class="money-text-link" href="/students/fees_report.php">Fees report <span aria-hidden="true">→</span></a><?php endif; ?>
                 </div>
                 <?php if (!$duesAvailable): ?>
                     <p class="money-empty">The dues summary is unavailable. Try again shortly.</p>
                 <?php elseif (!$dues): ?>
-                    <div class="money-empty"><strong>No open balances</strong><p>No outstanding balances on open or partial invoices.</p></div>
+                    <div class="money-empty"><strong>No open balances</strong><p>No charges due today.</p></div>
                 <?php else: ?>
                     <table class="money-dues-table">
-                        <caption class="sr-only">Outstanding amounts by child, highest balance first. Billed and paid totals cover open and partial invoices only.</caption>
-                        <thead><tr><th scope="col">Child</th><th scope="col">Billed / paid</th><th scope="col">Due</th><?php if ($canChildFees): ?><th scope="col"><span class="sr-only">Actions</span></th><?php endif; ?></tr></thead>
+                        <caption class="sr-only">Outstanding amounts by child, highest balance first. The split shows amounts from plans and separate invoices.</caption>
+                        <thead><tr><th scope="col">Child</th><th scope="col">Due by source</th><th scope="col">Due</th><?php if ($canChildFees): ?><th scope="col"><span class="sr-only">Actions</span></th><?php endif; ?></tr></thead>
                         <tbody>
                             <?php foreach ($dues as $d):
                                 $full = trim($d['first_name'] . ' ' . $d['last_name']);
-                                $due = (float)$d['billed'] - (float)$d['paid'];
+                                $due = $d['due']/100;
                             ?>
                                 <tr data-student-id="<?= (int)$d['student_id'] ?>">
                                     <th scope="row" class="money-child">
                                         <?php if ($canChildFees): ?><a href="/students/view.php?id=<?= (int)$d['student_id'] ?>"><?= e($full) ?></a><?php else: ?><strong><?= e($full) ?></strong><?php endif; ?>
                                         <span class="<?= e(grade_badge_class($d['grade'])) ?>"><?= e($d['grade']) ?></span>
                                     </th>
-                                    <td class="money-invoice-totals"><span>Billed <b><?= e($inr((float)$d['billed'])) ?></b></span><span>Paid <b><?= e($inr((float)$d['paid'])) ?></b></span></td>
+                                    <td class="money-invoice-totals"><span>Plan <b><?= fa_rupees($d['planDue']) ?></b></span><span>Other <b><?= fa_rupees($d['legacy']) ?></b></span></td>
                                     <td class="money-due-value"><span class="money-mobile-label">Due</span><strong><?= e($inr($due)) ?></strong></td>
-                                    <?php if ($canChildFees): ?><td class="money-child-action"><a class="btn" href="/students/fees.php?student_id=<?= (int)$d['student_id'] ?>">Open fees<span class="sr-only"> for <?= e($full) ?></span> <span aria-hidden="true">→</span></a></td><?php endif; ?>
+                                    <?php if ($canChildFees): ?><td class="money-child-action"><a class="btn" href="<?= e(fa_destination((int)$d['student_id'],$user,$d['account'])) ?>">Open fees<span class="sr-only"> for <?= e($full) ?></span> <span aria-hidden="true">→</span></a></td><?php endif; ?>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

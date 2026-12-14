@@ -80,7 +80,7 @@ function fa_event(int $id,int $uid,string $kind,string $description,?array $rece
 }
 function fa_entry(int $invoice,int $event,int $uid,int $amount,string $date,string $method,string $reference): void {
     fa_query('INSERT INTO fee_payments(invoice_id,amount,paid_on,method,reference_no,receipt_token,notes,recorded_by_user_id)
-        VALUES(?,?,?,?,?,?,?,?)',[$invoice,fa_decimal($amount),$date,$method,$reference?:null,
+        VALUES(?,?,?,?,?,?,?,?)',[$invoice,fa_decimal($amount),$date,$method,$reference===''?null:$reference,
         $method==='other'?null:bin2hex(random_bytes(16)),'Fee account · '.$event,$uid]);
     fa_query('INSERT INTO fee_account_entries(payment_id,event_id) VALUES(?,?)',[db()->lastInsertId(),$event]);
 }
@@ -133,7 +133,12 @@ function fa_receipt(array $student,array $user,array $input,array $split,string 
     $method = $input['method'];
     fa_date($date);
     fa_check($date <= $today && $date >= fa_day($today,'-1 year') && isset(FA_METHODS[$method]),'Check the payment date and method.');
-    $ref = fa_text($input,'reference',80,false);
+    $ref = fa_text($input,'reference',80,$method==='cofee');
+    if ($method==='cofee') {
+        $exists=fa_query("SELECT 1 FROM fee_payments p JOIN fee_invoices i ON i.id=p.invoice_id
+            WHERE i.student_id=? AND p.method='cofee' AND p.reference_no=? LIMIT 1 FOR UPDATE",[$student['id'],$ref])->fetchColumn();
+        fa_check(!$exists,'This CoFee reference was already recorded for this child.');
+    }
     $id = (int)$student['id'];
     $uid = (int)$user['id'];
     $total = array_sum($split);
@@ -174,7 +179,7 @@ function fa_book(array &$a,array $input,int $id,int $uid,string $today): string 
     $included=$date->format('N')<6 && fa_care_at($a,$day)!=='none';
     fa_check(!$included,'Weekday care is included in the monthly plan.');
     if ($existing) {
-        fa_check($here && !$existing['here'],'Already recorded for this day.');
+        fa_check($here,'Already recorded for this day.');
         $a['days'][$day]['here']=true;
         $kind=$existing['kind'];
     } else {
@@ -185,6 +190,7 @@ function fa_book(array &$a,array $input,int $id,int $uid,string $today): string 
     if ($here) {
         $att=fa_query('SELECT * FROM attendance WHERE student_id=? AND attendance_date=? FOR UPDATE',[$id,$day])->fetch();
         fa_check(!$att || (!$att['check_out'] && $att['status']!=='holiday'),'Attendance is closed for today.');
+        fa_check(!$existing || empty($att['check_in']),'This child is already checked in.');
         if (!$att || !$att['check_in']) {
             fa_query("INSERT INTO attendance(student_id,attendance_date,status,check_in,marked_by_user_id)
                 VALUES(?,?,'present',CURRENT_TIME,?) ON DUPLICATE KEY UPDATE check_in=CURRENT_TIME,status='present',marked_by_user_id=VALUES(marked_by_user_id)",[$id,$day,$uid]);

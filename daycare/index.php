@@ -68,7 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect($back);
 }
 
-$children    = daycare_children();
+$children    = daycare_children($date);
+$canManageFees=user_has_module($user,'fees') && user_has_module($user,'students');
 $staff       = daycare_staff();
 $shiftMap    = staff_shift_map();
 $childMarks  = daycare_child_attendance($date);
@@ -82,7 +83,7 @@ $isToday     = $date === $today;
  * $kind is 'child' or 'staff'; $mark is that row's stored attendance or null.
  * $late marks the check-in time as late (staff only — see staff_arrival_status).
  */
-function daycare_row(string $kind, int $id, string $name, ?array $mark, string $date, bool $isToday, string $sub = '', bool $late = false): void
+function daycare_row(string $kind, int $id, string $name, ?array $mark, string $date, bool $isToday, string $sub = '', bool $late = false, bool $showFees = false): void
 {
     $in   = daycare_time($mark['check_in']  ?? null);
     $out  = daycare_time($mark['check_out'] ?? null);
@@ -92,6 +93,7 @@ function daycare_row(string $kind, int $id, string $name, ?array $mark, string $
     <tr class="<?= $in !== '' && $out === '' ? 'dc-present' : ($out !== '' ? 'dc-left' : '') ?>">
         <td class="dc-name">
             <?= e($name) ?>
+            <?php if ($showFees): ?><a class="small" href="/fees/?view=care&amp;student_id=<?= $id ?>&amp;month=<?= e(substr($date,0,7)) ?>">Care calendar</a><?php endif; ?>
             <?php if ($sub !== ''): ?><span class="muted small"> · <?= e($sub) ?></span><?php endif; ?>
         </td>
 
@@ -207,6 +209,9 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="card">
     <h3>Daycare children <span class="muted small">· <?= count($children) ?></span></h3>
+    <?php if ($canManageFees): ?>
+    <p><a class="btn" href="/fees/?view=care">Bookings and walk-ins</a> <span class="muted small">Check-in updates the same attendance record. Record unbooked paid days in Fees.</span></p>
+    <?php endif; ?>
     <?php if (!$children): ?>
         <p class="muted">
             No children are in the <strong>Daycare</strong> grade yet. A child appears here
@@ -223,7 +228,7 @@ require __DIR__ . '/../includes/header.php';
                         $cid  = (int)$c['id'];
                         $name = trim((string)$c['first_name'] . ' ' . (string)$c['last_name']);
                         daycare_row('child', $cid, $name, $childMarks[$cid] ?? null, $date, $isToday,
-                                    (string)($c['section'] ?? '') !== '' ? 'Sec ' . $c['section'] : '');
+                                    $c['care_label'] ?? (!empty($c['section'])?'Sec '.$c['section']:''),false,$canManageFees && isset($c['care_label']));
                     endforeach; ?>
                 </tbody>
             </table>

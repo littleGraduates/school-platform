@@ -51,9 +51,9 @@ function fa_change_preview(array $new,array $before,array $after,array $refund,s
 }
 function fa_payment_fields(string $today): void { ?>
 <div class="fa-fields">
-<label>Method<select name="method"><?php foreach (FA_METHODS as $key=>$label): ?><option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?></select></label>
+<label>Method<select name="method"><?php foreach (FA_METHODS as $key=>$label): ?><option value="<?= $key ?>" <?= ($_GET['method']??'')===$key?'selected':'' ?>><?= $label ?></option><?php endforeach; ?></select></label>
 <label>Date<input type="date" name="date" max="<?= $today ?>" value="<?= $today ?>" required></label>
-<label>Reference<input name="reference" maxlength="80" placeholder="UPI ID or bank reference"></label>
+<label>Reference<input name="reference" maxlength="80" placeholder="Transaction reference"></label>
 </div>
 <?php }
 function fa_receipt_link(array $event,array $student): void {

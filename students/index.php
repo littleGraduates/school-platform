@@ -240,7 +240,7 @@ require __DIR__ . '/../includes/header.php';
                             <?php else:
                                 $feeStatus = $fees['status'];
                                 $feeLabel = $feeStatus === 'no_invoices' ? 'No invoices' : ($feeStatus === 'clear' ? 'No dues' : ($feeStatus === 'overdue' ? $listMoney($fees['overdue']) . ' overdue' : $listMoney($fees['balance']) . ' due'));
-                            ?><a class="students-fee students-fee-<?= e($feeStatus) ?>" href="/students/fees.php?student_id=<?= $sid ?>"><?= e($feeLabel) ?></a><?php endif; ?>
+                            ?><a class="students-fee students-fee-<?= e($feeStatus) ?>" href="<?= e(fa_destination($sid,$user,!empty($fees['account']))) ?>"><?= e($feeLabel) ?></a><?php endif; ?>
                         </td><?php endif; ?>
                         <td data-label="Parent"><span><?= $parent ? e($parent['name']) : (!empty($itemOverview['parents_available']) ? 'Not recorded' : 'Unavailable') ?></span><?php if ($parent && !empty($parent['relation'])): ?><small class="students-subtext"><?= e(ucfirst($parent['relation'])) ?></small><?php endif; ?></td>
                         <td class="students-action-cell"><details class="students-row-actions"><summary aria-label="Actions for <?= e($full) ?>">•••</summary><div><a href="/students/view.php?id=<?= $sid ?>">View profile</a><?php if ($canEdit): ?><a href="/students/edit.php?id=<?= $sid ?>">Edit</a><?php endif; ?><?php if (!empty($itemOverview['can_view_observations'])): ?><a href="/assessment/progress.php?student_id=<?= $sid ?>">Progress</a><?php elseif (!empty($itemOverview['can_view_learning'])): ?><a href="/students/learning.php?student_id=<?= $sid ?>">Learning</a><?php endif; ?></div></details></td>
