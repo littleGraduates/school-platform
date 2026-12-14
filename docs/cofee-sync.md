@@ -2,6 +2,10 @@
 
 CoFee remains the collector during the transition. The school portal keeps separate, dated comparisons for administrators. Importing never creates a child, changes group or plan assignments, posts a receipt, sends a reminder or modifies CoFee. Keep collecting a given bill in only one system. Review the child's CoFee history before starting local billing.
 
+## Check students first
+
+From **Fee settings → CoFee sync**, use **Check connected roster** when an authorised API connection is already configured. The school server reads the branch member list with GET requests. No child data is sent to CoFee. If the connection is unavailable or expired, use **Check file** with just the Members List export. Neither preview stores data. Compare member counts before interpreting unmatched children. The API may return a different subset of members or omit group names.
+
 ## First comparison
 
 1. Apply migration 085 through the usual school migrator. Check **Fee settings → Public calculator rates & CoFee settings → Branch name in reports**. The name must match the CoFee branch. This is a single-school database. A new branch name starts separate history.

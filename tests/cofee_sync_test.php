@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/../includes/cofee_sync.php';
+require_once __DIR__.'/../includes/cofee_roster.php';
 if (PHP_SAPI!=='cli') exit;
 function cf_test(bool $ok,string $why): void {
     if (!$ok) throw new RuntimeException($why);
@@ -29,6 +29,18 @@ CREATE TABLE fee_cofee_runs(id INTEGER PRIMARY KEY,branch_key,fy_start,as_of,dig
 $dir=sys_get_temp_dir().'/cf-'.bin2hex(random_bytes(8));
 mkdir($dir,0700);
 try {
+    $sample=['id'=>'A','name'=>'Asha Shah','mobile'=>'+91 9000000001','admission_number'=>'001',
+        'branch_id'=>'school','groups'=>[['name'=>'Termly'],['name'=>'Joining']]];
+    $page=static fn($rows)=>['ok'=>true,'data'=>['data'=>$rows,'total'=>2]];
+    $live=cf_live_members('school',fn($n)=>$page([$n?array_replace($sample,['id'=>'B','groups'=>[]]):$sample]));
+    cf_test(count($live)===2 && $live[0]['group']==='Termly|Joining' && $live[0]['phone']==='9000000001','Read all member pages and groups');
+    [$school]=cf_local($db);
+    $current=cf_collect(['members'=>$live],$school,[],'2025-04-01','2025-04-05');
+    cf_test($current['stats']['matched']===0 && $current['stats']['review']===1,'Distinct CoFee IDs with identical details require review');
+    cf_reject(fn()=>cf_live_members('school',fn($n)=>$page([$sample])),'Reject repeated CoFee page');
+    cf_reject(fn()=>cf_live_members('other',fn($n)=>$page([$sample])),'Reject membership from another branch');
+    cf_reject(fn()=>cf_live_members('school',fn($n)=>$page($n?[]:[$sample])),'Reject truncated roster');
+    cf_reject(fn()=>cf_live_members('school',fn($n)=>['ok'=>false,'status'=>401]),'Expired integration cannot be mistaken for an empty roster');
     $paths=[];
     foreach (CF_FILES as $k=>$_) $paths[$k]=$dir.'/'.$k.'.csv';
     $mh=['Name','Primary Number','Group','Admission Number','Total Due','Total Collected'];

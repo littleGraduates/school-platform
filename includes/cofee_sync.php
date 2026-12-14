@@ -65,7 +65,7 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
         $people[$key]['roster']=true;
         foreach (preg_split('/\s*[,;|\r\n]+\s*/u',$r['group'],-1,PREG_SPLIT_NO_EMPTY) as $g) $people[$key]['groups'][$g]=true;
         $hash=hash('sha256',cf_json($r));
-        if (isset($duplicates[$hash])) $people[$key]['issues'][]='Repeated roster identity';
+        if (isset($duplicates[$hash]) || !empty($r['ambiguous'])) $people[$key]['issues'][]='Repeated roster identity';
         $duplicates[$hash]=true;
     }
     $roster=$people;
