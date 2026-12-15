@@ -4,8 +4,9 @@
     const money = n => '₹' + (n / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const paise = field => Math.round(Number(field.value) * 100);
     function openReceipt() {
-        const receipt = document.querySelector('details.fa-paid-row:target');
-        if (receipt) receipt.open = true;
+        // Deferred scripts can run before Chrome assigns :target on navigation.
+        const receipt = document.getElementById(location.hash.slice(1));
+        if (receipt?.matches('details.fa-paid-row')) receipt.open = true;
     }
     window.addEventListener('hashchange', openReceipt);
     function init() {
