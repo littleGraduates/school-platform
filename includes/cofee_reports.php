@@ -164,6 +164,8 @@ function cf_read(string $path,string $kind,string $start,string $end,string $bra
                 fa_check($item['name']!=='','Missing member name.');
                 fa_check(cf_group($item['group'])!==null,'Expected one of the three selected groups per row. Export from Groups → Members.');
                 $item['active']=cf_membership_status($r['status']);
+                $item['review_child']=$r['reviewed child']??'';
+                $item['review_basis']=$r['match basis']??'';
             } else {
                 fa_check(cf_normal($r['branch name'])===cf_normal($branch),'Wrong branch.');
                 fa_check(in_array(strtoupper($r['currency']),['INR','₹'],true),'Expected INR.');
