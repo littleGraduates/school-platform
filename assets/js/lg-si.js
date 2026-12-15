@@ -29,3 +29,20 @@ for (const form of document.querySelectorAll('.si [data-writer]')) {
         } finally { buttons.forEach(b => b.disabled = false); }
     };
 }
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    const text = b.closest('details').querySelector('.draft').textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Select the text above to copy'; }
+});
+document.querySelectorAll('[data-writer]').forEach(form => {
+    form.oninput = e => {
+        if (e.target.name !== 'reviewed' && form.elements.reviewed) form.elements.reviewed.checked = false;
+        if (['draft','facts','student'].includes(e.target.name)) form.elements.safe.checked = false;
+    };
+    const outline = form.querySelector('[data-outline]');
+    if (outline) outline.onclick = () => {
+        const field = form.elements.facts;
+        if (!field.value) field.value = form.elements.category.value + '\n• Verified facts\n• Date or time, if known\n• Next step, if any';
+        field.focus();
+    };
+});
