@@ -49,7 +49,7 @@ $peak=max([1,...array_values(array_map('abs',$result['months']))]);
 </section>
 <section class="fa-card">
 <div class="fa-head"><h2><?= $month?$dates[$month]->format('F Y'):'Full year' ?> · Categories</h2>
-<?php if (!$schoolSource && $month && $month<=substr($cfLatest['end'],0,7)): ?><a href="?view=today&amp;cal_month=<?= $month ?>#collections-calendar">Weekly and daily totals →</a><?php endif; ?></div>
+<?php if (!$schoolSource && $month && $month<=substr($cfLatest['end'],0,7)): ?><a href="?view=today&amp;range=fy&amp;cal_month=<?= $month ?>#collections-calendar">Weekly and daily totals →</a><?php endif; ?></div>
 <?php if (!$result['categories']): ?>
 <p><?= $month>substr($through,0,7)?'This month is beyond the report date.':'No payments recorded in this period.' ?></p>
 <?php else: ?>

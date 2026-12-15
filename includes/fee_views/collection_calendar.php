@@ -34,11 +34,18 @@ function fa_calendar_totals(array $rows,array $requests,string $first,string $la
 }
 
 function fa_calendar_range(array $report,?string $term,string $today): array {
-    $ranges=['fy'=>$report['start'],'year'=>substr($today,0,4).'-01-01'];
-    if ($term) $ranges['school']=substr($term,0,7).'-01';
+    // Daycare-only children may have no term in their individual schedule.
+    if (!$term) {
+        $month=(int)app_setting('fee_academic_start_month','6');
+        if ($month<1 || $month>12) $month=6;
+        $asOf=min($today,$report['end']??$today);
+        $year=(int)substr($asOf,0,4)-((int)substr($asOf,5,2)<$month?1:0);
+        $term=sprintf('%04d-%02d-01',$year,$month);
+    }
+    $ranges=['school'=>substr($term,0,7).'-01','fy'=>$report['start'],'year'=>substr($today,0,4).'-01-01'];
     if (($_GET['range']??'')==='rolling') $ranges['rolling']=fa_day($report['start'],'+6 months');
-    $range=$_GET['range']??'fy';
-    if (!is_string($range) || !isset($ranges[$range])) $range='fy';
+    $range=$_GET['range']??'school';
+    if (!is_string($range) || !isset($ranges[$range])) $range='school';
     $first=$ranges[$range];
     $last=fa_day($first,'+1 year -1 day');
     return compact('range','first','last','ranges');
@@ -51,8 +58,9 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
     $requests=cf_next_requests($students,$today,$report['end']);
     $data=fa_calendar_totals($rows,$requests,$first,$last);
     $month=$_GET['cal_month']??'';
-    if (!is_string($month) || !preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$month) ||
-        $month.'-01'<$first || $month.'-01'>$last) $month='';
+    $renewal=$sid && $range==='school' && $month===substr(fa_day($first,'+1 year'),0,7);
+    if (!$renewal && (!is_string($month) || !preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$month) ||
+        $month.'-01'<$first || $month.'-01'>$last)) $month='';
     $peak=max([1,...array_column($data['months'],'received')]);
     $from=max($first,$report['start']);
     $through=min($last,$report['end']);
@@ -89,6 +97,8 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
 <?php else:
     $monthStart=$month.'-01';
     $monthEnd=fa_day($monthStart,'last day of this month');
+    // Only the drilldown includes the next June. Annual totals stay at 12 months.
+    if ($renewal) $data=fa_calendar_totals($rows,$requests,$monthStart,$monthEnd);
     $monthUrl=$url.'&amp;cal_month='.$month;
     $selected=$_GET['cal_day']??'';
     if (!is_string($selected) || !isset($data['days'][$selected]) || substr($selected,0,7)!==$month) $selected='';
@@ -96,6 +106,7 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
     if (!is_string($weekSelected) || !isset($data['weeks'][$weekSelected]) || substr($weekSelected,0,7)!==$month) $weekSelected='';
     $covered=$monthStart<=$report['end'] && $monthEnd>=$report['start'];
 ?>
+<?php if ($renewal): ?><small>Next school year · excluded from the totals above</small><?php endif; ?>
 <div class="fa-head"><h3><?= fa_date($monthStart)->format('F Y') ?> · <?= $covered?fa_rupees($data['months'][$month]['received']??0).' received':'No receipts reported' ?></h3>
 <?php if (!$sid && $covered): ?><a href="?view=breakdown&amp;month=<?= $month ?>">View fee categories →</a><?php endif; ?>
 <a href="<?= $url ?>#collections-calendar">Close month ×</a></div>

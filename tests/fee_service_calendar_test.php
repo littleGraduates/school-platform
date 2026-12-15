@@ -120,3 +120,37 @@ if (!str_contains($html,'Jan 2026 – Dec 2026') || !str_contains($html,'10 Jun 
     !str_contains($html,'₹78,650') || !str_contains($html,'Back to month')) throw new RuntimeException('Daily detail');
 $_GET=[];
 echo "Year, month, week and day totals OK\n";
+
+// Default student and overview calendars follow the school term. The extra
+// renewal column belongs to the following year, even when clicked.
+$render=static function(array $query) use($annual,$kids,$account): string {
+    $_GET=$query;
+    ob_start();
+    fa_service_calendar($annual,$kids,1,$account,'2026-12-15');
+    return ob_get_clean();
+};
+$default=$render([]);
+foreach (['School year · Jun 2026 – May 2027 · Renewal Jun 2027',
+    'aria-current="true">School year','aria-label="June 2027 · Renewal"',
+    'Annual renewal review','grid-column:span 12','₹34,023.24</strong> received · 2 payments'] as $text) {
+    if (!str_contains($default,$text)) throw new RuntimeException('Default school calendar '.$text);
+}
+$renew=$render(['cal_month'=>'2027-06']);
+if (!str_contains($renew,'June 2027 · No receipts reported') ||
+    !str_contains($renew,'₹34,023.24</strong> received · 2 payments')) throw new RuntimeException('Renewal preview');
+$financial=$render(['range'=>'fy','cal_month'=>'2026-05']);
+if (!str_contains($financial,'Apr 2026 – Mar 2027') || !str_contains($financial,'₹78,650</strong> received · 3 payments') ||
+    !str_contains($financial,'May 2026 · ₹44,626.76 received') || str_contains($financial,'fc-renewal')) {
+    throw new RuntimeException('Financial year includes early receipts once');
+}
+$zoomed=$render(['range'=>'fy','window'=>'2026-09']);
+if (!str_contains($zoomed,'range=fy#fee-calendar') || !str_contains($zoomed,'Sep 2026 – Feb 2027')) {
+    throw new RuntimeException('Preserve selected range when zooming');
+}
+$_GET=[];
+if (fa_calendar_range($report,null,'2026-12-15')['first']!=='2026-06-01' ||
+    fa_calendar_range($newFY,null,'2027-04-10')['first']!=='2026-06-01' ||
+    fa_calendar_range($report,'2026-07-01','2026-12-15')['first']!=='2026-07-01') {
+    throw new RuntimeException('School calendar fallback and supplied term');
+}
+echo "Default school year, renewal preview and optional financial year OK\n";
