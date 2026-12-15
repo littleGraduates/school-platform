@@ -77,13 +77,89 @@ function cf_by_student(array $report): array {
         $out[$id]['reviewed']=$out[$id]['reviewed'] || isset($report['reviews'][$key]);
         foreach ($p['groups'] as $g) $out[$id]['groups'][$g]=0;
     }
-    foreach ($report['rows'] as $row) {
+    foreach (cf_payment_rows($report) as $row) {
         $id=$report['people'][$row['person']]['student'];
-        if (!$id || !isset($row['sources']['paid']) || $row['amount']<=0 ||
-            in_array('Unverified payment or conflicting transaction ID',$row['issues'],true)) continue;
+        if (!$id) continue;
         $out[$id]['payments']++;
         $out[$id]['latest']=max($out[$id]['latest'],$row['paid']);
         $out[$id]['groups'][$row['group']]=($out[$id]['groups'][$row['group']]??0)+$row['amount'];
     }
     return $out;
+}
+
+// Only verified paid transactions from the selected snapshot belong in Fees.
+// Keep one row per transaction, including split fee heads and family aliases.
+function cf_payment_rows(array $report): Generator {
+    foreach ($report['rows'] as $row) {
+        if (!isset($row['sources']['paid']) || $row['amount']<=0 ||
+            in_array('Unverified payment or conflicting transaction ID',$row['issues'],true)) continue;
+        yield $row;
+    }
+}
+
+// The account and directory use the same receipt dates. A payment date never
+// implies a coverage period, booking, outstanding amount or next charge.
+function cf_fee_activity(array $report,array $enrolled,?int $studentId=null): array {
+    $rows=$months=$days=$groups=[];
+    $linked=$received=$count=0;
+    foreach (cf_payment_rows($report) as $row) {
+        $person=$report['people'][$row['person']];
+        $id=isset($enrolled[$person['student']])?(int)$person['student']:null;
+        if ($studentId!==null && $id!==$studentId) continue;
+        $row['childId']=$id;
+        $row['payer']=$person['name'];
+        $rows[]=$row;
+        $date=$row['paid'];
+        $month=substr($date,0,7);
+        $group=$row['group'];
+        $amount=$row['amount'];
+        $months[$month]=($months[$month]??0)+$amount;
+        $days[$date]=($days[$date]??0)+$amount;
+        $groups[$group]=($groups[$group]??0)+$amount;
+        $received+=$amount;
+        if ($id!==null) {
+            $linked+=$amount;
+            $count++;
+        }
+    }
+    krsort($months);
+    ksort($groups);
+    usort($rows,static fn($a,$b)=>[$b['paid'],$b['tx']]<=>[$a['paid'],$a['tx']]);
+    return compact('received','linked','count','rows','days','months','groups');
+}
+
+// Compare amounts within groups. Keep different children, fee heads and
+// payment dates distinct. These observations never select a plan or rate.
+function cf_payment_patterns(array $activity,array $students): array {
+    $history=$annual=$patterns=[];
+    foreach ($activity['rows'] as $row) {
+        $id=$row['childId'];
+        if (!$id) continue;
+        if ($row['group']===CF_GROUPS['joining']) {
+            foreach ($row['items'] as $item) if (cf_normal($item['label'])==='annual fee') {
+                $annual[$id]=($annual[$id]??0)+$item['amount'];
+            }
+            continue;
+        }
+        $history[$row['group']][$id][$row['amount']][$row['paid']]=true;
+    }
+    foreach ([CF_GROUPS['yearly'],CF_GROUPS['aftercare']] as $group) {
+        foreach ($students as $id=>$student) {
+            if (!isset($student['groups'][$group])) continue;
+            $amounts=$history[$group][$id]??[];
+            // Rows are newest first. Stable sorting picks the most recent tie.
+            uasort($amounts,static fn($a,$b)=>count($b)<=>count($a));
+            $amount=array_key_first($amounts);
+            $dates=array_keys($amounts[$amount]??[]);
+            $key=$amount?'amount-'.$amount:'other';
+            if (!$amount && $group===CF_GROUPS['yearly'] && isset($annual[$id])) {
+                $amount=$annual[$id];
+                $key='annual-'.$amount;
+            }
+            $patterns[$group][$key]['amount']=$amount;
+            $patterns[$group][$key]['children'][$id]=$dates;
+        }
+        if (isset($patterns[$group])) uasort($patterns[$group],static fn($a,$b)=>count($b['children'])<=>count($a['children']));
+    }
+    return $patterns;
 }

@@ -21,31 +21,26 @@ if (isset($bookings[$today])) {
     $arrivals=fa_query('SELECT student_id,check_in FROM attendance WHERE attendance_date=?',[$today])->fetchAll(PDO::FETCH_KEY_PAIR);
     foreach ($bookings[$today] as $childId=>$item) $bookings[$today][$childId][0]['here']=!empty($arrivals[$childId]);
 }
-if ($cfLatest): ?>
-<section class="fa-card">
-<div class="fa-head">
-<div><h2>CoFee · <?= count($cfStudents) ?> linked children</h2>
-<small><?= fa_short($cfLatest['start']) ?> – <?= fa_short($cfLatest['end']) ?> · Separate from school balances</small></div>
-<div class="fa-actions">
-<a class="fa-btn" href="/fees/cofee_sync.php?run=<?= $cfLatest['id'] ?>">Review import</a>
-<?php if ($cfOnly): ?><a class="fa-btn" href="?view=children">All school children</a>
-<?php else: ?><a class="fa-btn primary" href="?view=children&amp;source=cofee">View linked children →</a><?php endif; ?>
-</div></div>
-<?php fa_line('Linked payments',fa_rupees(array_sum(array_column($cfStudents,'received'))),
-    $cfLatest['stats']['review'].' names to check · '.fa_rupees($cfLatest['stats']['received']).' received in total including unlinked payments'); ?>
-</section>
-<?php endif;
 if ($view==='today'):
     $received=fa_collections($today,fa_day($today,'+1 day'))['collected'];
 ?>
-<div class="fa-head"><div><h1>Fee overview</h1><small><?= date('l, j F Y') ?> · <?= count($sums) ?> active</small></div><div class="fa-actions"><a class="fa-btn" href="?view=plans">Fee settings</a><a class="fa-btn primary" href="?view=<?= $sums?'collect':'children' ?>"><?= $sums?'Collect payment':'Choose a child' ?> →</a></div></div>
+<div class="fa-head"><div><h1>Fee overview</h1><small><?= date('l, j F Y') ?> · <?= $cfLatest?count($cfStudents+$sums).' children with history or plans':count($sums).' active plans' ?></small></div><div class="fa-actions"><a class="fa-btn" href="?view=plans">Fee settings</a><a class="fa-btn primary" href="?view=<?= $cfLatest?'children&amp;source=cofee':($sums?'collect':'children') ?>"><?= $cfLatest?'Linked children':($sums?'Collect payment':'Choose a child') ?> →</a></div></div>
+<?php if ($cfLatest):
+    fa_linked_overview($cfLatest,$children,$cfStudents);
+    if ($sums || array_sum($balances) || $received!=0): ?>
+<h3>School ledger · <?= count($sums) ?> active billing plans</h3>
+<?php endif; endif; ?>
+<?php if (!$cfLatest || $sums || array_sum($balances) || $received!=0): ?>
 <div class="fa-stats">
 <div><small>Due now</small><strong class="amber"><?= fa_rupees(array_sum($balances)) ?></strong><?= count(array_filter($balances)) ?> children with dues</div>
 <div><small>Received today</small><strong class="green"><?= fa_rupees((int)round(100*(float)$received)) ?></strong>Net of refunds</div>
 <div><small>Care bookings today</small><strong><?= count($bookings[$today]??[]) ?></strong><a href="?view=care">Open register →</a></div>
 </div>
 <p>Dues include enrolled children’s plans and separate open invoices. <a href="/students/fees_report.php">Fees report →</a> · <a href="/money.php">Money overview →</a> · <a href="?view=care">Care register →</a></p>
-<?php if (!$sums): ?>
+<?php else: ?>
+<p>Billing plans have not started. Open a child to review payments or set up future billing. <a href="/students/fees_report.php">School ledger report →</a></p>
+<?php endif; ?>
+<?php if (!$sums && !$cfLatest): ?>
 <section class="fa-card fa-start"><h2>Set up your first fee account</h2>
 <p>Choose an enrolled child, review the start date and rates, then save a draft or confirm the charges. Existing invoices stay in the ledger.</p>
 <div class="fa-actions"><a class="fa-btn primary" href="?view=children">Browse children</a><a href="tools.php">Calculator, parent guides and CoFee →</a></div></section>
@@ -58,7 +53,8 @@ if ($view==='today'):
 <form method="post" class="fa-actions"><?php fa_hidden(); ?><label>Day<input type="date" name="day" min="<?= $today ?>" required></label><label>Reason<input name="reason" required maxlength="100"></label><button name="op" value="close">Mark closed</button></form></details><?php endif; ?>
 <?php elseif ($view==='collect'): ?>
 <div class="fa-head"><h1>Collections</h1><a href="/money.php">Money overview →</a></div>
-<details class="fa-card"><summary>Recent payments and refunds</summary>
+<?php if ($cfLatest) fa_linked_history($cfLatest,$children); ?>
+<details class="fa-card"><summary>School ledger · Recent payments and refunds</summary>
 <?php
 $recent=fa_query("SELECT e.id,e.student_id,e.description,e.created_at,s.first_name,s.last_name FROM fee_account_events e
     JOIN students s ON s.id=e.student_id WHERE e.receipt_key IS NOT NULL AND s.is_active=1 AND s.enrollment_status='enrolled'
@@ -67,9 +63,18 @@ if (!$recent) echo '<p>No receipts yet.</p>';
 foreach ($recent as $r): ?>
 <a class="fa-line" href="?view=payments&amp;student_id=<?= (int)$r['student_id'] ?>&amp;receipt=<?= (int)$r['id'] ?>"><span><?= e(fa_name($r)) ?><small><?= e($r['created_at']) ?></small></span><b><?= e($r['description']) ?></b></a>
 <?php endforeach; ?></details>
-<?php else: ?><div class="fa-head"><h1><?= $cfOnly?'CoFee children':'Children' ?></h1><a href="?view=care">Care register →</a></div><?php endif; ?>
+<?php else: ?>
+<div class="fa-head"><h1><?= $cfOnly?'Linked children · '.count($cfStudents):'Children' ?></h1>
+<div class="fa-actions">
+<?php if ($cfLatest): ?>
+<?php if ($cfOnly): ?><a class="fa-btn" href="?view=children">All school children</a>
+<?php else: ?><a class="fa-btn" href="?view=children&amp;source=cofee">Linked children · <?= count($cfStudents) ?></a><?php endif; ?>
+<a href="?view=collect">Payments →</a>
+<?php endif; ?>
+<a href="?view=care">Care register →</a></div></div>
+<?php endif; ?>
 <section class="fa-card">
-<div class="fa-head"><h2><?= $view==='today'?'Children by balance':'Find a child' ?></h2>
+<div class="fa-head"><h2><?= $view==='today'?($cfLatest?'Child accounts':'Children by balance'):'Find a child' ?></h2>
 <input type="search" placeholder="Name, parent, phone or admission no." aria-label="Search children" data-find>
 <?php if ($cfOnly): ?>
 <select data-filter aria-label="Filter CoFee groups"><option value="">All linked children</option>
@@ -77,7 +82,8 @@ foreach ($recent as $r): ?>
 </select>
 <?php else: ?><select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
 <?php
-if ($view==='today') uksort($children,static fn($l,$r)=>($balances[$r]??-1)<=>($balances[$l]??-1));
+if ($view==='today') uksort($children,static fn($l,$r)=>
+    [$balances[$r]??0,isset($cfStudents[$r])]<=>[$balances[$l]??0,isset($cfStudents[$l])]);
 if ($cfOnly) $children=array_intersect_key($children,$cfStudents);
 foreach ($children as $childId=>$child):
     $cfChild=$cfStudents[$childId]??null;
@@ -86,14 +92,15 @@ foreach ($children as $childId=>$child):
     $owing=$balances[$childId]??0;
     $hasLegacy=!empty($positions[$childId]['legacy']);
     $destination=$hasLegacy && empty($sums[$childId]) && $view!=='care'?'/students/fees.php?student_id='.$childId:'?view='.$target.'&student_id='.$childId;
-    if ($cfOnly) $destination='/fees/cofee_sync.php?run='.$cfLatest['id'].'&student_id='.$childId;
+    if ($cfOnly || ($cfChild && !$ready && $view!=='care')) $destination='?view=account&student_id='.$childId;
+    $showReceived=$cfOnly || ($cfChild && !$ready && !$owing);
     $info=implode(' · ',array_filter([$child['grade'],$child['admission_number'],$child['parent_name'],$child['parent_phone']]));
 ?>
 <a class="fa-child" data-filter-values="<?= e(implode(' ',$cfOnly?array_keys(array_intersect(CF_GROUPS,array_keys($cfChild['groups']))):[$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''])) ?>" href="<?= e($destination) ?>">
 <span class="fa-avatar"><?= e(mb_substr($child['first_name'],0,1).mb_substr($child['last_name'],0,1)) ?></span>
 <span><?= e(fa_name($child)) ?><small><?= e($info) ?><?= $hasLegacy?' · '.fa_rupees($positions[$childId]['legacy']).' separate invoice balance':'' ?></small>
-<?php if ($cfChild): ?><small>CoFee · <?= e(implode(' / ',$cfChild['labels'])) ?> · <?= $cfChild['payments'] ?> payments<?= $cfOnly?'':' · '.fa_rupees($cfChild['received']).' received' ?></small><?php endif; ?></span>
-<?php if ($cfOnly): ?><b class="green"><?= fa_rupees($cfChild['received']) ?> received</b>
+<?php if ($cfChild): ?><small>CoFee · <?= e(implode(' / ',$cfChild['labels'])) ?> · <?= $cfChild['payments'] ?> payments<?= $showReceived?'':' · '.fa_rupees($cfChild['received']).' received' ?><?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small><?php endif; ?></span>
+<?php if ($showReceived): ?><b class="green"><?= fa_rupees($cfChild['received']) ?> received</b>
 <?php else: ?><b class="<?= $owing?'amber':($ready?'green':'') ?>"><?= $owing?fa_rupees($owing).' due':($ready?'All clear':(isset($records[$childId])?'Draft':'Set up')) ?></b><?php endif; ?><span>›</span></a>
 <?php endforeach; ?>
 <p data-empty <?= $children?'hidden':'' ?>>No matching enrolled children.</p>

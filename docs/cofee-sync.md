@@ -82,3 +82,9 @@ In the admin payment import, optionally add **Reviewed child** and **Match basis
 * Future Collection Reports revalidate saved reviews for unchanged identities in the same branch and financial year. The standard roster check and full reports remain independent.
 
 Fees → View linked children shows the latest saved Collection Report for the current financial year to admins. Search school or CoFee names and filter by group. Amounts on this page include all groups for each child. Open a child for the breakdown. These records do not update enrolment, billing, receipts, reminders or balances.
+
+### Main Fees views
+
+The admin overview reads the latest saved Collection Report for the current branch and financial year. Its payment total includes the review queue. Opening a linked child shows the enrolled child's transactions even before billing begins. The Collections and Calendar views use payment dates. A coverage date cannot be inferred from a payment date. Unlinked transactions remain searchable in Collections and never enter child accounts. School receipts, open invoices and refunds retain their own ledger totals. Do not add those totals to CoFee receipts.
+
+Payment patterns group each linked child once per Yearly or Aftercare group, by the amount paid on the most distinct dates, using the most recent amount to resolve ties. Where Yearly has no payment, the report also checks explicitly labelled Annual Fee items in Joining. Patterns do not set prices, generate bills, assign periods or create bookings.

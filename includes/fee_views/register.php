@@ -4,6 +4,7 @@ try { fa_date($day); } catch (Throwable $ex) { $day=$today; }
 $first=fa_date(substr($day,0,7).'-01');
 $closed=fa_closures();
 $roster=$bookings[$day]??[];
+$paidDays=$cfLatest?cf_fee_activity($cfLatest,$children)['days']:[];
 ?>
 <div class="fa-head"><h1>Care calendar</h1><?php if ($canArrive): ?><a href="/daycare/index.php">Weekday attendance →</a><?php endif; ?></div>
 <div class="fa-columns">
@@ -16,6 +17,7 @@ $roster=$bookings[$day]??[];
 <a class="fa-btn" aria-label="Next month" href="?view=care&amp;day=<?= $first->modify('+1 month')->format('Y-m-d') ?>">›</a>
 </div></div>
 <div class="fp-legend"><span class="included">Weekday care</span><span class="settled">Bookings paid</span><span class="owed">Balance left</span><span class="closed">Closed</span></div>
+<?php if ($paidDays): ?><small>CoFee amounts show all payments received that day. Select a date for details.</small><?php endif; ?>
 <div class="fa-calendar">
 <?php foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $dow) echo '<b>'.$dow.'</b>';
 for ($i=1;$i<=(int)$first->format('t');$i++):
@@ -34,11 +36,15 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
 <a class="<?= $class ?> <?= $date===$day?'current':'' ?>" href="?view=care&amp;day=<?= $date ?>" <?= $i===1?'style="grid-column:'.$first->format('N').'"':'' ?>>
 <b><?= $i ?></b>
 <?= $reason?'Closed':($count?$count.' care':'') ?><?= $n?'<span>'.$n.' booked</span>':'' ?>
+<?php if (isset($paidDays[$date])): ?><span class="green"><?= fa_rupees($paidDays[$date]) ?></span><?php endif; ?>
 </a>
 <?php endfor; ?></div>
 <small>Choose a date to review the register. Weekday counts reflect agreed schedules. Attendance is recorded separately.</small>
 </section>
 <section class="fa-card"><h2>Register · <?= fa_date($day)->format('D j M') ?></h2>
+<?php if (isset($paidDays[$day])): ?>
+<a class="fa-line" href="?view=collect&amp;paid_day=<?= e($day) ?>"><span>CoFee payments received</span><b><?= fa_rupees($paidDays[$day]) ?> →</b></a>
+<?php endif; ?>
 <?php if ($closure=fa_closed($day,$closed)): ?><p><?= e($closure) ?> · Closed</p>
 <?php else: ?>
 <h3>Day bookings</h3>

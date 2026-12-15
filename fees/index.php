@@ -78,13 +78,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments'],true)) $view='today';
 if (($view==='change' || ($view==='setup' && $active)) && !$admin) $view='account';
 if (!$student && in_array($view,['setup','change','account','payments','history'],true)) $view='children';
-if ($student && !$active && !in_array($view,['today','children','plans'],true)) $view='setup';
 
 $legacy=$student?fa_legacy($sid):null;
 $title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
 $cfLatest=null;
 $cfStudents=[];
-if ($admin && !in_array($view,['plans','collect','care'],true)) {
+if ($admin && $view!=='plans') {
     require_once __DIR__.'/../includes/cofee_sync.php';
     try {
         $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
@@ -97,6 +96,12 @@ if ($admin && !in_array($view,['plans','collect','care'],true)) {
     }
 }
 $cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
+$cfAccount=$student && isset($cfStudents[$sid]);
+$cfHistory=$cfAccount && in_array($view,['account','payments','history'],true);
+if ($student && !$active && !$cfHistory && !in_array($view,['today','children','plans'],true)) $view='setup';
+if ($cfLatest) {
+    require_once __DIR__.'/../includes/fee_views/linked_payments.php';
+}
 $section=isset($title[$view])?$view:'children';
 $pageTitle='Fees · '.($title[$view]??'Child account');
 $bodyClass='page-fee-accounts';
@@ -124,6 +129,10 @@ require __DIR__.'/../includes/header.php';
     <div><h1><?= e(fa_name($student)) ?></h1>
     <small><?= e(implode(' · ',array_filter([$student['grade'],$student['admission_number'],$student['parent_name'],$student['parent_phone']]))) ?></small></div></div>
     <div class="fa-actions">
+    <?php if ($cfAccount && !$active): ?>
+    <?php if ($view==='setup'): ?><a data-desk class="fa-btn" href="?view=account&amp;student_id=<?= $sid ?>">Payment history</a>
+    <?php else: ?><a data-desk class="fa-btn" href="?view=setup&amp;student_id=<?= $sid ?>"><?= $record?'Review draft':'Set up billing' ?></a><?php endif; ?>
+    <?php endif; ?>
     <?php if ($active && $admin && in_array($view,['account','history','payments'],true)): ?><button type="button" data-open-adjust>Adjust fees</button><?php endif; ?>
     <?php if ($active): ?>
         <?php foreach (['account'=>'Account','care'=>'Calendar','change'=>'Change care','collect'=>'Collect payment'] as $key=>$label):
@@ -143,8 +152,8 @@ require __DIR__.'/../includes/header.php';
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
     if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
 </div>
-<?php if (isset($cfStudents[$sid])): $cfChild=$cfStudents[$sid]; ?>
-<a class="fa-card fa-line" href="/fees/cofee_sync.php?run=<?= $cfLatest['id'] ?>&amp;student_id=<?= $sid ?>">
+<?php if ($cfAccount && !$cfHistory): $cfChild=$cfStudents[$sid]; ?>
+<a class="fa-card fa-line" href="?view=payments&amp;student_id=<?= $sid ?>">
 <span>CoFee · <?= $cfChild['payments'] ?> payments through <?= fa_short($cfLatest['end']) ?>
 <small>Separate from school balances<?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small></span>
 <b><?= fa_rupees($cfChild['received']) ?> received →</b></a>
@@ -154,7 +163,10 @@ require __DIR__.'/../includes/header.php';
 <a href="/students/fees.php?student_id=<?= $sid ?>">Check for overlap</a> before billing.</p>
 <?php endif; ?>
 <?php if ($active && $view!=='care') fa_metrics($bill); ?>
-<?php require __DIR__.'/../includes/fee_views/'.match($view) {
+<?php if ($cfHistory) {
+    fa_linked_history($cfLatest,$children,$sid,$active && $view==='account');
+}
+if ($active || $view==='setup') require __DIR__.'/../includes/fee_views/'.match($view) {
     'setup'=>'assignment.php', 'change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'
 }; ?>
 </div></div>
