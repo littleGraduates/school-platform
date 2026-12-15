@@ -49,7 +49,7 @@ function fa_payment_months(array $report,array $months,?int $id,string $selected
 </nav>
 <?php }
 
-function fa_linked_history(array $report,array $children,?int $id=null,bool $compact=false,?string $termStart=null,bool $canEdit=false): void {
+function fa_linked_history(array $report,array $children,?int $id=null,bool $compact=false,bool $canEdit=false): void {
     $activity=cf_fee_activity($report,$children,$id);
     $url=$id?'?view=payments&amp;student_id='.$id:'?view=collect';
     $month=$_GET['paid_month']??'';
@@ -59,8 +59,11 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
     if (!is_string($day) || !isset($activity['days'][$day])) $day='';
     if ($day) $month=substr($day,0,7);
     $unlinked=!$id && ($_GET['unlinked']??'')==='1';
+    $needsDates=static fn($r)=>$r['childId'] && empty($r['period']['from']) && ($r['serviceKind']??'')!=='One-time fee';
+    $missing=count(array_filter($activity['rows'],$needsDates));
+    $review=($_GET['dates']??'')==='missing';
     $rows=array_filter($activity['rows'],static fn($r)=>
-        (!$day || $day===$r['paid']) && (!$unlinked || !$r['childId']) && (!$month || str_starts_with($r['paid'],$month)));
+        (!$review || $needsDates($r)) && (!$day || $day===$r['paid']) && (!$unlinked || !$r['childId']) && (!$month || str_starts_with($r['paid'],$month)));
 ?>
 <section class="fa-card">
 <div class="fa-head">
@@ -75,11 +78,12 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 <?php endforeach; ?></div>
 <?php if (!$id || $month) fa_payment_months($report,$activity['months'],$id,$month); ?>
 <div class="fa-head">
-<h3><?= $unlinked?'Awaiting a match':($day?fa_short($day):($month?fa_date($month.'-01')->format('F Y'):'Payment history')) ?> · <?= count($rows) ?> payments · <?= fa_rupees(array_sum(array_column($rows,'amount'))) ?></h3>
-<?php if ($month || $unlinked): ?><a href="<?= $url ?>">All payments</a>
+<h3 id="payment-review"><?= $review?'Service dates needed · ':'' ?><?= $unlinked?'Awaiting a match':($day?fa_short($day):($month?fa_date($month.'-01')->format('F Y'):'Payment history')) ?> · <?= count($rows) ?> payments · <?= fa_rupees(array_sum(array_column($rows,'amount'))) ?></h3>
+<?php if ($missing && !$review): ?><a href="<?= $url ?>&amp;dates=missing#payment-review">Service dates needed · <?= $missing ?></a><?php endif; ?>
+<?php if ($month || $unlinked || $review): ?><a href="<?= $url ?>">All payments</a>
 <?php elseif (!$id): ?><a href="<?= $url ?>&amp;unlinked=1">Awaiting a match</a><?php endif; ?>
 </div>
-<small><?= $id?'Open a receipt to record the period it covers. Late and early payments keep their original dates.':'Payment dates show when money was received. Open a child to check coverage.' ?></small>
+<small><?= $id?'Open a receipt to confirm or edit suggested dates. The payment date stays the same.':'Payment dates show when money was received. Open a child to check coverage.' ?></small>
 <?php if (!$id): ?><label>Find a payment<input type="search" data-receipt-search placeholder="Child, parent, group, date or reference"></label><?php endif; ?>
 <div <?= !$id?'class="fa-paid-list"':'' ?>>
 <?php foreach ($rows as $r):
@@ -88,14 +92,14 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 ?>
 <details class="fa-paid-row" id="receipt-<?= hash('sha256',$r['tx']) ?>">
 <summary><span><?= $id?e($r['group']):e($name) ?><?= $childId?'':' · Awaiting a match' ?>
-<small><?= fa_short($r['paid']) ?> · <?= e($id?fa_payment_method($r['method']):$r['group']) ?></small>
-<?php if (!empty($r['period']['from'])): ?><small>For <?= fa_short($r['period']['from']) ?> – <?= fa_short($r['period']['through']) ?></small>
-<?php elseif ($id && $r['paid']<($termStart??'') && $r['group']===CF_GROUPS['yearly']): ?><small>Before term · check which period this covers</small><?php endif; ?></span>
+<small>Received <?= fa_short($r['paid']) ?> · <?= e($id?fa_payment_method($r['method']):$r['group']) ?></small>
+<small><?= e(fa_service_label($r)) ?></small></span>
 <b class="green"><?= fa_rupees($r['amount']) ?></b></summary>
-<?php if (!$id && $childId): ?><a href="?view=account&amp;student_id=<?= (int)$childId ?>">Open child account →</a><?php endif; ?>
+<?php if (!$id && $childId): ?><a href="?view=payments&amp;student_id=<?= (int)$childId ?>#receipt-<?= hash('sha256',$r['tx']) ?>">Review service dates →</a><?php endif; ?>
 <small><?= e(implode(' · ',array_filter([$r['payer'],fa_payment_method($r['method']),$r['invoice'],$r['tx']]))) ?></small>
 <?php foreach ($r['items'] as $item) if ($item['label']!=='') fa_line($item['label'],fa_rupees($item['amount'])); ?>
 <?php if ($r['notes']!==''): ?><small><?= e($r['notes']) ?></small><?php endif; ?>
+<?php if (!empty($r['period']['suggested'])): ?><small>Based on <?= e(lcfirst($r['period']['reason'])) ?> · Unconfirmed</small><?php endif; ?>
 <?php if ($id && $canEdit): ?>
 <form method="post" action="<?= $url ?>">
 <?php fa_hidden($id,(int)$report['id']); ?>
@@ -104,7 +108,7 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 <div class="fa-actions">
 <label>Service from<input type="date" name="from" value="<?= e($r['period']['from']??'') ?>"></label>
 <label>Through<input type="date" name="through" value="<?= e($r['period']['through']??'') ?>"></label>
-<button>Save period</button>
+<button><?= !empty($r['period']['suggested'])?'Confirm dates':'Save dates' ?></button>
 </div>
 <small>Clear both dates for an unknown period. This leaves the receipt, invoices and next request unchanged.</small>
 </form>

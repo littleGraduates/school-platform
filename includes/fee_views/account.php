@@ -50,7 +50,7 @@ foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] &
 <article class="fa-event"><small><?= e($event['name'].' · '.date('j M Y, g:i a',strtotime($event['created_at']))) ?></small>
 <strong><?= e(fa_event_label($event['description'])) ?></strong>
 <?php if ($event['receipt_key']):
-    foreach (fa_decode($event['snapshot'])['lines'] as $line) fa_line($line['label'],fa_rupees($line['value']));
+    foreach (fa_decode($event['snapshot'])['lines'] as $line) fa_line($line['label'],fa_rupees($line['value']),fa_charge_dates($line));
     fa_receipt_link($event,$student);
 endif; ?></article>
 <?php endforeach; if (!$seen): ?><p>No payments recorded yet.</p><?php endif; endif; ?>

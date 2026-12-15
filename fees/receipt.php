@@ -23,7 +23,7 @@ $number='R-'.str_pad((string)$event['id'],4,'0',STR_PAD_LEFT);
 <small><?= fa_short($r['date']) ?> · <?= e(fa_payment_method($r['method'])) ?><?= $r['ref']?' · Ref '.e($r['ref']):'' ?></small>
 <h3>Breakdown</h3>
 <?php foreach ($r['lines'] as $line): ?>
-<div class="fa-line"><div><?= e($line['label']) ?><small><?= $line['left']?fa_rupees($line['left']).' left by '.fa_short($line['by']):'Settled' ?></small></div><b><?= fa_rupees($line['value']) ?></b></div>
+<div class="fa-line"><div><?= e($line['label']) ?><?php if (isset($line['from'])): ?><small><?= e(fa_charge_dates($line)) ?></small><?php endif; ?><small><?= $line['left']?fa_rupees($line['left']).' left by '.fa_short($line['by']):'Settled' ?></small></div><b><?= fa_rupees($line['value']) ?></b></div>
 <?php endforeach; ?>
 <div class="fa-line fa-total">Due at issue <b><?= fa_rupees($r['due']) ?></b></div>
 <?php if ($r['through']): ?><p>School paid through <?= fa_short($r['through']) ?></p><?php endif; ?>

@@ -205,6 +205,9 @@ function fp_agreement(array $v,array $input,string $today,bool $switch=false): a
     $a=compact('start','care','frequency','selected','rates','allowDays','joining','admission','reason')+
         ['versionId'=>(int)$v['id'],'planId'=>(int)$v['plan_id'],'definition'=>$d,'plan'=>$d['name'],'pack'=>$d['pack'],
          'days'=>[],'changes'=>[],'ukg'=>false,'activated'=>$today];
+    // Annual tuition begins with its own agreement, independently of admission.
+    // Older snapshots retain their billing rules.
+    if ($frequency==='annual') $a['annualTuitionStart']=$start;
     fa_check(in_array($care,fp_slots($a),true),'Choose an available care slot.');
     fa_check($selected || $allowDays || $care!=='none','Choose at least one service.');
     return $a;

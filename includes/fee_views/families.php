@@ -99,7 +99,7 @@ $basis=match(explode(':',$current)[0]) {
 <div class="fa-line"><div>
 <a href="<?= e(fi_receipt_url($r)) ?>"><?= fa_short($r['paid']) ?> · <?= e($r['invoice']?:'Receipt') ?> →</a>
 <small><?= e($r['group'].' · '.fa_payment_method($r['method']).' · '.$r['payer']) ?></small>
-<?php if ($r['period']['through']??null): ?><small>Covered <?= fa_short($r['period']['from']) ?> – <?= fa_short($r['period']['through']) ?></small><?php endif; ?>
+<small><?= e(fa_service_label($r)) ?></small>
 <?php if ($r['notes']): ?><small><?= e($r['notes']) ?></small><?php endif; ?>
 <?php if ($r['shared']): ?><small class="<?= $allocations?'green':'amber' ?>"><?= e(implode(' / ',$allocations)?:'Awaiting split') ?></small>
 <?php else: ?><small><?= e(fa_name($children[$r['childId']])) ?></small><?php endif; ?>

@@ -154,3 +154,42 @@ if (fa_calendar_range($report,null,'2026-12-15')['first']!=='2026-06-01' ||
     throw new RuntimeException('School calendar fallback and supplied term');
 }
 echo "Default school year, renewal preview and optional financial year OK\n";
+
+$sample=['start'=>'2026-04-01','end'=>'2026-12-15','people'=>['a'=>$person]];
+$sample['people']['a']['schedules'][$year]=cf_schedule_row(['fee cycle'=>'Quarterly','reference fee'=>'23700',
+    'school start'=>'2026-06-01','coverage from'=>'2026-12-01','coverage through'=>'2027-02-28',
+    'coverage transaction'=>'early'],$year,$sample['start'],$sample['end']);
+$sample['rows']=[
+    ['tx'=>'part2','paid'=>'2026-09-09','amount'=>870000]+$payment,
+    $payment,
+    ['tx'=>'part1','paid'=>'2026-09-02','amount'=>1500000]+$payment,
+    ['tx'=>'care','paid'=>'2026-10-30','group'=>$care,'notes'=>'Nov 26 Aftercare']+$payment,
+    ['tx'=>'kit','group'=>CF_GROUPS['joining'],'items'=>[['label'=>'Yearly Starter Kit','amount'=>650000]]]+$payment,
+    ['tx'=>'visit','group'=>$care,'notes'=>'Aug 7 friday']+$payment,
+];
+$original=$sample;
+$activity=cf_fee_activity($sample,[1=>true]);
+$byTx=array_column($activity['rows'],null,'tx');
+foreach (['part1','part2'] as $key) {
+    $p=$byTx[$key]['period'];
+    if (empty($p['suggested']) || $p['from']!=='2026-09-01' || $p['through']!=='2026-11-30') throw new RuntimeException('Split quarter');
+}
+if ($sample!==$original || $activity['received']!==array_sum(array_column($sample['rows'],'amount'))
+    || $byTx['early']['period']['through']!=='2027-02-28' || isset($byTx['early']['period']['suggested'])
+    || $byTx['care']['period']['from']!=='2026-11-01' || $byTx['visit']['period']['through']!=='2026-08-07'
+    || $byTx['kit']['period']['through']!=='2027-11-26' || $byTx['kit']['serviceKind']!=='One-time fee') throw new RuntimeException('Projection isolation');
+$sample['periods']=['care'=>['from'=>null,'through'=>null],'part2'=>['from'=>'2026-07-01','through'=>'2026-07-31']];
+$byTx=array_column(cf_fee_activity($sample,[1=>true])['rows'],null,'tx');
+if ($byTx['care']['period']['from'] || $byTx['part2']['period']['from']!=='2026-07-01' || $byTx['part1']['period']) throw new RuntimeException('Manual precedence');
+$sample['people']['a']['schedules'][$year]=cf_schedule_row(['fee cycle'=>'monthly','reference fee'=>'7380',
+    'school start'=>'2026-06-01'],$year,$sample['start'],$sample['end']);
+$sample['rows']=[];
+foreach (['2026-07-29','2026-09-02','2026-11-02'] as $date) $sample['rows'][]=['tx'=>$date,'paid'=>$date,'amount'=>738000]+$payment;
+$byTx=array_column(cf_fee_activity($sample,[1=>true])['rows'],null,'tx');
+if ($byTx['2026-07-29']['period']['from']!=='2026-08-01' || $byTx['2026-09-02']['period']['through']!=='2026-09-30'
+    || $byTx['2026-11-02']['period']) throw new RuntimeException('Missing month must stay empty');
+$annualRows=cf_fee_activity($annual,[1=>true])['rows'];
+if (array_column(array_column($annualRows,'period'),'through')!==array_fill(0,3,'2027-05-31')
+    || count(fa_service_events($annual,$annualRows,$account,$annual['end']))!==5) throw new RuntimeException('Duplicate annual coverage');
+if (fa_charge_service('day-2026-11-14',['on'=>'2026-11-12'])['from']!=='2026-11-14') throw new RuntimeException('Booking date');
+echo "Receipt dates, splits, manual overrides and service ranges OK\n";
