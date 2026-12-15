@@ -333,19 +333,20 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
     }
     fa_check($sets['paid'] || $sets['due'] || $sets['generated'] || $sets['settled'],'No collection records.');
     $scope=$collections?cf_collection_scope($branch):$branch;
-    $lock='cofee_'.substr(cf_scope($scope),0,48);
-    $mysql=$apply && $db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
-    if ($mysql) fa_check((int)$db->query("SELECT GET_LOCK('$lock', 0)")->fetchColumn()===1,'Sync already running.');
-    try {
-        $db->beginTransaction();
+    return cf_run_transaction($db,$scope,$apply,static function() use ($db,$scope,$start,$end,$sets,$collections,$checks,$actor,$branch,$apply) {
         [$children,$payments]=cf_local($db);
         $before=cf_previous($db,$scope,$start);
         $reviews=cf_reviews($sets['members'],$children,$before['reviews']??[],
             $collections && $actor && !empty($checks['reviewed']));
         $result=cf_collect($sets,$children,$payments,$start,$end,$reviews);
+        if ($collections) {
+            cf_add_schedules($result,$sets['members'],$before);
+            cf_family_notes($result,$sets['members'],$children,$before,$actor && !empty($checks['reviewed']));
+        }
         if ($reviews) $result['reviews']=$reviews;
         fa_check((bool)$result['rows'],'No collection records matched active members in the selected groups. Check the exports.');
         $result['branch']=trim($branch);
+        if ($collections) cf_restore_periods($result,$before);
         $json=cf_json($result);
         fa_check(strlen($json)<12000000,'Report exceeds the snapshot limit.');
         $digest=hash('sha256',$json);
@@ -369,6 +370,17 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
             $result['id']=(int)$db->lastInsertId();
             $result['action']='Saved';
         }
+        return $result;
+    });
+}
+
+function cf_run_transaction(PDO $db,string $scope,bool $apply,callable $operation): array {
+    $lock='cofee_'.substr(cf_scope($scope),0,48);
+    $mysql=$apply && $db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+    if ($mysql) fa_check((int)$db->query("SELECT GET_LOCK('$lock', 0)")->fetchColumn()===1,'Sync already running.');
+    try {
+        $db->beginTransaction();
+        $result=$operation();
         $db->commit();
         return $result;
     } catch (Throwable $e) {

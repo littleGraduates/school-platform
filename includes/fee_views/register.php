@@ -4,6 +4,7 @@ try { fa_date($day); } catch (Throwable $ex) { $day=$today; }
 $first=fa_date(substr($day,0,7).'-01');
 $closed=fa_closures();
 $roster=$bookings[$day]??[];
+$requestDays=$cfLatest?cf_next_requests($cfStudents,$today,$cfLatest['end']):[];
 $paidDays=$cfLatest?cf_fee_activity($cfLatest,$children)['days']:[];
 ?>
 <div class="fa-head"><h1>Care calendar</h1><?php if ($canArrive): ?><a href="/daycare/index.php">Weekday attendance →</a><?php endif; ?></div>
@@ -36,12 +37,16 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
 <a class="<?= $class ?> <?= $date===$day?'current':'' ?>" href="?view=care&amp;day=<?= $date ?>" <?= $i===1?'style="grid-column:'.$first->format('N').'"':'' ?>>
 <b><?= $i ?></b>
 <?= $reason?'Closed':($count?$count.' care':'') ?><?= $n?'<span>'.$n.' booked</span>':'' ?>
+<?php if (isset($requestDays[$date])): ?><span class="amber"><?= count($requestDays[$date]) ?> requests</span><?php endif; ?>
 <?php if (isset($paidDays[$date])): ?><span class="green"><?= fa_rupees($paidDays[$date]) ?></span><?php endif; ?>
 </a>
 <?php endfor; ?></div>
 <small>Choose a date to review the register. Weekday counts reflect agreed schedules. Attendance is recorded separately.</small>
 </section>
 <section class="fa-card"><h2>Register · <?= fa_date($day)->format('D j M') ?></h2>
+<?php if (isset($requestDays[$day])): ?>
+<a class="fa-line" href="?view=children&amp;filter=upcoming"><span>Upcoming CoFee requests · <?= count($requestDays[$day]) ?></span><b><?= fa_rupees(array_sum($requestDays[$day])) ?> →</b></a>
+<?php endif; ?>
 <?php if (isset($paidDays[$day])): ?>
 <a class="fa-line" href="?view=collect&amp;paid_day=<?= e($day) ?>"><span>CoFee payments received</span><b><?= fa_rupees($paidDays[$day]) ?> →</b></a>
 <?php endif; ?>

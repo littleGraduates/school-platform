@@ -259,9 +259,44 @@ try {
     $reviewHtml=ob_get_clean();
     cf_test(str_contains($reviewHtml,'Unknown') && !str_contains($reviewHtml,'Parent A'),'Filter unmatched payments without assigning them');
     $_GET=[];
+    $columns=['School start','Fee cycle','Reference fee','Next installment amount','Next request date','Total pending','Coverage from','Coverage through','Review month'];
+    $scheduled=array_map(static fn($r)=>array_merge($r,array_fill(0,count($columns),'')),$roster);
+    $scheduled[2]=array_merge($roster[2],['2025-06-01','Monthly','8200','8200','27/04/2025','24600','','','']);
+    $scheduled[3]=array_merge($roster[3],['2025-06-01','Quarterly','23700','0','27/04/2025','23700','01/12/2025','28/02/2026','2026-03-01']);
+    cf_csv($short['members'],array_merge($reviewHeaders,$columns),$scheduled);
+    $withSchedule=cf_sync($db,$short,'FY','2025-04-05',true,1,['reviewed'=>true]);
+    $projected=cf_by_student($withSchedule);
+    cf_test(cf_next_requests($projected,'2025-04-06','2025-04-05')===['2025-04-27'=>[1=>820000]] &&
+        $projected[1]['schedules'][$year]['pending']===2460000 && $projected[1]['received']===180075,
+        'Upcoming request is distinct from pending balance and historical receipts');
+    cf_test(!cf_next_requests($projected,'2025-04-28','2025-04-05') &&
+        !cf_next_requests($projected,'2025-04-06','2025-04-06'),'Past and stale requests never appear as upcoming');
+    ob_start();
+    fa_year_account($withSchedule,$projected[2],'2025-04-05');
+    $annualHtml=ob_get_clean();
+    cf_test(str_contains($annualHtml,'1 Apr 2025') && str_contains($annualHtml,'31 Mar 2026') &&
+        str_contains($annualHtml,'June 2025') && str_contains($annualHtml,'28 Feb 2026') &&
+        str_contains($annualHtml,'Review · Mar 2026') && str_contains($annualHtml,'CoFee'),
+        'Separate financial year, school start, coverage and review date');
+    cf_reject(fn()=>cf_schedule_row(['next installment amount'=>'7000'],$year,'2025-04-01','2025-04-05'),'Missing request date rejected');
+    cf_reject(fn()=>cf_schedule_row(['coverage from'=>'2025-07-01','coverage through'=>'2025-06-01'],$year,'2025-04-01','2025-04-05'),'Inverted coverage rejected');
+    cf_csv($short['members'],array_slice($reviewHeaders,0,5),array_map(fn($r)=>array_slice($r,0,5),$roster));
+    $reloaded=cf_sync($db,$short,'FY','2025-04-05',true);
+    cf_test($reloaded['action']==='Already synced' && cf_by_student($reloaded)===$projected,'Schedule round trip keeps links without creating new bills');
+    $edit=['revision'=>$reloaded['id'],'tx'=>'X2','from'=>'2025-03-01','through'=>'2025-03-31'];
+    cf_reject(fn()=>cf_set_payment_period($db,'FY','2025-04-05',1,2,$edit),'Cannot edit a sibling’s receipt');
+    cf_reject(fn()=>cf_set_payment_period($db,'FY','2025-04-05',1,1,['through'=>'']+$edit),'Both dates required');
+    $revision=cf_set_payment_period($db,'FY','2025-04-05',1,1,$edit);
+    cf_reject(fn()=>cf_set_payment_period($db,'FY','2025-04-05',1,1,$edit),'Stale period update rejected');
+    $resync=cf_sync($db,$short,'FY','2025-04-05',true);
+    $receipts=array_column(cf_fee_activity($resync,$visible,1)['rows'],null,'tx');
+    cf_test($resync['id']===$revision && $resync['action']==='Already synced' &&
+        $receipts['X2']['period']['from']==='2025-03-01' && $receipts['X2']['paid']==='2025-04-03' &&
+        cf_by_student($resync)===$projected && $resync['rows']===$reloaded['rows'],
+        'Late payment covers the prior month, survives sync and keeps receipt and next request intact');
     $db->exec("INSERT INTO student_parents VALUES (6,2,'9000000003')");
     cf_reject(fn()=>$reviewRun(true),'Revalidate stored phone on future imports');
-    cf_test($count()===5 && cf_by_student(cf_previous($db,cf_collection_scope('Reviewed'),'2025-04-01'))===$linked &&
+    cf_test($count()===7 && cf_by_student(cf_previous($db,cf_collection_scope('Reviewed'),'2025-04-01'))===$linked &&
         $db->query('SELECT COUNT(*) FROM fee_payments')->fetchColumn()===2,'Saved links and payments unchanged after failure');
 } finally {
     foreach (glob($dir.'/*') as $path) unlink($path);

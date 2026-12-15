@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/fee_schedule.php';
 require_once __DIR__.'/xlsx.php';
+require_once __DIR__.'/cofee_schedule.php';
 
 // Use the ungrouped Collection Report. A payment, invoice and settlement
 // can fall into three different financial years.
@@ -166,6 +167,8 @@ function cf_read(string $path,string $kind,string $start,string $end,string $bra
                 $item['active']=cf_membership_status($r['status']);
                 $item['review_child']=$r['reviewed child']??'';
                 $item['review_basis']=$r['match basis']??'';
+                $item['fee_fields']=cf_schedule_fields($r);
+                $item['family_review']=$r['family allocation review']??'';
             } else {
                 fa_check(cf_normal($r['branch name'])===cf_normal($branch),'Wrong branch.');
                 fa_check(in_array(strtoupper($r['currency']),['INR','₹'],true),'Expected INR.');
