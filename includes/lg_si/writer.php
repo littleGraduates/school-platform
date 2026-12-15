@@ -49,6 +49,7 @@ $current=$edit['category']??($occasion?(str_starts_with($occasion['category'],'B
 <div class="si-row"><button type="button" data-outline>Start with a template</button></div>
 <div class="si-grid"><label>Write in<select name="language"><?php si_select(SI_LANG); ?></select></label>
 <label>Tone<select name="tone"><?php si_select(SI_TONES); ?></select></label></div>
+<?php if ($tool==='academic'): ?><label><input type="checkbox" name="evidence"> Comments and reports are based on my recorded observations.</label><?php endif; ?>
 <label><input type="checkbox" name="safe"> I removed names, personal contacts and identifying details from the notes and draft before AI use.</label>
 <div class="si-row">
 <?php foreach (SI_OPERATIONS as $op): ?><button type="button" data-operation="<?= $op ?>" <?= si_config('OPENAI_KEY')?'':'disabled' ?>><?= $op ?></button><?php endforeach; ?></div>

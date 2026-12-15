@@ -70,3 +70,9 @@ function si_generate(int $uid,string $feature,array $messages,?callable $send=nu
         throw new DomainException('LG SI could not generate text. Your notes are still here. Edit manually or retry later.');
     }
 }
+
+const SI_ACADEMIC=['week'=>'Weekly lesson plan','montessori'=>'Montessori activity','phonics'=>'Phonics update','maths'=>'Maths update','evs'=>'EVS update',
+    'activity'=>'Classroom activity description','assessment'=>'Assessment comment','progress'=>'Progress report','practice'=>'Home practice'];
+function si_academic(array $settings): array {
+    return array_diff_key(SI_ACADEMIC,array_flip(explode(',',$settings['disabled'])));
+}

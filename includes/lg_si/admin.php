@@ -6,7 +6,7 @@ if ($post) {
     $days=(int)($_POST['days']??0);
     $color=si_field('accent',7);
     si_check($limit>=0 && $limit<=500 && $days>=1 && $days<=365 && (bool)preg_match('/^#[a-f0-9]{6}$/iD',$color),'Check colour, limit and retention.');
-    $disabled=array_diff(array_keys(SI_FEATURES),['admin'],(array)($_POST['enabled']??[]));
+    $disabled=array_diff(array_keys(SI_FEATURES+SI_ACADEMIC),['admin'],(array)($_POST['enabled']??[]));
     $layouts=defined('SI_LAYOUTS') && isset($_POST['layouts_form'])?json_encode(array_intersect_key(array_flip((array)($_POST['layouts']??[])),SI_LAYOUTS),JSON_THROW_ON_ERROR):$settings['layouts'];
     si_query('UPDATE lg_si_settings SET daily_limit=?,retention_days=?,disabled=?,brand=?,accent=?,layouts=? WHERE id=1',
         [$limit,$days,implode(',',$disabled),si_field('brand',80),$color,$layouts]);
@@ -21,6 +21,9 @@ if ($post) {
 <?php foreach (SI_FEATURES as $key=>$title): if ($key==='admin') continue; ?>
 <label><input type="checkbox" name="enabled[]" value="<?= $key ?>" <?= in_array($key,explode(',',$settings['disabled']),true)?'':'checked' ?>> <?= e($title) ?></label>
 <?php endforeach; ?></div>
+<details><summary>Academic tools</summary><div class="si-grid">
+<?php foreach (SI_ACADEMIC as $k=>$title): ?><label><input type="checkbox" name="enabled[]" value="<?= $k ?>" <?= isset(si_academic($settings)[$k])?'checked':'' ?>> <?= e($title) ?></label><?php endforeach; ?>
+</div></details>
 <div class="si-grid">
 <label>Daily AI attempts per person<input name="daily_limit" type="number" min="0" max="500" value="<?= $settings['daily_limit'] ?>"></label>
 <label>Media retention in days<input name="days" type="number" min="1" max="365" value="<?= $settings['retention_days'] ?>"></label>

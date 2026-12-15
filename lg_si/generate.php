@@ -5,6 +5,12 @@ require_once __DIR__.'/../includes/lg_si/ai.php';
 si_require($post && in_array($tool,['message','academic','poster','photo'],true));
 header('Content-Type: application/json; charset=utf-8');
 try {
+    if ($tool==='academic') {
+        si_require(in_array($_POST['category']??'',si_academic($settings),true));
+        if (in_array($_POST['category'],['Assessment comment','Progress report'],true)) {
+            si_check(!empty($_POST['evidence']),'Confirm these notes come from a recorded observation.');
+        }
+    }
     $messages=si_prompt($tool,$_POST,$kid);
     si_check(si_config('OPENAI_KEY')!=='','AI service is not configured. Write a draft manually.');
     $result=si_generate($uid,$tool,$messages);

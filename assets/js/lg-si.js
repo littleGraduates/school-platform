@@ -10,7 +10,7 @@ for (const form of document.querySelectorAll('.si [data-writer]')) {
         }
         data.set('operation',button.dataset.operation);
         for (const key of [...data.keys()]) {
-            if (!['_csrf','student','language','tone','operation','category','audience','facts','draft','safe'].includes(key)) data.delete(key);
+            if (!['_csrf','student','language','tone','operation','category','audience','facts','draft','safe','evidence'].includes(key)) data.delete(key);
         }
         buttons.forEach(b => b.disabled = true);
         status.textContent = 'Preparing your draft…';
@@ -37,7 +37,10 @@ document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
 document.querySelectorAll('[data-writer]').forEach(form => {
     form.oninput = e => {
         if (e.target.name !== 'reviewed' && form.elements.reviewed) form.elements.reviewed.checked = false;
-        if (['draft','facts','student'].includes(e.target.name)) form.elements.safe.checked = false;
+        if (['draft','facts','student'].includes(e.target.name)) {
+            form.elements.safe.checked = false;
+            if (form.elements.evidence) form.elements.evidence.checked = false;
+        }
     };
     const outline = form.querySelector('[data-outline]');
     if (outline) outline.onclick = () => {
