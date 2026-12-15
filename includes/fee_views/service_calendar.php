@@ -77,16 +77,16 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
 function fa_service_calendar(array $report,array $children,int $sid,array $child,string $today): void {
     $rows=cf_fee_activity($report,$children,$sid)['rows'];
     $events=fa_service_events($report,$rows,$child,$today);
-    $start=$report['start'];
-    $term=$child['schedules'][CF_GROUPS['yearly']]['term']??$child['schedules'][CF_GROUPS['aftercare']]['term']??null;
+    $term=$child['schedules'][CF_GROUPS['yearly']]['term']??$child['schedules'][CF_GROUPS['aftercare']]['term']??$child['prepaid']['from']??null;
     ['range'=>$range,'first'=>$rangeStart,'last'=>$rangeEnd]=fa_calendar_range($report,$term,$today);
-    $last=fa_day($start,'+11 months');
-    $current=max($start,fa_day(substr($today,0,7).'-01','-1 month'));
+    $last=fa_day($rangeStart,$range==='school'?'+7 months':'+6 months');
+    $current=max($rangeStart,min($last,fa_day(substr($today,0,7).'-01','-1 month')));
     $window=$_GET['window']??'';
     $zoom=is_string($window) && preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$window);
-    $first=$zoom?max($start,min($last,$window.'-01')):$rangeStart;
-    $length=$zoom?6:12;
-    $url='?view=account&amp;student_id='.$sid.'&amp;window=';
+    $first=$zoom?max($rangeStart,min($last,$window.'-01')):$rangeStart;
+    $length=$zoom?6:($range==='school'?13:12);
+    $base='?view=account&amp;student_id='.$sid.'&amp;range='.$range;
+    $url=$base.'&amp;window=';
     $months=[];
     for ($i=0;$i<$length;$i++) $months[]=fa_date($first)->modify("+$i months");
     $labels=['paid'=>'Paid','next'=>'Upcoming','estimate'=>'Estimate','check'=>'Check'];
@@ -94,10 +94,10 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
 ?>
 <section class="fa-card fc" id="fee-calendar">
 <div class="fa-head">
-<div><h2>Fee calendar</h2><small><?= $months[0]->format('M Y') ?> – <?= $months[$length-1]->format('M Y') ?></small></div>
+<div><h2>Fee calendar</h2><small><?= $range==='school'?'School year · ':'' ?><?= $months[0]->format('M Y') ?> – <?= $months[min(11,$length-1)]->format('M Y') ?><?= $length===13?' · Renewal '. $months[12]->format('M Y'):'' ?></small></div>
 <nav aria-label="Fee months">
-<?php if ($zoom): ?><a class="fa-btn" href="?view=account&amp;student_id=<?= $sid ?>#fee-calendar">Full year</a><?php endif; ?>
-<?php foreach (($zoom?['FY start'=>$start,'‹'=>max($start,fa_day($first,'-3 months')),'Today'=>$current,'›'=>min($last,fa_day($first,'+3 months'))]:['Six months'=>$current]) as $text=>$target): ?>
+<?php if ($zoom): ?><a class="fa-btn" href="<?= $base ?>#fee-calendar">Full year</a><?php endif; ?>
+<?php foreach (($zoom?['Year start'=>$rangeStart,'‹'=>max($rangeStart,fa_day($first,'-3 months')),'Today'=>$current,'›'=>min($last,fa_day($first,'+3 months'))]:['Six months'=>$current]) as $text=>$target): ?>
 <a class="fa-btn" href="<?= $url.substr($target,0,7) ?>#fee-calendar" aria-label="<?= ['‹'=>'Earlier months','›'=>'Later months'][$text]??$text ?>" <?= $zoom && $first===$target?'aria-disabled="true" tabindex="-1"':'' ?>><?= $text ?></a>
 <?php endforeach; ?>
 </nav></div>
@@ -107,14 +107,13 @@ if (isset($annual['annualReceipts'])): ?>
 <?php endif; if (isset($child['prepaid'])): ?>
 <small class="green">Prepaid last financial year · Tuition covered through <?= fa_short($child['prepaid']['through']) ?></small>
 <?php endif; ?>
-<div class="fc-scroll"><div class="fc-grid <?= $zoom?'':'fc-full' ?>">
+<div class="fc-scroll"><div class="fc-grid <?= $zoom?'':'fc-full' ?><?= $length===13?' fc-school':'' ?>">
 <span></span>
 <?php foreach ($months as $month):
     $key=$month->format('Y-m');
-    $monthRange=$range;
-    if ($key.'-01'<$rangeStart || $key.'-01'>$rangeEnd) $monthRange='rolling';
+    $renewal=$range==='school' && $key.'-01'>$rangeEnd;
 ?>
-<a href="?view=account&amp;student_id=<?= $sid ?>&amp;range=<?= $monthRange ?>&amp;cal_month=<?= $key ?>#collections-calendar" <?= $key===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?></a>
+<a href="<?= $base ?>&amp;cal_month=<?= $key ?>#collections-calendar" aria-label="<?= $month->format('F Y').($renewal?' · Renewal':'') ?>" <?= $renewal?'class="fc-renewal"':'' ?> <?= $key===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?><?php if ($renewal): ?><small><?= $month->format('Y') ?></small><?php endif; ?></a>
 <?php endforeach; ?>
 <?php foreach (['School fee','Care','Saturday','Joining'] as $kind):
     $cells=[];

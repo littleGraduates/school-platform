@@ -317,6 +317,9 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 /* Receipt calendar and full-year service periods */
 .fc-scroll {overflow-x:auto;padding:3px}
 .fc-grid.fc-full {grid-template-columns:80px repeat(12,minmax(0,1fr));min-width:535px;column-gap:3px}
+.fc-grid.fc-school {grid-template-columns:80px repeat(13,minmax(0,1fr));min-width:575px}
+.fc-grid>a.fc-renewal {background:#e7efff;color:#194d9e;line-height:1.1}
+.fc-grid>a.fc-renewal small {color:inherit;font-size:10px;margin:1px 0 0}
 .fc-grid>a {font-size:12px;text-transform:uppercase;padding:6px 0;border-radius:6px}
 .fc-grid>a[aria-current],.fc-grid>a:hover {background:#e9f1ff}
 .fa .fc-full button span {overflow:hidden}
