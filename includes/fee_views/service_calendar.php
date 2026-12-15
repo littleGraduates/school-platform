@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/collection_calendar.php';
 
 // A named service month in a care note is useful even when the money came
 // in a different month. Leave mixed periods, day visits and adjustments alone.
@@ -77,23 +78,27 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
     $rows=cf_fee_activity($report,$children,$sid)['rows'];
     $events=fa_service_events($report,$rows,$child,$today);
     $start=$report['start'];
+    $term=$child['schedules'][CF_GROUPS['yearly']]['term']??$child['schedules'][CF_GROUPS['aftercare']]['term']??null;
+    ['range'=>$range,'first'=>$rangeStart,'last'=>$rangeEnd]=fa_calendar_range($report,$term,$today);
     $last=fa_day($start,'+11 months');
     $current=max($start,fa_day(substr($today,0,7).'-01','-1 month'));
     $window=$_GET['window']??'';
-    $first=is_string($window) && preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$window)
-        ?max($start,min($last,$window.'-01')):$current;
+    $zoom=is_string($window) && preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$window);
+    $first=$zoom?max($start,min($last,$window.'-01')):$rangeStart;
+    $length=$zoom?6:12;
     $url='?view=account&amp;student_id='.$sid.'&amp;window=';
     $months=[];
-    for ($i=0;$i<6;$i++) $months[]=fa_date($first)->modify("+$i months");
+    for ($i=0;$i<$length;$i++) $months[]=fa_date($first)->modify("+$i months");
     $labels=['paid'=>'Paid','next'=>'Upcoming','estimate'=>'Estimate','check'=>'Check'];
     $marks=['paid'=>'✓','next'=>'→','estimate'=>'≈','check'=>'?'];
 ?>
 <section class="fa-card fc" id="fee-calendar">
 <div class="fa-head">
-<div><h2>Fee calendar</h2><small><?= $months[0]->format('M Y') ?> – <?= $months[5]->format('M Y') ?></small></div>
+<div><h2>Fee calendar</h2><small><?= $months[0]->format('M Y') ?> – <?= $months[$length-1]->format('M Y') ?></small></div>
 <nav aria-label="Fee months">
-<?php foreach (['FY start'=>$start,'‹'=>max($start,fa_day($first,'-3 months')),'Today'=>$current,'›'=>min($last,fa_day($first,'+3 months'))] as $text=>$target): ?>
-<a class="fa-btn" href="<?= $url.substr($target,0,7) ?>#fee-calendar" aria-label="<?= ['‹'=>'Earlier months','›'=>'Later months'][$text]??$text ?>" <?= $first===$target?'aria-disabled="true" tabindex="-1"':'' ?>><?= $text ?></a>
+<?php if ($zoom): ?><a class="fa-btn" href="?view=account&amp;student_id=<?= $sid ?>#fee-calendar">Full year</a><?php endif; ?>
+<?php foreach (($zoom?['FY start'=>$start,'‹'=>max($start,fa_day($first,'-3 months')),'Today'=>$current,'›'=>min($last,fa_day($first,'+3 months'))]:['Six months'=>$current]) as $text=>$target): ?>
+<a class="fa-btn" href="<?= $url.substr($target,0,7) ?>#fee-calendar" aria-label="<?= ['‹'=>'Earlier months','›'=>'Later months'][$text]??$text ?>" <?= $zoom && $first===$target?'aria-disabled="true" tabindex="-1"':'' ?>><?= $text ?></a>
 <?php endforeach; ?>
 </nav></div>
 <?php $annual=$child['schedules'][CF_GROUPS['yearly']]??null;
@@ -102,9 +107,15 @@ if (isset($annual['annualReceipts'])): ?>
 <?php endif; if (isset($child['prepaid'])): ?>
 <small class="green">Prepaid last financial year · Tuition covered through <?= fa_short($child['prepaid']['through']) ?></small>
 <?php endif; ?>
-<div class="fc-grid">
+<div class="fc-scroll"><div class="fc-grid <?= $zoom?'':'fc-full' ?>">
 <span></span>
-<?php foreach ($months as $month): ?><b <?= $month->format('Y-m')===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?></b><?php endforeach; ?>
+<?php foreach ($months as $month):
+    $key=$month->format('Y-m');
+    $monthRange=$range;
+    if ($key.'-01'<$rangeStart || $key.'-01'>$rangeEnd) $monthRange='rolling';
+?>
+<a href="?view=account&amp;student_id=<?= $sid ?>&amp;range=<?= $monthRange ?>&amp;cal_month=<?= $key ?>#collections-calendar" <?= $key===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?></a>
+<?php endforeach; ?>
 <?php foreach (['School fee','Care','Saturday','Joining'] as $kind):
     $cells=[];
     foreach ($months as $month) {
@@ -113,11 +124,11 @@ if (isset($annual['annualReceipts'])): ?>
     }
 ?>
 <strong><?= $kind ?></strong>
-<?php for ($i=0;$i<6;$i+=$span):
+<?php for ($i=0;$i<$length;$i+=$span):
     $span=1;
     $ids=$cells[$i];
     if (!$ids): ?><span class="fc-empty" aria-hidden="true">·</span><?php continue; endif;
-    while ($i+$span<6 && $cells[$i+$span]===$ids) $span++;
+    while ($i+$span<$length && $cells[$i+$span]===$ids) $span++;
     $begin=$months[$i];
     $finish=$months[$i+$span-1];
     if (count($ids)===1) {
@@ -140,9 +151,11 @@ if (isset($annual['annualReceipts'])): ?>
 <?php if ($event['tx']!==null): ?><a href="?view=payments&amp;student_id=<?= $sid ?>#receipt-<?= hash('sha256',$event['tx']) ?>">Open receipt →</a><?php endif; ?></div>
 <?php endforeach; ?></template>
 <?php endfor; endforeach; ?>
-</div>
+</div></div>
 <div class="fc-key"><?php foreach ($labels as $state=>$label): ?><span><b class="fc-<?= $state ?>"><?= $marks[$state] ?></b> <?= $label ?></span><?php endforeach; ?></div>
 <div class="fc-detail" aria-live="polite" hidden></div>
-<small>Select a coloured period for details. Orange marks a review or a receipt with unknown dates. Blank months don’t imply dues.</small>
+<small>Select a month for daily payments or a coloured period for coverage. Orange marks a review or a receipt with unknown dates. Blank months don’t imply dues.</small>
 </section>
-<?php }
+<?php
+    if (isset($report['id'])) fa_cash_calendar($report,$rows,[$sid=>$child],$children,$sid,$today,$term);
+}

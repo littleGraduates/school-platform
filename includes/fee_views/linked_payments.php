@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/financial_year.php';
+require_once __DIR__.'/collection_calendar.php';
 
 // Admin-only views of the latest Collection Report. Do not sum these totals
 // with local receipts, which may already include some of the same payments.
@@ -27,14 +28,13 @@ function fa_linked_overview(array $report,array $children,array $students): void
 <a href="?view=collect&amp;unlinked=1"><?= count($activity['rows'])-$activity['count'] ?> payments →</a></div>
 <?php endif; ?>
 </div>
-<?php fa_payment_months($report,$activity['months'],null,''); ?>
-<small>Months show when money was received. A receipt can cover an earlier or later period.</small>
+<?php fa_cash_calendar($report,$activity['rows'],$students,$children,null,date('Y-m-d'),fa_school_start($students)); ?>
 <?php fa_payment_patterns($activity,$children,$students); }
 
 function fa_payment_months(array $report,array $months,?int $id,string $selected): void {
     $start=fa_date($report['start']);
     $url=$id?'?view=payments&amp;student_id='.$id:'?view=collect';
-    $max=max(1,...array_values($months));
+    $max=max([1,...array_values($months)]);
 ?>
 <nav class="fa-paid-months" aria-label="Payments by month">
 <?php for ($date=$start;$date->format('Y-m-d')<=$report['end'];$date=$date->modify('+1 month')):
@@ -73,7 +73,7 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 <div class="fa-paid-groups"><?php foreach ($activity['groups'] as $name=>$sum): ?>
 <div><small><?= e($name) ?></small><b><?= fa_rupees($sum) ?></b></div>
 <?php endforeach; ?></div>
-<?php fa_payment_months($report,$activity['months'],$id,$month); ?>
+<?php if (!$id || $month) fa_payment_months($report,$activity['months'],$id,$month); ?>
 <div class="fa-head">
 <h3><?= $unlinked?'Awaiting a match':($day?fa_short($day):($month?fa_date($month.'-01')->format('F Y'):'Payment history')) ?> · <?= count($rows) ?> payments · <?= fa_rupees(array_sum(array_column($rows,'amount'))) ?></h3>
 <?php if ($month || $unlinked): ?><a href="<?= $url ?>">All payments</a>

@@ -37,9 +37,11 @@ foreach (['Daycare June and July 26','Saturday care','Daycare June 2025','May ad
 $report['rows']=[$payment];
 $report['periods']['early']=$rows[0]['period'];
 $child['schedules'][$year]=['next'=>0,'review'=>'2027-03-01','estimate'=>2370000,'cycle'=>'quarterly']+$schedule;
+$_GET=['window'=>'2026-11'];
 ob_start();
 fa_service_calendar($report,[1=>true],1,$child,$report['end']);
 $html=ob_get_clean();
+$_GET=[];
 foreach (['Nov 2026 – Apr 2027','grid-column:span 3','grid-column:span 2','31 May 2027','Mar 2027 – May 2027','27 Nov 2026','Open receipt'] as $text) {
     if (!str_contains($html,$text)) throw new RuntimeException($text);
 }
@@ -88,3 +90,33 @@ $carried=ob_get_clean();
 if (!str_contains($carried,'31 May 2027') || str_contains($carried,'Open receipt') ||
     cf_fee_activity($newFY,[1=>true])['received']!==0) throw new RuntimeException('April double count');
 echo "April rollover preserves coverage with zero current-year collections OK\n";
+
+$payments=[
+    ['paid'=>'2026-05-31','amount'=>15000],
+    ['paid'=>'2026-06-01','amount'=>20000],['paid'=>'2026-06-01','amount'=>10000],
+    ['paid'=>'2026-06-07','amount'=>30000],['paid'=>'2026-06-08','amount'=>40000],
+    ['paid'=>'2026-06-30','amount'=>50000],['paid'=>'2026-07-01','amount'=>60000],
+];
+$requests=['2026-06-07'=>[1=>12300],'2026-06-08'=>[2=>23400]];
+$t=fa_calendar_totals($payments,$requests,'2026-06-01','2027-05-31');
+if ($t['total']!==210000 || $t['count']!==6 || $t['upcoming']!==35700 ||
+    $t['months']['2026-06']['received']!==150000 || $t['days']['2026-06-01']['received']!==30000 ||
+    $t['weeks']['2026-06-01']!==['received'=>60000,'next'=>12300] || $t['weeks']['2026-07-01']['received']!==60000 ||
+    array_sum(array_column($t['weeks'],'received'))!==$t['total']) throw new RuntimeException('Week and year rollups');
+$_GET=['range'=>'school','cal_month'=>'2026-06','cal_week'=>'2026-06-08'];
+$annual['id']=1;
+$kids=[1=>['first_name'=>'Student','last_name'=>'One']];
+ob_start();
+fa_service_calendar($annual,$kids,1,$account,'2026-12-15');
+$html=ob_get_clean();
+foreach (['Jun 2026 – May 2027','grid-column:span 12','June 2026','8 Jun 2026 – 14 Jun 2026','₹34,023.24'] as $text) {
+    if (!str_contains($html,$text)) throw new RuntimeException('Year layout '.$text);
+}
+$_GET=['range'=>'year','cal_month'=>'2026-06','cal_day'=>'2026-06-10'];
+ob_start();
+fa_service_calendar($annual,$kids,1,$account,'2026-12-15');
+$html=ob_get_clean();
+if (!str_contains($html,'Jan 2026 – Dec 2026') || !str_contains($html,'10 Jun 2026 · ₹25,613.48 received') ||
+    !str_contains($html,'₹78,650') || !str_contains($html,'Back to month')) throw new RuntimeException('Daily detail');
+$_GET=[];
+echo "Year, month, week and day totals OK\n";

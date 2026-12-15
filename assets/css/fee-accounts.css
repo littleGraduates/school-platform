@@ -313,3 +313,48 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
  .fc-grid em {display:none}
  .fc-key {gap:5px 9px;font-size:11px}
 }
+
+/* Receipt calendar and full-year service periods */
+.fc-scroll {overflow-x:auto;padding:3px}
+.fc-grid.fc-full {grid-template-columns:80px repeat(12,minmax(0,1fr));min-width:535px;column-gap:3px}
+.fc-grid>a {font-size:12px;text-transform:uppercase;padding:6px 0;border-radius:6px}
+.fc-grid>a[aria-current],.fc-grid>a:hover {background:#e9f1ff}
+.fa .fc-full button span {overflow:hidden}
+.fc-full button[style="grid-column:span 2"] em {display:none}
+.fy-cash {container-type:inline-size}
+.fy-cash nav {display:flex;flex-wrap:wrap;gap:4px}
+.fy-cash nav a {padding:6px 9px;color:var(--muted);font-size:13px;border-radius:7px}
+.fy-cash nav a[aria-current],.fy-cash nav a:hover {background:#e8f1ff;color:#15499a;text-decoration:none}
+.fy-total {display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.fy-total strong {font-size:22px;color:#086848}
+.fy-total span+span {color:var(--blue)}
+.fy-months {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:12px 0}
+.fy-months a {display:grid;align-content:start;gap:5px;border:1px solid var(--line);border-radius:10px;padding:10px 8px;font-size:12px;color:var(--muted)}
+.fy-months a:hover,.fy-months a[aria-current] {background:#f0f6ff;border-color:#5589d5;text-decoration:none}
+.fy-months b {color:var(--ink);font-size:14px}
+.fy-months small {color:var(--blue);font-size:11px}
+.fy-bar,.fy-bar i {display:block;height:4px;background:#e6eeec;border-radius:5px}
+.fy-bar i {background:#138366}
+.fy-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 1.2fr;gap:4px;margin:10px 0;text-align:center;font-size:12px}
+.fy-days>b {color:var(--muted)}
+.fy-days a,.fy-days span {border-radius:8px;padding:6px 2px;min-height:49px;background:#f4f6f5;font-weight:600}
+.fy-days span:empty {background:transparent}
+.fy-days .fy-unknown {color:#88918e}
+.fy-days a {background:#edf8f4;color:var(--ink)}
+.fy-days a.fy-week {background:#edf2f8}
+.fy-days a:hover,.fy-days a[aria-current] {outline:2px solid var(--blue);text-decoration:none}
+.fy-days strong,.fy-days em {display:block;font-size:11px;color:#036541;font-style:normal}
+.fy-days em {color:var(--blue)}
+.fy-cash .fa-head h3 {margin:0;font-size:15px}
+#collections-calendar,#calendar-detail {scroll-margin-top:14px}
+#calendar-detail {padding-top:15px}
+@container (max-width:570px) {
+ .fy-months {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fy-days {grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+ .fy-days>b:nth-child(8) {display:none}
+ .fy-days :is(a,span):nth-child(8n) {grid-column:1/-1;min-height:0;padding:4px}
+ .fy-days span:nth-child(8n) {display:none}
+ .fy-days a.fy-week:before {content:'Week '}
+ .fy-days a.fy-week :is(strong,em) {display:inline;margin-left:8px}
+ .fy-days a:not(.fy-week) :is(strong,em) {font-size:10px}
+}
