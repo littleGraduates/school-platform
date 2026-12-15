@@ -97,6 +97,7 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
     $covered=$monthStart<=$report['end'] && $monthEnd>=$report['start'];
 ?>
 <div class="fa-head"><h3><?= fa_date($monthStart)->format('F Y') ?> · <?= $covered?fa_rupees($data['months'][$month]['received']??0).' received':'No receipts reported' ?></h3>
+<?php if (!$sid && $covered): ?><a href="?view=breakdown&amp;month=<?= $month ?>">View fee categories →</a><?php endif; ?>
 <a href="<?= $url ?>#collections-calendar">Close month ×</a></div>
 <?php if ($data['months'][$month]['next']??0): ?><small>Upcoming requests · <?= fa_rupees($data['months'][$month]['next']) ?></small><?php endif; ?>
 <div class="fy-days">

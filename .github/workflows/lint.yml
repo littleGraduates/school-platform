@@ -52,6 +52,7 @@ jobs:
           php tests/student_overview_test.php
           php tests/cofee_sync_test.php
           php tests/fee_service_calendar_test.php
+          php tests/fee_insights_test.php
       - name: Assessment rating round-trip and comment carry-forward
         env:
           ASSESSMENT_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=mtt_test
