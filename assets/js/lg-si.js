@@ -130,6 +130,7 @@ for (const form of document.querySelectorAll('[data-poster]')) {
         }catch {status.textContent='Could not save. Check your access, consent and image size.';save.disabled=false;}
     };
     reset();
+    if(f.headline.dataset.title){f.headline.value=f.headline.dataset.title;paint();}
 }
 for (const form of document.querySelectorAll('[data-upload]')) {
     const button=form.querySelector('[type=submit]'), status=form.querySelector('[role=status]');
@@ -161,3 +162,4 @@ for (const form of document.querySelectorAll('[data-upload]')) {
         }catch(e){button.disabled=false;status.textContent=e.message;}
     };
 }
+for (const b of document.querySelectorAll('[data-confirm-event]')) b.onclick=()=>confirm('Delete this occasion?');

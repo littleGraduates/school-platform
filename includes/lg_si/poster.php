@@ -40,9 +40,9 @@ foreach ($birthdays as $day=>$group) foreach ($group as $s): ?>
 <option value="<?= $key ?>" <?= $source && $key==='portrait'?'selected':'' ?>><?= e($label) ?></option>
 <?php endforeach; ?></select></label>
 <label>Size<select name="format"><?php foreach(SI_FORMATS as $title=>$dims): ?><option value="<?= $dims[1] ?>"><?= e($title) ?> · <?= implode(' × ',$dims) ?></option><?php endforeach; ?></select></label>
-<label>Headline<input name="headline" maxlength="65"></label>
+<label>Headline<input name="headline" maxlength="65" data-title="<?= e($occasion['title']??'') ?>"></label>
 <label>Featured text<input name="subject" maxlength="90" value="<?= e($kid?si_name($kid):'') ?>"></label>
-<label>Supporting line<input name="subtitle" maxlength="120" value="<?= e($kid && $kid['dob']?date('j F',strtotime($kid['dob'])):'') ?>"></label>
+<label>Supporting line<input name="subtitle" maxlength="120" value="<?= e($occasion?date('j F',strtotime($occasion['occurs'])):($kid && $kid['dob']?date('j F',strtotime($kid['dob'])):'')) ?>"></label>
 <?php if ($source): ?><label><input type="checkbox" name="with_photo" checked> Use authorised photo</label><?php endif; ?>
 <div class="si-row"><button type="button" data-remix>New arrangement</button></div>
 <label><input type="checkbox" name="approved" required> I checked the text, image and permissions.</label>

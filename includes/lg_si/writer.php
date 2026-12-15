@@ -31,7 +31,7 @@ if (isset($_GET['edit'])) {
     $edit=$history[(int)$_GET['edit']]??null;
     si_require($edit && (int)$edit['student_id']===$sid);
 }
-$current=$edit['category']??($_GET['category']??'');
+$current=$edit['category']??($occasion?(str_starts_with($occasion['category'],'Birthday')?'Birthday':'Special day'):null)??($_GET['category']??'');
 ?>
 <div class="si-split">
 <form class="si-box" data-writer="<?= $tool ?>" method="post">
@@ -45,7 +45,7 @@ $current=$edit['category']??($_GET['category']??'');
 </div>
 <small>Names and class stay in school. Use [Child] in your notes and personalise after review.</small>
 <label>What happened or what do you need?
-<textarea name="facts" maxlength="2500" placeholder="Type in English, Malayalam or Manglish. You can also use your keyboard microphone."></textarea></label>
+<textarea name="facts" maxlength="2500" placeholder="Type in English, Malayalam or Manglish. You can also use your keyboard microphone."><?= e($occasion?$occasion['title'].' · '.$occasion['occurs']:'') ?></textarea></label>
 <div class="si-row"><button type="button" data-outline>Start with a template</button></div>
 <div class="si-grid"><label>Write in<select name="language"><?php si_select(SI_LANG); ?></select></label>
 <label>Tone<select name="tone"><?php si_select(SI_TONES); ?></select></label></div>

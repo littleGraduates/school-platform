@@ -28,3 +28,7 @@
 .si .thumb {height:148px;width:100%;object-fit:contain;border-radius:12px;background:#faf6f4}
 .si canvas {display:block;max-width:100%;height:auto;border-radius:14px}
 @media(max-width:760px){.si-split{grid-template-columns:1fr}.si .si-box{margin:6px 0}.si nav{flex-wrap:nowrap;overflow:auto}.si nav a{white-space:nowrap;flex:none}.si input,.si select,.si textarea{font-size:16px!important}}
+.si-month {display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.si-month :is(a,span) {padding:8px 0;border-radius:9px;background:#f8f7f5;font-weight:700}
+.si-month a {background:#ffe3ef}
+.si-month small {font-size:11px}

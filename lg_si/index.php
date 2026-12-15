@@ -3,6 +3,13 @@ declare(strict_types=1);
 require __DIR__.'/../includes/lg_si/bootstrap.php';
 require_once __DIR__.'/../includes/lg_si/ai.php';
 require_once __DIR__.'/../includes/lg_si/media.php';
+require_once __DIR__.'/../includes/lg_si/calendar.php';
+$occasion=null;
+if (isset($_GET['occasion']) && (int)$_GET['occasion']) {
+    si_require($sid && isset($rights['events']));
+    $occasion=si_query('SELECT title,occurs,category FROM lg_si_events WHERE student_id=? AND id=?',[$sid,(int)$_GET['occasion']])->fetch();
+    si_require((bool)$occasion);
+}
 $pageTitle='LG SI';
 $home='/lg_si/index.php';
 $parts=__DIR__.'/../includes/lg_si/';
@@ -12,6 +19,7 @@ ob_start();
 try {
     if (!$tool) {
         si_require(!$post);
+        if (isset($rights['events'])) si_reminders(si_students($me));
         if (isset($rights['photo']) && ($n=si_missing(si_students($me)))) echo '<p class="note"><a href="?tool=photo">This week · '.$n.' students still need photos →</a></p>';
         echo '<div class="si-cards">';
         foreach ($rights as $k=>$label) { ?>
