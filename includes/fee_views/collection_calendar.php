@@ -143,10 +143,12 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
     $left=$selected?:$weekSelected;
     $right=$selected?:min(fa_day($weekSelected,'sunday this week'),$monthEnd);
     $sum=$selected?($data['days'][$selected]['received']??0):$data['weeks'][$weekSelected]['received'];
+    $scheduled=$selected?array_sum($data['days'][$selected]['requests']??[]):$data['weeks'][$weekSelected]['next'];
 ?>
 <div id="calendar-detail">
 <div class="fa-head"><h3><?= fa_short($left) ?><?= $left!==$right?' – '.fa_short($right):'' ?> · <?= fa_rupees($sum) ?> received</h3>
 <a href="<?= $monthUrl ?>#collections-calendar">Back to month</a></div>
+<?php if ($scheduled): ?><p>Scheduled requests · <?= fa_rupees($scheduled) ?>. Excluded from receipts and raised balances.</p><?php endif; ?>
 <?php foreach ($data['days'] as $date=>$day):
     if ($date<$left || $date>$right) continue;
     foreach ($day['rows']??[] as $row):
@@ -159,7 +161,7 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
 <small><?= e(fa_service_label($row)) ?></small></span>
 <b class="green"><?= fa_rupees($row['amount']) ?> ›</b></a>
 <?php endforeach; foreach ($day['requests']??[] as $id=>$value): ?>
-<a class="fa-line" href="?view=account&amp;student_id=<?= (int)$id ?>"><span><?= e(fa_name($children[$id])) ?><small>Request · <?= fa_short($date) ?></small></span><b><?= fa_rupees($value) ?> ›</b></a>
+<a class="fa-line" href="?view=account&amp;student_id=<?= (int)$id ?>"><span><?= e(fa_name($children[$id])) ?><small>Scheduled request · <?= fa_short($date) ?></small></span><b><?= fa_rupees($value) ?> ›</b></a>
 <?php endforeach; endforeach; ?>
 </div>
 <?php endif; endif; ?>

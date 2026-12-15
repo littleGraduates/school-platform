@@ -21,7 +21,7 @@ if (!$current):
 <h2>Find a family</h2><small><?= e($source) ?> · Open a statement to see siblings, school balances and individual receipts.</small>
 <div class="fa-fields">
 <label>Parent, child or phone<input type="search" data-find placeholder="Search families" autocomplete="off"></label>
-<label>Show<select data-filter><option value="">All families</option><option value="multiple">Multiple children</option><option value="shared">Awaiting allocation</option><option value="next">Upcoming request</option><option value="due">School balance due</option></select></label>
+<label>Show<select data-filter><option value="">All families</option><option value="unpaid">Raised and unpaid</option><option value="multiple">Multiple children</option><option value="shared">Awaiting allocation</option><option value="next">Upcoming request</option><option value="due">School balance due</option></select></label>
 </div>
 <?php foreach ($siblings+array_diff_key($families,$siblings) as $key=>$family):
     $ids=$family['ids'];
@@ -32,11 +32,13 @@ if (!$current):
         array_push($contacts,...($cfStudents[$id]['labels']??[]));
     }
     $next=array_key_first($family['requests']);
-    $flags=[count($ids)>1?'multiple':'',$family['pending']?'shared':'',$next?'next':'',$family['due']?'due':''];
+    $raised=cf_raised_summary(array_intersect_key($cfStudents,array_flip($ids)));
+    $flags=[$raised['count']?'unpaid':'',count($ids)>1?'multiple':'',$family['pending']?'shared':'',$next?'next':'',$family['due']?'due':''];
 ?>
 <a class="fa-child fi-family" href="?view=families&amp;family=<?= $ids[0] ?>" data-filter-values="<?= implode(' ',$flags) ?>" data-search="<?= e(implode(' ',$contacts)) ?>">
 <span><?= e(implode(' / ',array_unique($names))?:fi_names($children,$ids)) ?>
 <small><?= $names?e(fi_names($children,$ids)):'Parent name unavailable' ?></small>
+<?php if ($raised['count']): ?><small class="amber">Pending · <?= e(fa_raised_amount($raised)) ?></small><?php endif; ?>
 <?php if ($family['pending']): ?><small class="amber"><?= fa_rupees($family['pending']) ?> to split</small><?php endif; ?></span>
 <span><small>Received</small><?= $family['rows']?fa_rupees($family['paid']):'—' ?></span>
 <span><small><?= $next?'Request · '.fa_short($next):'Next request' ?></small><?= $next?fa_rupees($family['requests'][$next]):'—' ?></span>
@@ -75,6 +77,7 @@ $basis=match(explode(':',$current)[0]) {
 <h2><a href="?view=account&amp;student_id=<?= $id ?>"><?= e(fa_name($child)) ?> →</a></h2>
 <small><?= e(implode(' · ',array_filter([$child['grade'],$child['parent_name'],$child['parent_phone']]))) ?></small>
 <?php fa_line('Assigned to child',$family['shares'][$id] || ($family['rows'] && !$family['pending'])?fa_rupees($family['shares'][$id]):($family['pending']?'Split pending':'—'),'','green'); ?>
+<?php if (!empty($cfStudents[$id]['raised'])) fa_raised_lines($cfStudents[$id],$cfLatest['end']); ?>
 <?php if (!$schedules): ?><small>Schedule unconfirmed</small><?php endif; ?>
 <?php foreach ($schedules as $group=>$schedule): ?>
 <h3><?= e($group) ?></h3><?= e(fa_rate_label($schedule)) ?>

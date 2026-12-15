@@ -14,6 +14,7 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 .fa a:hover {text-decoration:underline}
 .fa .green {color:#08724f}
 .fa .amber {color:#9a5400}
+.fa .fa-tag {display:inline-block;background:#fff3dc;color:#844800;border-radius:8px;font-weight:600;font-size:13px;padding:6px 10px;margin:8px 4px 8px 0}
 .fa .fa-card,.fa-stats>div {background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(15px,2.2vw,25px);margin:0 0 16px;box-shadow:0 2px 3px #17372204}
 .fa .fa-success {background:#ecfbf4;border-color:#b5e6d5}
 .fa .fa-start {background:linear-gradient(118deg,#fff 45%,#eaf3ff)}

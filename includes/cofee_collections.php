@@ -35,7 +35,9 @@ function cf_collections(string $path,string $start,string $end): array {
             $status=cf_normal($r['status']);
             fa_check($tx!=='' && $r['name']!=='','Missing transaction ID or member name.');
             if ($status==='not paid' && $amount===0 && !$r['paid on']) {
-                $unpaid[$tx]=true;
+                $notice=['name'=>$r['name'],'group'=>$group,'notes'=>$r['quick collect notes'],'tx'=>$tx];
+                fa_check(!isset($unpaid[$tx]) || $unpaid[$tx]===$notice,'Conflicting unpaid request details.');
+                $unpaid[$tx]=$notice;
                 continue;
             }
             $paid=cf_date($r['paid on']);
@@ -60,7 +62,7 @@ function cf_collections(string $path,string $start,string $end): array {
             throw new DomainException('Line '.($i+2).' · '.$e->getMessage());
         }
     }
-    fa_check(!array_intersect_key($payments,$unpaid+$outside),'Transaction appears in conflicting statuses or groups.');
+    fa_check(!array_intersect_key($payments,$unpaid+$outside) && !array_intersect_key($unpaid,$outside),'Transaction appears in conflicting statuses or groups.');
     $paid=[];
     foreach ($payments as $p) {
         $items=$p['items'];
@@ -70,5 +72,6 @@ function cf_collections(string $path,string $start,string $end): array {
             'amount'=>array_sum(array_column($items,'amount'))];
     }
     fa_check((bool)$paid,'No payments in the three selected groups.');
-    return ['paid'=>$paid,'collections'=>['unpaid'=>count($unpaid),'outside'=>count($outside),'copies'=>$copies]];
+    ksort($unpaid);
+    return ['paid'=>$paid,'unpaidRequests'=>array_values($unpaid),'collections'=>['unpaid'=>count($unpaid),'outside'=>count($outside),'copies'=>$copies]];
 }

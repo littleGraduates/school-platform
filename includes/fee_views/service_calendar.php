@@ -114,6 +114,11 @@ if (isset($annual['annualReceipts'])): ?>
 <?php endif; if (isset($child['prepaid'])): ?>
 <small class="green">Prepaid last financial year · Tuition covered through <?= fa_short($child['prepaid']['through']) ?></small>
 <?php endif; ?>
+<?php if (!empty($child['raised'])): ?>
+<div class="fa-note"><strong>Raised and unpaid · <?= e(fa_raised_amount(cf_raised_summary([$child]))) ?></strong>
+<?php foreach ($child['raised'] as $group=>$item): ?><small><?= e(fa_raised_label($group,$item)) ?> · <?= $item['amount']===null?'Check amount':fa_rupees($item['amount']) ?></small><?php endforeach; ?>
+<small>As of <?= fa_short($report['end']) ?> · No issue date supplied</small></div>
+<?php endif; ?>
 <div class="fc-scroll"><div class="fc-grid <?= $zoom?'':'fc-full' ?><?= $length===13?' fc-school':'' ?>">
 <span></span>
 <?php foreach ($months as $month):

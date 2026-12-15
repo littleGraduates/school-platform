@@ -87,12 +87,12 @@ if ($yearList) $term=fa_school_start($cfStudents);
 <?php foreach (CF_GROUPS as $code=>$group): ?><option value="<?= e($code) ?>"><?= e($group) ?></option><?php endforeach; ?>
 </select>
 <?php else: ?><select data-filter aria-label="Filter children"><option value="">All children</option>
-<?php if ($yearList): ?><option value="upcoming" <?= $upcomingOnly?'selected':'' ?>>Upcoming requests</option><option value="quarterly">Quarterly</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="occasional">Occasional care</option><?php endif; ?>
+<?php if ($yearList): ?><option value="pending" <?= ($_GET['filter']??'')==='pending'?'selected':'' ?>>Raised and unpaid</option><option value="upcoming" <?= $upcomingOnly?'selected':'' ?>>Upcoming requests</option><option value="quarterly">Quarterly</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="occasional">Occasional care</option><?php endif; ?>
 <option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
 <?php
 if ($yearList): ?>
 <small>Choose a child to open their fee calendar.</small>
-<div class="fa-year-row fa-year-head"><span>Child</span><span>Fee pattern</span><span>Received</span><span>Upcoming</span></div>
+<div class="fa-year-row fa-year-head"><span>Child</span><span>Fee pattern</span><span>Received</span><span>Pending and upcoming</span></div>
 <?php endif;
 if ($view==='today') uksort($children,static fn($l,$r)=>
     [$balances[$r]??0,isset($cfStudents[$r])]<=>[$balances[$l]??0,isset($cfStudents[$l])]);
