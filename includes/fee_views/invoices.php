@@ -9,6 +9,7 @@ try {
 }
 $saved=$opts['mode']==='saved';
 $focus=(int)($_GET['child']??0);
+$childParam=$focus?'&amp;child='.$focus:'';
 $months=$statuses=[];
 if (!$saved) {
     for ($m=substr($opts['from'],0,7).'-01';$m<=$opts['through'];$m=fa_day($m,'+1 month')) $months[substr($m,0,7)]=true;
@@ -21,11 +22,12 @@ ksort($months);
 ?>
 <script defer src="/assets/js/fee-invoices.js?v=<?= filemtime(__DIR__.'/../../assets/js/fee-invoices.js') ?>"></script>
 <div class="fb" data-batch>
-<div class="fa-head"><div><h1>Invoice planner</h1><small>Build a schedule, review the dates and issue only when ready.</small></div>
+<div class="fa-head"><div><h1>Invoice planner</h1><small>Choose dates, select invoices and review once. Auto-issue follows each agreed billing cycle.</small></div>
 <nav class="fa-actions" aria-label="Invoice planner">
-<a class="fa-btn <?= !$saved?'primary':'' ?>" href="?view=invoices">Plan invoices</a>
-<a class="fa-btn <?= $saved?'primary':'' ?>" href="?view=invoices&amp;mode=saved">Saved drafts · <?= $preview['count'] ?></a>
+<a class="fa-btn <?= !$saved?'primary':'' ?>" href="?view=invoices<?= $childParam ?>">Plan invoices</a>
+<a class="fa-btn <?= $saved?'primary':'' ?>" href="?view=invoices&amp;mode=saved<?= $childParam ?>">Saved drafts · <?= $preview['count'] ?></a>
 </nav></div>
+<?php require __DIR__.'/delivery.php'; ?>
 <?php if (!$saved): ?>
 <form class="fa-card fb-options" method="get" data-options>
 <input type="hidden" name="view" value="invoices">
@@ -52,6 +54,23 @@ ksort($months);
 <?php fa_hidden(); foreach ($opts as $k=>$v): ?><input type="hidden" name="<?= $k ?>" value="<?= e($v) ?>"><?php endforeach; ?>
 <input type="hidden" name="process" value="invoices">
 <input type="hidden" name="selection">
+<section class="fa-card fd-action">
+<label>What should happen?<select name="batch_action">
+<?php if ($saved): ?><option value="issue">Issue due invoices now</option>
+<?php else: ?><option value="generate">Save drafts for review</option><?php endif; ?>
+<option value="schedule" <?= $running?'':'disabled' ?>>Auto-issue on billing dates<?= $running?'':' · scheduler offline' ?></option>
+<?php if ($saved): ?><option value="pause">Pause auto-issue</option><option value="cancel">Cancel drafts</option><?php endif; ?>
+</select></label>
+<small data-help></small>
+<div data-delivery hidden>
+<input type="hidden" name="settings_version" value="<?= (int)$delivery['revision'] ?>">
+<div class="fa-actions"><b>Send me a test copy</b>
+<?php foreach ($available as $channel=>$ready): ?>
+<label><input type="checkbox" name="notify_<?= $channel ?>" <?= $ready?'':'disabled' ?>> <?= $channel==='email'?'Email':'WhatsApp' ?></label>
+<?php endforeach; ?>
+<button type="button" data-config>Test settings ↑</button></div>
+<small>Optional · One message per issued invoice to your saved test contacts only.</small></div>
+</section>
 <section class="fa-card fb-summary">
 <div class="fa-head"><div><h2><?= $saved?'Saved schedule':'Unsaved preview' ?></h2>
 <small data-count aria-live="polite"></small></div><strong data-total>₹0</strong></div>
@@ -65,10 +84,7 @@ ksort($months);
 <section class="fa-card">
 <div class="fa-head">
 <h2><?= $saved?'Scheduled invoices':'Choose invoices' ?></h2>
-<?php if ($saved): ?><label>Action<select name="batch_action"><option value="issue">Issue due invoices</option><option value="cancel">Cancel drafts</option></select></label>
-<?php else: ?><input type="hidden" name="batch_action" value="generate"><?php endif; ?>
 </div>
-<small><?= $saved?'Due amounts follow the agreed plan. Select ready invoices to post them to the ledger. Cancelling a draft leaves the plan unchanged.':'Drafts do not activate a plan, post a charge or notify a parent. Check the first unpaid month against prior payments.' ?></small>
 <div class="fa-fields">
 <label>Find a child<input data-search-child type="search" placeholder="Name or class" value="<?= e(isset($children[$focus])?fa_name($children[$focus]):'') ?>"></label>
 <label>Filter by billing cycle<select data-cycle><option value="">All cycles</option><option value="monthly">Monthly</option><option value="quarter">Quarterly</option><option value="annual">Annual</option><option value="once">One-time</option></select></label>
@@ -96,13 +112,17 @@ foreach ($warnings as $warning): ?>
     ['line'=>$line,'state'=>$state,'key'=>$charge]=$item;
     $cycle=$line['cycle'];
 ?>
-<label class="fb-line" data-row data-state="<?= e($state) ?>" data-cycle-name="<?= e($cycle) ?>">
+<label class="fb-line" data-row data-auto="<?= (int)$item['automatic'] ?>" data-job="<?= e($item['automation']) ?>" data-state="<?= e($state) ?>" data-cycle-name="<?= e($cycle) ?>">
 <input type="checkbox" data-pick value="<?= $token ?>" data-value="<?= $line['amount'] ?>" data-on="<?= $line['on'] ?>">
 <span><?= e($line['label']) ?> <small><?= e(fa_charge_dates($line)?:'One-time charge') ?></small>
+<?php if ($item['pending']): ?><small class="amber">Check earlier unpaid requests</small><?php endif; ?>
+<?php if ($item['reason']): ?><small class="amber"><?= e($item['reason']) ?></small><?php endif; ?>
+<?php if ($item['channels']): ?><small>Test · <?= e(implode(' + ',$item['channels'])) ?></small><?php endif; ?>
 <?php if ($item['warnings']): ?><small class="amber">Check tuition received at joining</small><?php endif; ?>
 <?php if ($line['detail']): ?><small><?= e($line['detail']) ?></small><?php endif; ?></span>
 <span>Bill <?= fa_short($line['on']) ?> <small>Due <?= fa_short($line['until']) ?></small></span>
-<span class="fb-tag <?= in_array($state,['Needs plan','Already covered','Plan changed'],true)?'amber':'green' ?>"><?= e($state) ?></span>
+<span class="fb-tag <?= in_array($state,['Needs plan','Already covered','Plan changed'],true)?'amber':'green' ?>"><?= e($state==='Scheduled'?'Saved draft':$state) ?>
+<?php if ($item['automation']): ?><small><?= e($item['automation']==='armed'?'Auto-issue on':ucfirst($item['automation'])) ?></small><?php endif; ?></span>
 <b><?= fa_rupees($line['amount']) ?></b>
 </label>
 <?php endforeach; ?></details>

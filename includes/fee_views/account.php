@@ -16,7 +16,7 @@ foreach ($events as $event) if ($event['event_type']==='credit' && substr($event
     $explanation[]=fa_event_label($event['description']);
 }
 foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] && $event['receipt_key']): ?>
-<section class="fa-card fa-success"><h2><?= e(fa_event_label($event['description'])) ?></h2><?php fa_receipt_link($event,$student); ?></section>
+<section class="fa-card fa-success"><h2><?= e(fa_event_label($event['description'])) ?></h2><?php fa_receipt_link($event); ?></section>
 <?php endif; ?>
 <?php if ($view==='account') require __DIR__.'/timeline.php'; ?>
 <div class="fa-columns">
@@ -51,7 +51,7 @@ foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] &
 <strong><?= e(fa_event_label($event['description'])) ?></strong>
 <?php if ($event['receipt_key']):
     foreach (fa_decode($event['snapshot'])['lines'] as $line) fa_line($line['label'],fa_rupees($line['value']),fa_charge_dates($line));
-    fa_receipt_link($event,$student);
+    fa_receipt_link($event);
 endif; ?></article>
 <?php endforeach; if (!$seen): ?><p>No payments recorded yet.</p><?php endif; endif; ?>
 </section></div>
@@ -83,8 +83,8 @@ if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bi
 <section class="fa-card"><h2>Explain this bill</h2>
 <p class="fa-message" data-message><?= e(implode("\n",$explanation)) ?></p>
 <div class="fa-actions"><a class="fa-btn" href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><button type="button" data-copy-message>Copy summary</button>
-<?php $phone=preg_replace('/\D/','',$student['parent_phone']??''); if ($phone): ?>
-<button type="button" data-copy-message data-phone="<?= e(strlen($phone)===10?'91'.$phone:$phone) ?>">WhatsApp</button>
+<?php if ($admin): ?>
+<a class="fa-btn" href="?view=invoices&amp;child=<?= $sid ?>&amp;delivery=1#delivery">WhatsApp &amp; email tests</a>
 <?php endif; ?></div>
 </section>
 <section class="fa-card"><h2>Collections</h2>

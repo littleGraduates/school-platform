@@ -70,6 +70,33 @@ class DeploymentFiles(unittest.TestCase):
         return subprocess.run(['bash', str(self.source / '.github/scripts/deploy-cpanel.sh')],
             env=env, capture_output=True, text=True)
 
+    def test_invoice_cron_preserves_existing_entries_and_respects_removal(self):
+        jobs = self.root / 'jobs'
+        original = '0 4 * * * /bin/true\n'
+        jobs.write_text(original)
+        mock = self.bin / 'crontab'
+        self.write(mock, """#!/bin/bash
+if [[ -n "$DENIED" ]]; then echo "Access denied" >&2; exit 1; fi
+if [[ "$1" == -l ]]; then cat "$JOBS"; else cp "$1" "$JOBS"; fi
+""")
+        mock.chmod(0o755)
+        worker = self.live / 'scripts/fee_invoice_worker.php'
+        self.write(worker, '<?php // dummy')
+        self.logs.mkdir()
+        def install(denied=''):
+            env = dict(os.environ, JOBS=str(jobs), DENIED=denied, PATH=str(self.bin)+os.pathsep+os.environ['PATH'])
+            return subprocess.run(['bash', str(ROOT / '.github/scripts/install-fee-cron.sh'),
+                                   str(worker), '/bin/true', str(self.logs)], env=env).returncode
+        self.assertNotEqual(install('1'), 0)
+        self.assertEqual(jobs.read_text(), original)
+        self.assertEqual(install(), 0)
+        self.assertEqual(install(), 0)
+        self.assertTrue(jobs.read_text().startswith(original))
+        self.assertEqual(jobs.read_text().count(str(worker)), 1)
+        jobs.write_text(original)
+        self.assertNotEqual(install(), 0)
+        self.assertEqual(jobs.read_text(), original)
+
     def test_fee_preflight_failure_prevents_copy(self):
         self.write(self.source / '.github/scripts/prepare-fee-plans.php', '<?php echo "Import interrupted";')
         self.assertNotEqual(self.run_deploy().returncode, 0)
