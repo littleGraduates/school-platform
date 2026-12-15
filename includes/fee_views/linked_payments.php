@@ -10,6 +10,7 @@ function fa_linked_overview(array $report,array $children,array $students): void
     $unlinked=$activity['received']-$activity['linked'];
     $requests=cf_next_requests($students,date('Y-m-d'),$report['end']);
     $next=array_key_first($requests);
+    $raised=cf_raised_summary($students);
 ?>
 <div class="fa-head">
 <small>Payments · <?= fa_short($report['start']) ?> – <?= fa_short($report['end']) ?></small>
@@ -18,9 +19,13 @@ function fa_linked_overview(array $report,array $children,array $students): void
 <div class="fa-stats">
 <div><small>Received this financial year</small><strong class="green"><?= fa_rupees($activity['received']) ?></strong>
 <a href="?view=collect"><?= count($activity['rows']) ?> payments →</a></div>
+<?php if ($raised['count']): ?>
+<div><small>Raised and unpaid · <?= fa_short($report['end']) ?></small><strong class="amber"><?= e(fa_raised_amount($raised)) ?></strong>
+<a href="?view=children&amp;filter=pending"><?= $raised['count'] ?> <?= $raised['count']===1?'request':'requests' ?> · <?= $raised['children'] ?> <?= $raised['children']===1?'child':'children' ?> →</a></div>
+<?php else: ?>
 <div><small>Linked to children</small><strong><?= fa_rupees($activity['linked']) ?></strong>
 <a href="?view=children&amp;source=history"><?= count($students) ?> children →</a></div>
-<?php if ($next): ?>
+<?php endif; if ($next): ?>
 <div><small>Next request · <?= fa_short($next) ?></small><strong><?= fa_rupees(array_sum($requests[$next])) ?></strong>
 <a href="?view=children&amp;filter=upcoming"><?= count($requests[$next]) ?> children →</a></div>
 <?php endif; if (!$next || $unlinked): ?>
@@ -28,6 +33,25 @@ function fa_linked_overview(array $report,array $children,array $students): void
 <a href="?view=collect&amp;unlinked=1"><?= count($activity['rows'])-$activity['count'] ?> payments →</a></div>
 <?php endif; ?>
 </div>
+<?php if ($raised['count']): ?>
+<details class="fa-card" id="pending" <?= isset($_GET['pending'])?'open':'' ?>>
+<summary>Pending fees · <?= e(fa_raised_amount($raised)) ?> · View by child</summary>
+<?php foreach (CF_GROUPS as $code=>$group):
+    $items=array_column(array_column($students,'raised'),$group);
+    if (!$items) continue;
+    $verified=array_sum(array_column($items,'amount'));
+    $unknown=count(array_filter($items,static fn($item)=>$item['amount']===null));
+?>
+<span class="fa-tag"><?= e(['yearly'=>'Tuition','aftercare'=>'Aftercare','joining'=>'Joining'][$code]) ?> · <?= $verified?fa_rupees($verified):'' ?><?= $unknown?($verified?' + ':'').'Check amounts':'' ?></span>
+<?php endforeach; ?>
+<small>Unpaid as of <?= fa_short($report['end']) ?>. Future requests and separate school invoices are excluded. Check for newer payments before following up.</small>
+<?php foreach ($students as $id=>$child) foreach ($child['raised']??[] as $group=>$item): ?>
+<a class="fa-line" href="?view=account&amp;student_id=<?= (int)$id ?>#fee-calendar">
+<span><?= e(fa_name($children[$id])) ?><small><?= e(fa_raised_label($group,$item)) ?></small></span>
+<b class="amber"><?= $item['amount']===null?'Check amount':fa_rupees($item['amount']) ?> →</b></a>
+<?php endforeach; ?>
+</details>
+<?php endif; ?>
 <?php fa_cash_calendar($report,$activity['rows'],$students,$children,null,date('Y-m-d'),fa_school_start($students)); ?>
 <?php fa_payment_patterns($activity,$children,$students); }
 

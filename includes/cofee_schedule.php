@@ -6,7 +6,7 @@ declare(strict_types=1);
 function cf_schedule_fields(array $row): ?array {
     $values=array_intersect_key($row,array_flip(['fee cycle','reference fee','fee basis','coverage from',
         'coverage transaction','coverage through','next installment amount','next request date','total pending','total due',
-        'school start','review month','estimated fee']));
+        'school start','review month','estimated fee','raised unpaid']));
     return array_filter($values,static fn($v)=>$v!=='' && $v!=='--')?$values:null;
 }
 
@@ -19,6 +19,8 @@ function cf_schedule_row(array $v,string $group,string $start,string $end): arra
     $fee=cf_amount($v['reference fee']??'');
     $next=cf_amount($v['next installment amount']??'');
     $pending=cf_amount($v['total pending']??'')??cf_amount($v['total due']??'');
+    $raised=cf_amount($v['raised unpaid']??'')??cf_amount($v['total due']??'');
+    fa_check($raised===null || ($raised>=0 && ($pending===null || $raised<=$pending)),'Check the raised unpaid balance.');
     $estimate=cf_amount($v['estimated fee']??'');
     foreach ([$fee,$next,$pending,$estimate] as $value) fa_check($value===null || $value>=0,'Negative group fee.');
     $request=$date('next request date');
@@ -35,7 +37,7 @@ function cf_schedule_row(array $v,string $group,string $start,string $end): arra
     $tx=trim($v['coverage transaction']??'');
     fa_check(!$tx || $through,'Specify both dates for the covered transaction.');
     $asOf=$end;
-    return compact('group','cycle','basis','fee','next','pending','request','from','through','term','review','estimate','asOf','tx');
+    return compact('group','cycle','basis','fee','next','pending','raised','request','from','through','term','review','estimate','asOf','tx');
 }
 
 function cf_add_schedules(array &$report,array $members,?array $previous): void {

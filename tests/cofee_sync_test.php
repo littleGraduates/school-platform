@@ -259,6 +259,41 @@ try {
     $reviewHtml=ob_get_clean();
     cf_test(str_contains($reviewHtml,'Unknown') && !str_contains($reviewHtml,'Parent A'),'Filter unmatched payments without assigning them');
     $_GET=[];
+    // A collection row records zero paid, never the amount requested.
+    $unpaid=array_replace($other,[0=>'Older sibling',1=>$year,2=>'',11=>'Tuition',12=>'Open-1']);
+    $unpaid2=array_replace($unpaid,[12=>'Open-2']);
+    $unpaidCare=array_replace($unpaid,[0=>'Care parent',1=>$care,11=>'Daycare',12=>'Open-care']);
+    $unmatched=array_replace($unpaidCare,[0=>'Unknown',12=>'Unlinked']);
+    $inactive=array_replace($unpaidCare,[0=>'Inactive',12=>'Inactive']);
+    $members=array_map(fn($r)=>[...$r,'',''],$roster);
+    $members[1]=[...$roster[1],'250','250'];
+    $members[2]=[...$roster[2],'3200',''];
+    $members[]=['Inactive',$care,'9000000003','','Inactive','','','250','250'];
+    cf_csv($short['members'],[...$reviewHeaders,'Total pending','Raised unpaid'],$members);
+    cf_csv($short['collections'],$headers,[...$lines,$unpaid,$unpaid2,$unpaid,$unpaidCare,$inactive,$unmatched]);
+    $notices=$reviewRun();
+    $accounts=cf_by_student($notices);
+    cf_test(cf_raised_summary($accounts)===['count'=>3,'total'=>25000,'unknown'=>2,'children'=>1] &&
+        !isset($accounts[2]['raised']) && $accounts[1]['received']===180075 && $accounts[1]['payments']===3,
+        'Unpaid rows deduplicate, exclude inactive and unmatched names, never use the contract balance or cross siblings');
+    $members[2][8]='1600';
+    cf_csv($short['members'],[...$reviewHeaders,'Total pending','Raised unpaid'],$members);
+    $confirmed=$reviewRun();
+    $accounts=cf_by_student($confirmed);
+    cf_test(cf_raised_summary($accounts)['total']===185000 && $accounts[1]['raised'][$year]['count']===2,
+        'Use a membership balance once for multiple pending requests');
+    ob_start();
+    fa_linked_overview($confirmed,$visible,$accounts);
+    $pendingHtml=ob_get_clean();
+    cf_test(str_contains($pendingHtml,'₹1,850') && str_contains($pendingHtml,'filter=pending') &&
+        str_contains($pendingHtml,'₹3,001.25'),'Pending is separate from receipts');
+    $settled=array_replace($lines[2],[5=>'NewBill',12=>'Open-1']);
+    cf_csv($short['collections'],$headers,[...$lines,$unpaid,$settled]);
+    cf_reject(fn()=>$reviewRun(),'An ID cannot be both paid and unpaid in one export');
+    cf_csv($short['collections'],$headers,[...$lines,$settled]);
+    $closed=cf_by_student($reviewRun());
+    cf_test(!cf_raised_summary($closed)['count'] && $closed[1]['payments']===4,'Fresh paid status clears pending without adding a duplicate');
+    cf_csv($short['collections'],$headers,$lines);
     $columns=['School start','Fee cycle','Reference fee','Next installment amount','Next request date','Total pending','Coverage from','Coverage through','Review month'];
     $scheduled=array_map(static fn($r)=>array_merge($r,array_fill(0,count($columns),'')),$roster);
     $scheduled[2]=array_merge($roster[2],['2025-06-01','Monthly','8200','8200','27/04/2025','24600','','','']);

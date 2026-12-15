@@ -30,6 +30,26 @@ function fa_request_label(array $s,string $today,string $asOf): string {
     return $s['cycle']==='occasional'?'As used':'No next request listed';
 }
 
+function fa_raised_amount(array $summary): string {
+    if (!$summary['unknown']) return fa_rupees($summary['total']);
+    return ($summary['total']?fa_rupees($summary['total']).' + ':'').$summary['unknown'].' to verify';
+}
+
+function fa_raised_label(string $group,array $item): string {
+    $name=match($group) {
+        CF_GROUPS['yearly']=>'Tuition', CF_GROUPS['aftercare']=>'Aftercare', default=>'Joining'
+    };
+    return $name.($item['count']>1?' · '.$item['count'].' requests':'').
+        ($item['notes']?' · '.implode(' / ',$item['notes']):'');
+}
+
+function fa_raised_lines(array $child,string $end): void {
+    foreach ($child['raised']??[] as $group=>$item) {
+        fa_line('Pending · '.fa_raised_label($group,$item),$item['amount']===null?'Check amount':fa_rupees($item['amount']),
+            'Raised and unpaid as of '.fa_short($end),'amber');
+    }
+}
+
 function fa_year_account(array $report,array $child,string $today): void {
     $schedules=$child['schedules']??[];
     $term=$schedules[CF_GROUPS['yearly']]['term']??$schedules[CF_GROUPS['aftercare']]['term']??null;
@@ -37,11 +57,12 @@ function fa_year_account(array $report,array $child,string $today): void {
 <section class="fa-card">
 <h2>Fees and upcoming payments</h2>
 <small><?= e(fa_year_label($report,$term)) ?></small>
-<?php foreach ($schedules as $group=>$s):
+<?php fa_raised_lines($child,$report['end']);
+foreach ($schedules as $group=>$s):
     $coverage=$s['through']?'Paid period · '.fa_short($s['from']).' – '.fa_short($s['through']):'';
     fa_line($group,fa_rate_label($s),$coverage);
     fa_line('Next payment',fa_request_label($s,$today,$report['end']),
-        $s['pending']?'Pending as of '.fa_short($s['asOf']).' · '.fa_rupees($s['pending']).' · May include future instalments.':'');
+        $s['pending'] && !isset($child['raised'][$group])?'Plan balance · '.fa_rupees($s['pending']).' · May include future instalments.':'');
 endforeach;
 if (!$schedules): ?><p>Fee and next payment unconfirmed.</p><?php endif; ?>
 <?php foreach ($child['joiningTuition']??[] as $months=>$amount) {
@@ -56,6 +77,7 @@ foreach ($child['methods']??[] as $method=>$amount) fa_line(fa_payment_method((s
 
 function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null,?array $prepaid=null,?array $allocation=null): void {
     $schedules=$linked['schedules']??[];
+    if (!empty($linked['raised'])) $filters.=' pending';
     $methods=array_map(static fn($m)=>fa_payment_method((string)$m),array_keys($linked['methods']??[]));
     $grades=[$student['grade'],$student['admission_number']];
     $search=[$student['parent_phone'],$student['parent_name'],...($linked['labels']??[])];
@@ -84,11 +106,14 @@ function fa_year_row(array $student,?array $linked,array $report,array $position
 <?= $linked?fa_rupees($linked['received']):($familyName?'Check family':'No payment history') ?>
 <?php endif; ?>
 <?php if ($linked): ?><small><?= $linked['payments'] ?> payments · <?= e(implode(' / ',$methods)) ?></small><?php endif; ?></span>
-<span><small class="fa-mobile-label">Upcoming</small>
+<span><small class="fa-mobile-label">Pending and upcoming</small>
+<?php foreach ($linked['raised']??[] as $group=>$item): ?>
+<small class="amber"><b>Pending · <?= $item['amount']===null?'Check amount':fa_rupees($item['amount']) ?></b> · <?= e(fa_raised_label($group,$item)) ?></small>
+<?php endforeach; ?>
 <?php if (!$schedules): ?>Unconfirmed<?php endif; ?>
 <?php foreach ($schedules as $group=>$s): ?>
 <span><?= $group===CF_GROUPS['aftercare']?'Care · ':'' ?><?= e(fa_request_label($s,$today,$report['end'])) ?></span>
-<?php if ($s['pending'] && $group===CF_GROUPS['aftercare']): ?><small>Reported pending · <?= fa_rupees($s['pending']) ?></small><?php endif; ?>
+
 <?php endforeach; ?></span>
 </a>
 <?php }

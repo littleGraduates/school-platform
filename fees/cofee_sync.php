@@ -177,9 +177,10 @@ require __DIR__.'/../includes/header.php';
 <label><input type="checkbox" name="reviewed" value="1"> Apply reviewed student links</label>
 <small>Optional roster columns · Reviewed child (exact school name) and Match basis (phone or confirmed). Use confirmed only for individually verified identities. Leave both blank for automatic matching.</small>
 <small>Group schedules may include Next installment amount, Next request date, Total pending, Fee cycle, Reference fee, Fee basis, School start and Coverage from / through. These are for review only.</small>
+<small>Include all Not Paid rows. To verify amounts, supply Raised unpaid or Total due per membership, excluding future instalments. A zero paid amount alone cannot tell us how much remains.</small>
 <div class="fa-actions"><button name="op" value="preview">Preview payments</button>
 <button class="primary" name="op" value="save">Save payment comparison</button></div>
-<small>Preview saves nothing. Supply the same inputs again to save. This comparison cannot determine balances or due dates.</small>
+<small>Preview saves nothing. Supply the same inputs again to save. No invoices or payment reminders are created.</small>
 </form></details>
 <details class="fa-card"><summary>Import financial-year reports</summary>
 <p>Select the same group member files. In Branch Reports, export Collection Report four times for these three groups only. Exclude Quick Collect and leave Group by blank.</p>
@@ -252,7 +253,9 @@ foreach ($summary['groups'] as $group=>$value) fa_line($group,fa_rupees($value))
 </div>
 <p>Roster rows · <?= $s['roster_rows'] ?> &nbsp; Invoice IDs · <?= $s['invoices'] ?> &nbsp; Transaction IDs · <?= $s['transactions'] ?> &nbsp; Missing local references · <?= $s['unrecorded'] ?></p>
 <?php if ($short): ?>
-<p><strong>Payments only</strong> · Dues and balances unavailable. Skipped <?= $s['collections']['copies'] ?> repeat lines, <?= $s['collections']['unpaid'] ?> unpaid requests and <?= $s['collections']['outside'] ?> out-of-scope transactions.</p>
+<?php $raised=cf_raised_summary(cf_by_student($data)); ?>
+<p><strong>Raised and unpaid</strong> · <?= $raised['count'] ?> linked requests · <?= fa_rupees($raised['total']) ?> verified · <?= $raised['unknown'] ?> amounts to check. These are excluded from receipts.</p>
+<small>Source report · <?= $s['collections']['unpaid'] ?> unpaid requests. Skipped <?= $s['collections']['copies'] ?> repeat lines and <?= $s['collections']['outside'] ?> out-of-scope transactions.</small>
 <?php endif; ?>
 <?php if (isset($s['by_link'])): ?>
 <p>Collected by link creation date · <strong><?= fa_rupees($s['by_link']) ?></strong> &nbsp; Difference from paid date · <?= fa_rupees($s['received']-$s['by_link']) ?></p>

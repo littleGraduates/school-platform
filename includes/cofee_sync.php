@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/cofee_collections.php';
 require_once __DIR__.'/cofee_links.php';
+require_once __DIR__.'/cofee_pending.php';
 
 function cf_json(array $data): string {
     return json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -258,7 +259,21 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
         unset($g);
     }
     ksort($people); ksort($rows); ksort($groups);
-    return compact('stats','people','rows','groups','schoolOnly','start','end');
+    $report=compact('stats','people','rows','groups','schoolOnly','start','end');
+    if ($collections && isset($sets['unpaidRequests'])) {
+        $report['unpaidRequests']=[];
+        foreach ($sets['unpaidRequests'] as $notice) {
+            $group=$notice['group'];
+            $keys=$byName[$group][cf_normal($notice['name'])]??[];
+            if (count($keys)!==1) continue;
+            $key=$keys[0];
+            $member=$roster[$group][$key];
+            if (!$member['active'] || !empty($member['ambiguous']) || empty($people[$key]['student'])) continue;
+            $report['unpaidRequests'][$key][$group][]=['tx'=>$notice['tx'],'notes'=>$notice['notes']];
+        }
+        ksort($report['unpaidRequests']);
+    }
+    return $report;
 }
 
 function cf_previous(PDO $db,string $branch,string $start,?int $id=null): ?array {

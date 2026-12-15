@@ -126,6 +126,7 @@ function cf_by_student(array $report): array {
         $out[$id]['joiningTuition'][12]=array_sum($receipts);
         $out[$id]['schedules'][$year]=$s;
     }
+    foreach (cf_raised_fees($report) as $id=>$raised) $out[$id]['raised']=$raised;
     return $out;
 }
 
