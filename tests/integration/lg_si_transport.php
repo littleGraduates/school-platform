@@ -24,6 +24,7 @@ if (!function_exists('curl_init')) {
     }
     function curl_setopt_array($ch,array $args) {
         $body=json_decode($args[CURLOPT_POSTFIELDS],true,32,JSON_THROW_ON_ERROR);
+        si_test($body['temperature']===0.2);
         si_test($body['model']==='gpt-4.1-mini' && $body['max_completion_tokens']===700);
         si_test(in_array('Authorization: Bearer placeholder',$args[CURLOPT_HTTPHEADER],true));
         si_test(!str_contains($args[CURLOPT_POSTFIELDS],'placeholder'));
