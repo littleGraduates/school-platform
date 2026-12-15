@@ -1,6 +1,6 @@
 # LG SI development progress
 
-Release is on hold until the school owner approves it.
+The first release is live for current school administrators. Further releases require owner approval.
 
 - [x] Discovery and architecture. Reviewed PHP, Flutter connection, DB, school and family records, assignment, session gates, media, notifications and integrations. See [technical plan](lg-si.md).
 - [x] Access and security gates tested locally
@@ -63,3 +63,14 @@ The signed-in API keys tab was unavailable to the connected browser. A Cloud-onl
 - Added a production-only, one-time transaction for the current active administrators. The migration grants nothing. Independent checks cover all studios, settings, inactive accounts, demotion, rollback, and preservation of individual revocations and new account defaults.
 - Added HTTPS-only, CSRF-protected initial OpenAI setup for explicitly authorised school administrators. The private file is created exclusively after a synthetic provider check. Mocked tests verified failed probes leave no file, mode 0600, and refusal to overwrite.
 - Release scope excludes teachers, other staff, parents and external messaging. Design approval remains manual. Verify the deployed revision, authorised list and a synthetic OpenAI request in production.
+
+### Production verification and teacher pilot
+
+- Verified deployment of b79d21d and migration 089. The admin list showed three enabled admins and no other enabled users. The live connection and a synthetic one-leaf art reminder worked in Message Studio. Nothing was sent. The restricted production key has a USD 5 monthly limit and 30-day expiry. Rotate by 14 January 2027. The school had enabled all ten designs.
+- Multi-student writing now checks every selection against the current roster, removes selected names from generation input and saves one private copy per student in a single transaction. Academic work and individual uploads stay single-student. No new database tables.
+
+### Teacher demonstration
+
+- Added a separate presentation page with fictional names, three school examples, short versions, translation and an offline alternative. The page needs the existing Message Studio grant and uses no school directory or recent drafts. Regular Message Studio includes the same three notes.
+- Production activation and reminder verified separately. Tested this new demo on the development site with a real synthetic appreciation, shortening and Malayalam and Manglish translations. The generated Manglish wording needs review. Prepared examples remain available for rehearsals.
+- Verified two separate private drafts, author isolation, invalid and mixed-roster denial, missing approval, rollback of a partial write, search, removal and preview refresh. Verified the demo at 360 and 1300 px in browser tests with and without a provider, including reset, no names in the request and a third fictional child. No additional grants or family messages.

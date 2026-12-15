@@ -31,3 +31,15 @@ si_test(!isset(si_academic(['disabled'=>'maths,photo'])['maths']));
 si_test(si_image(file_get_contents(__DIR__.'/../assets/img/logo.png'))['mime']==='image/png');
 try {si_image('<img alt="invalid">');si_test(false);}catch(DomainException $e){}
 echo "Birthdays, scope, revoked consent, image and feature checks OK\n";
+
+$people=[4=>['id'=>4,'first_name'=>'Pia','last_name'=>'L'],8=>['id'=>8,'first_name'=>'Nilu','last_name'=>'Paul']];
+$chosen=si_recipients(['students'=>['8','4','4']],$people,null,'message');
+si_test(array_keys($chosen)===[8,4]);
+si_test(si_recipient_copies('Hi [Child]',$chosen)===[8=>'Hi Nilu',4=>'Hi Pia']);
+si_test(si_recipient_copies('Hello',[])===[0=>'Hello']);
+try {si_recipient_copies('Nilu did well',$chosen);si_test(false);}catch(DomainException $e){}
+$input=['language'=>'English','tone'=>'Friendly and warm','operation'=>'Generate','safe'=>1,
+    'facts'=>'Pia and Nilu shared pencils','category'=>'Appreciation','draft'=>'Well done Paul'];
+$prompt=si_prompt('message',$input,null,$chosen);
+si_test(!preg_match('/Pia|Nilu|Paul/i',$prompt[1]['content']) && str_contains($prompt[0]['content'],'separate copy'));
+echo "Recipient deduplication, shared input redaction, separate copies and general writing OK\n";

@@ -54,3 +54,13 @@ Use separate synthetic administrator, assigned teacher and unrelated staff sessi
 The school authorised LG SI for all currently active school admins. After migration, the cPanel script records that cohort once with explicit grants for each feature and a system audit entry. Later deployments preserve revocations. New admins need individual grants. A demoted admin with the settings grant is blocked until explicitly reassigned. The access screen remains part of the existing school administration panel.
 
 For initial configuration on the school host, an authorised admin may use the isolated HTTPS form in LG SI settings. It accepts a restricted project credential once and makes a synthetic request. The private destination is $HOME/.lg-si/openai outside the web root. Rotate through the hosting account or server configuration. Keep the directory at mode 0700 and the file at 0600. Never enter the key in the message editor.
+
+## Demonstrating LG SI to teachers
+
+Before sharing your screen, open the teacher demo in its own tab. It has fictional student buttons, fixed notes and a reset button. It shows no directory, notifications, birthday data, private drafts or real names. Only someone with active Message Studio access can open it in the app. Live writing requests count against the existing daily allowance. Use sample switches to prepared text. For a standalone rehearsal, render the template with PHP CLI and open the resulting HTML locally.
+
+    php includes/lg_si/demo.php > teacher-demo.html
+
+Start with Kindness and the two selected children. Write once. Point out how each family receives a separate preview. Add a third child, shorten the message, then translate it. Use Start over before inviting another teacher to try. Compare the result against the note. Nothing is saved, approved or delivered to families through the demo.
+
+In Message Studio and weekly writing, choose children by name. Each selected name is substituted for [Child] locally. Review each preview, then save or approve the separate copies. Leave the selection empty for general writing. Use separate notes for children with different observations. No photo, class, or student list goes to the provider. Always check the text for identifying details before using AI.
