@@ -252,3 +252,19 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 .fp-selecting [data-day]:hover,.fp-selecting [data-day]:focus-visible {outline:2px dashed var(--blue)}
 .fp-selecting .fp-selected {box-shadow:inset 0 0 0 2px var(--rose);background:#ffebf4;color:#872451}
 .fa .fp-calendar [aria-pressed=true][data-select-dates] {color:var(--rose)}
+
+/* Payment dates are distinct from booked care and billing periods. */
+.fa-paid-months,.fa-paid-groups {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr));gap:7px;margin:12px 0}
+.fa-paid-months a,.fa-paid-groups div {padding:10px;border:1px solid var(--line);border-radius:11px;background:white;font-size:13px}
+.fa-paid-months a:hover,.fa-paid-months a[aria-current] {background:#eaf4ff;border-color:#6a96d2;text-decoration:none}
+.fa-paid-months b {display:block;color:var(--ink);margin:4px 0 7px}
+.fa-paid-months span:last-child,.fa-paid-months i {display:block;height:5px;border-radius:6px;background:#e7eeec}
+.fa-paid-months i {background:#138366}
+.fa-paid-groups {grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}
+.fa-paid-groups div {background:#f2f8f6;border:none}
+.fa-paid-list {max-height:55vh;overflow-y:auto}
+.fa-paid-row {padding:12px 4px;border-bottom:1px solid var(--line)}
+.fa-paid-row summary {display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px}
+.fa-paid-row summary b {flex-shrink:0;margin-left:auto}
+.fa-paid-row summary:before {content:'›';color:var(--blue);font-size:20px}
+.fa-paid-row[open] summary:before {transform:rotate(90deg)}

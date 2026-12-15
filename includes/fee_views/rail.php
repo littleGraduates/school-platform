@@ -11,15 +11,16 @@ uasort($children,static fn($l,$r)=>($positions[$r['id']]['due']??0)<=>($position
 <select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select>
 <div class="fa-scroll">
 <?php foreach ($children as $id=>$child):
+    $linkedChild=$cfStudents[$id]??null;
     $pos=$positions[$id]??[];
     $due=$pos['due']??0;
     $isActive=!empty($readyIds[$id]);
     $to=in_array($view,['collect','care'],true) && $isActive?$view:'account';
     $filters=implode(' ',[$due?'due':'',!empty($pos['overdue'])?'late':'',$isActive?'':'setup',!empty($pos['credit'])?'credit':'']);
 ?>
-<a data-desk class="fa-child" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',[$child['parent_phone'],$child['admission_number'],$child['parent_name']])) ?>" href="?view=<?= $to ?>&amp;student_id=<?= $id ?>" <?= $sid===$id?'aria-current="true"':'' ?>>
+<a data-desk class="fa-child" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',[$child['parent_phone'],$child['admission_number'],$child['parent_name'],...($linkedChild['labels']??[])])) ?>" href="?view=<?= $to ?>&amp;student_id=<?= $id ?>" <?= $sid===$id?'aria-current="true"':'' ?>>
 <span><?= e(fa_name($child)) ?><small><?= e($child['grade']) ?><?= isset($readyIds[$id]) && !$isActive?' · Draft':'' ?></small></span>
-<b class="<?= $due?'amber':($isActive?'green':'') ?>"><?= $due?fa_rupees($due):($isActive?'Clear':'Set up') ?></b></a>
+<b class="<?= $due?'amber':($isActive?'green':'') ?>"><?= $due?fa_rupees($due):($isActive?'Clear':($linkedChild?fa_rupees($linkedChild['received']).' paid':'Set up')) ?></b></a>
 <?php endforeach; ?>
 <p data-empty hidden>No matches</p>
 </div></details>

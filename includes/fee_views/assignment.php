@@ -48,6 +48,9 @@ if ($copy) {
 }
 ?>
 <div class="fa-head"><h2><?= $active?'Schedule a plan change':'Set up fees' ?></h2><a href="?view=plans">View fee plans</a></div>
+<?php if (!empty($cfAccount) && !$active): ?>
+<p class="fa-note">Check the first unpaid period before confirming a plan. CoFee payments are already recorded in history. They do not offset new bills automatically.</p>
+<?php endif; ?>
 <?php if ($pid && !isset($options[$pid])): ?><p class="fa-note">The requested plan is unavailable on this date. Review the alternative below.</p><?php endif; ?>
 <?php if ($active): ?>
 <p class="fa-note">Current agreement · <?= e(fp_at($a,$today)['plan']) ?>. Choose a future unbilled month. Joining charges will not repeat. Existing payments and concessions stay on their original charges.</p>
@@ -69,7 +72,7 @@ $rates=$v['items'];
 $tuition=array_filter($rates,fn($r)=>$r['type']==='tuition');
 $days=array_filter($rates,fn($r)=>in_array($r['binding'],FP_DAYS,true));
 $slots=array_filter($rates,fn($r)=>in_array($r['binding'],FP_SLOTS,true));
-$joining=$reuse?$a['joining']:(!$legacy['n'] && $start>=$today);
+$joining=$reuse?$a['joining']:(empty($cfAccount) && !$legacy['n'] && $start>=$today);
 ?>
 <form id="fp-assignment" method="post" data-assignment>
 <?php fa_hidden($sid,$revision); ?>

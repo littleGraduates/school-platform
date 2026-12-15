@@ -5,6 +5,19 @@
     const paise = field => Math.round(Number(field.value) * 100);
     function init() {
         document.dispatchEvent(new Event('fees:init'));
+        const receiptSearch = $('[data-receipt-search]');
+        if (receiptSearch) {
+            const receipts = [...all('.fa-paid-row')].map(row => [row, row.textContent.toLowerCase()]);
+            receiptSearch.addEventListener('input', () => {
+                const term = receiptSearch.value.toLowerCase().trim();
+                let found = false;
+                for (const [row, text] of receipts) {
+                    row.hidden = !text.includes(term);
+                    found ||= !row.hidden;
+                }
+                $('[data-no-receipts]').hidden = found;
+            });
+        }
         const picker = $('[data-picker]');
         if (picker && matchMedia('(max-width: 1050px)').matches) picker.open = false;
         const search = $('[data-find]');

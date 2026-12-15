@@ -226,6 +226,39 @@ try {
     cf_csv($short['members'],array_slice($reviewHeaders,0,5),array_map(fn($r)=>array_slice($r,0,5),$roster));
     $again=cf_sync($db,$short,'Reviewed','2025-04-05',true);
     cf_test($again['action']==='Already synced' && cf_by_student($again)===$linked,'Daily rerun reuses verified links without duplicate receipts');
+    $visible=[1=>['first_name'=>'Asha','last_name'=>'Shah'],2=>['first_name'=>'Ravi','last_name'=>'Shah']];
+    $activity=cf_fee_activity($again,$visible);
+    cf_test($activity['received']===300125 && $activity['linked']===240100 && $activity['count']===4 &&
+        $activity['months']===['2025-04'=>300125] && $activity['days']===['2025-04-03'=>300125],
+        'Overview, calendar and collections agree, including unlinked payments once');
+    $one=cf_fee_activity($again,$visible,1);
+    cf_test($one['received']===$linked[1]['received'] && count($one['rows'])===3 && $one['groups'][$year]===60025 &&
+        cf_fee_activity($again,[1=>$visible[1]],2)['rows']===[],'Child account excludes sibling, unlinked and non-enrolled payments');
+    $activity['rows'][]=array_replace($one['rows'][0],['paid'=>'2025-03-01','group'=>$year]);
+    $patterns=cf_payment_patterns($activity,$linked);
+    cf_test(count($patterns[$year]['amount-60025']['children'][1])===2 && count($patterns[$care]['amount-60025']['children'])===1,
+        'Payment patterns group distinct children, dates and programmes');
+    require_once __DIR__.'/../includes/functions.php';
+    require_once __DIR__.'/../includes/fee_accounts.php';
+    require_once __DIR__.'/../includes/fee_views/helpers.php';
+    require_once __DIR__.'/../includes/fee_views/linked_payments.php';
+    ob_start();
+    fa_linked_overview($again,$visible,$linked);
+    $overview=ob_get_clean();
+    cf_test(str_contains($overview,'₹3,001.25') && str_contains($overview,'₹2,401') &&
+        str_contains($overview,'2 children') && str_contains($overview,'paid_month=2025-04'),'Main Fees overview renders saved history without a billing plan');
+    $_GET=['paid_day'=>'2025-04-03'];
+    ob_start();
+    fa_linked_history($again,$visible,1);
+    $account=ob_get_clean();
+    cf_test(str_contains($account,'₹1,800.75') && str_contains($account,'Parent A') && !str_contains($account,'Younger sibling'),
+        'Child payment view shows only this child’s transactions');
+    $_GET=['unlinked'=>'1'];
+    ob_start();
+    fa_linked_history($again,$visible);
+    $reviewHtml=ob_get_clean();
+    cf_test(str_contains($reviewHtml,'Unknown') && !str_contains($reviewHtml,'Parent A'),'Filter unmatched payments without assigning them');
+    $_GET=[];
     $db->exec("INSERT INTO student_parents VALUES (6,2,'9000000003')");
     cf_reject(fn()=>$reviewRun(true),'Revalidate stored phone on future imports');
     cf_test($count()===5 && cf_by_student(cf_previous($db,cf_collection_scope('Reviewed'),'2025-04-01'))===$linked &&
