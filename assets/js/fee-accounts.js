@@ -3,8 +3,28 @@
     const all = selector => document.querySelectorAll('.fa ' + selector);
     const money = n => '₹' + (n / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const paise = field => Math.round(Number(field.value) * 100);
+    function openReceipt() {
+        const receipt = document.querySelector('details.fa-paid-row:target');
+        if (receipt) receipt.open = true;
+    }
+    window.addEventListener('hashchange', openReceipt);
     function init() {
         document.dispatchEvent(new Event('fees:init'));
+        const calendar = $('#fee-calendar');
+        calendar?.addEventListener('click', event => {
+            const cell = event.target.closest('[data-fee-cell]');
+            if (!cell) return;
+            const detail = calendar.querySelector('.fc-detail');
+            const collapse = cell.getAttribute('aria-pressed') === 'true';
+            calendar.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+            detail.hidden = collapse;
+            if (collapse) return;
+            cell.setAttribute('aria-pressed', 'true');
+            const title = document.createElement('strong');
+            title.textContent = cell.dataset.feeCell;
+            detail.replaceChildren(title, cell.nextElementSibling.content.cloneNode(true));
+        });
+        openReceipt();
         const receiptSearch = $('[data-receipt-search]');
         if (receiptSearch) {
             const receipts = [...all('.fa-paid-row')].map(row => [row, row.textContent.toLowerCase()]);

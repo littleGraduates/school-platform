@@ -175,7 +175,11 @@ Allocation pending. Receipts are shown once under <?= e(fa_name($children[$relat
 <a href="/students/fees.php?student_id=<?= $sid ?>">Check for overlap</a> before billing.</p>
 <?php endif; ?>
 <?php if ($active && $view!=='care') fa_metrics($bill); ?>
-<?php if ($cfHistory && !isset($cfStudents[$sid])): ?>
+<?php if ($cfHistory) {
+    require_once __DIR__.'/../includes/fee_views/service_calendar.php';
+    fa_service_calendar($cfLatest,$children,$sid,$cfStudents[$sid]??[],$today);
+}
+if ($cfHistory && !isset($cfStudents[$sid])): ?>
 <section class="fa-card"><h2>Daycare · Awaiting allocation</h2>
 <small><?= e(fa_year_label($cfLatest,fa_school_start($cfStudents))) ?></small>
 <p>Individual fee, payment share and next request are unconfirmed.</p></section>
