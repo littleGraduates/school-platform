@@ -96,6 +96,7 @@ if ($yearList): ?>
 <?php endif;
 if ($view==='today') uksort($children,static fn($l,$r)=>
     [$balances[$r]??0,isset($cfStudents[$r])]<=>[$balances[$l]??0,isset($cfStudents[$l])]);
+$allChildren=$children;
 if ($cfOnly) $children=array_intersect_key($children,$cfStudents);
 foreach ($children as $childId=>$child):
     $cfChild=$cfStudents[$childId]??null;
@@ -109,8 +110,9 @@ foreach ($children as $childId=>$child):
     if ($yearList) {
         $flags=$cfOnly?array_keys(array_intersect(CF_GROUPS,array_keys($cfChild['groups']))):
             [$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''];
-        $familyName=isset($cfFamily[$childId])?fa_name($children[$cfFamily[$childId]['other']]):null;
-        fa_year_row($child,$cfChild,$cfLatest,$positions[$childId]??[],$today,$destination,implode(' ',$flags),$familyName,$prepaid);
+        $familyName=isset($cfFamily[$childId])?fa_name($allChildren[$cfFamily[$childId]['other']]):null;
+        $allocation=$familyName?($families[$familyState['keys'][$childId]??'']??null):null;
+        fa_year_row($child,$cfChild,$cfLatest,$positions[$childId]??[],$today,$destination,implode(' ',$flags),$familyName,$prepaid,$allocation);
         continue;
     }
     $showReceived=$cfOnly || ($cfChild && !$ready && !$owing);

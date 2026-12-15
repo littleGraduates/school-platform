@@ -26,6 +26,17 @@
             detail.replaceChildren(title, cell.nextElementSibling.content.cloneNode(true));
         });
         openReceipt();
+        all('[data-split]').forEach(form => {
+            const fields = [...form.querySelectorAll('input[type=number]')];
+            const update = () => {
+                const left = Number(form.dataset.split) - fields.reduce((sum, field) => sum + paise(field), 0);
+                form.querySelector('output').textContent = left === 0 ? 'Fully allocated'
+                    : money(Math.abs(left)) + (left > 0 ? ' remaining' : ' over receipt total');
+                form.querySelector('button').disabled = left !== 0 || fields.some(field => !field.validity.valid);
+            };
+            form.addEventListener('input', update);
+            update();
+        });
         const receiptSearch = $('[data-receipt-search]');
         if (receiptSearch) {
             const receipts = [...all('.fa-paid-row')].map(row => [row, row.textContent.toLowerCase()]);

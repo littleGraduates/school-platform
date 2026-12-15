@@ -50,7 +50,7 @@ foreach ($child['methods']??[] as $method=>$amount) fa_line((string)$method,fa_r
 </section>
 <?php }
 
-function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null,?array $prepaid=null): void {
+function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null,?array $prepaid=null,?array $allocation=null): void {
     $schedules=$linked['schedules']??[];
     $methods=array_map(static fn($m)=>str_replace('Offline via ','',$m),array_keys($linked['methods']??[]));
     $grades=[$student['grade'],$student['admission_number']];
@@ -63,7 +63,7 @@ function fa_year_row(array $student,?array $linked,array $report,array $position
 <a class="fa-child fa-year-row" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',$search)) ?>" href="<?= e($destination) ?>">
 <span><?= e(fa_name($student)) ?><small><?= e(implode(' · ',array_filter($grades))) ?></small>
 <?php if ($prepaid): ?><small class="green">Tuition prepaid through <?= fa_short($prepaid['through']) ?></small><?php endif; ?>
-<?php if ($familyName): ?><small class="amber">Shared with <?= e($familyName) ?> · awaiting allocation</small><?php endif; ?>
+<?php if ($familyName): ?><small class="amber">Shared with <?= e($familyName) ?> · <?= ($allocation['pending']??true)?'awaiting allocation':'allocated' ?></small><?php endif; ?>
 <?php if ($position['account']??false): ?><small>School plan · <?= fa_rupees($position['soon']) ?> upcoming</small><?php endif; ?>
 <?php if (!empty($position['due'])): ?><small class="amber">School due · <?= fa_rupees($position['due']) ?></small><?php endif; ?></span>
 <span><small class="fa-mobile-label">Fee</small>
@@ -73,7 +73,12 @@ function fa_year_row(array $student,?array $linked,array $report,array $position
 <?php if ($s['through']): ?><small>Covered <?= fa_date($s['from'])->format('M Y') ?> – <?= fa_date($s['through'])->format('M Y') ?></small><?php endif; ?>
 <?php endforeach; ?></span>
 <span><small class="fa-mobile-label">Received</small>
-<?= $linked?fa_rupees($linked['received']):($familyName?'Share unallocated':'No CoFee match') ?>
+<?php if ($allocation): ?>
+<?= fa_rupees($allocation['shares'][$student['id']]) ?> assigned
+<small><?= fa_rupees($allocation['paid']) ?> family total</small>
+<?php else: ?>
+<?= $linked?fa_rupees($linked['received']):($familyName?'Check family':'No CoFee match') ?>
+<?php endif; ?>
 <?php if ($linked): ?><small><?= $linked['payments'] ?> payments · <?= e(implode(' / ',$methods)) ?></small><?php endif; ?></span>
 <span><small class="fa-mobile-label">Upcoming</small>
 <?php if (!$schedules): ?>Unconfirmed<?php endif; ?>

@@ -14,7 +14,9 @@ $admin=$user['role']==='admin';
 $canArrive=user_has_module($user,'daycare');
 $today=date('Y-m-d');
 $view=$_GET['view']??'today';
-$sid=(int)($_GET['student_id']??0);
+$insights=in_array($view,['families','breakdown'],true);
+if ($insights && !$admin) { http_response_code(403); exit('Administrator access required.'); }
+$sid=$insights?0:(int)($_GET['student_id']??0);
 $children=array_column(fee_student_options(),null,'id');
 $student=$children[$sid]??null;
 $record=$student?fa_query('SELECT * FROM fee_accounts WHERE student_id=?',[$sid])->fetch():null;
@@ -30,6 +32,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (($_POST['op']??'')==='arrive' && !$canArrive) { http_response_code(403); exit('Daycare access required.'); }
     try {
         $process=$_POST['process']??'';
+        if ($process==='family') {
+            fa_check($admin && $view==='families','Administrator access required.');
+            require_once __DIR__.'/../includes/fee_families.php';
+            $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
+            fi_save(db(),$scope,$today,(int)$user['id'],$children,$_POST);
+            flash_set('ok','Family reporting updated. Receipts and school balances are unchanged.');
+            redirect('?view=families&family='.(int)$_POST['family']);
+        }
         if ($process==='cofee_period') {
             fa_check($admin && $student && $sid===(int)($_POST['student_id']??0),'Check the child and permissions.');
             require_once __DIR__.'/../includes/cofee_sync.php';
@@ -79,15 +89,18 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         if (!$ex instanceof DomainException) error_log('Fees: '.$ex->getMessage());
         if ($preview) { http_response_code(422); echo e($error); exit; }
         flash_set('error',$error);
+        if ($view==='families') redirect('?view=families&family='.(int)($_POST['family']??0));
         redirect('?'.http_build_query(['view'=>$view,'student_id'=>$sid]));
     }
 }
-if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments'],true)) $view='today';
+if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments','families','breakdown'],true)) $view='today';
 if (($view==='change' || ($view==='setup' && $active)) && !$admin) $view='account';
 if (!$student && in_array($view,['setup','change','account','payments','history'],true)) $view='children';
 
 $legacy=$student?fa_legacy($sid):null;
-$title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
+$title=['today'=>'Overview','children'=>'Children']
+    +($admin?['families'=>'Families','breakdown'=>'Fee breakdown']:[])
+    +['collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
 $cfLatest=null;
 $cfStudents=$cfCarried=[];
 if ($admin && $view!=='plans') {
@@ -109,6 +122,19 @@ if ($admin && $view!=='plans') {
 }
 $cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
 $cfFamily=$cfLatest?cf_family_review($cfLatest,$children):[];
+$families=$familyState=[];
+if ($admin && ($view==='families' || ($cfFamily && (in_array($view,['today','children','breakdown'],true) || isset($cfFamily[$sid]))))) {
+    require_once __DIR__.'/../includes/fee_families.php';
+    try {
+        $familyState=fi_state(db(),$scope,$children,$cfLatest);
+        $positions=$view==='families'?fa_positions(db(),$today,array_keys($children)):[];
+        $families=fi_families($familyState,$cfLatest?cf_fee_activity($cfLatest,$children)['rows']:[],
+            $cfLatest?cf_next_requests($cfStudents,$today,$cfLatest['end']):[],$positions);
+    } catch (PDOException $err) {
+        error_log('Fee family reporting unavailable: '.$err->getCode());
+        $familyState=[];
+    }
+}
 $cfAccount=$student && (isset($cfStudents[$sid]) || isset($cfFamily[$sid]) || isset($cfCarried[$sid]));
 $cfHistory=$cfAccount && in_array($view,['account','payments','history'],true);
 if ($student && !$active && !$cfHistory && !in_array($view,['today','children','plans'],true)) $view='setup';
@@ -130,7 +156,12 @@ require __DIR__.'/../includes/header.php';
 <a href="<?= $key==='reports'?'/students/fees_report.php':'?view='.$key ?>" <?= $section===$key?'aria-current="page"':'' ?> <?= $key==='plans'?'class="fa-settings"':'' ?>><?php if ($key==='plans'): ?><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3.5 2-2v-2L2 9l2-3.5L7 6l2-1z"/></svg><?php endif; ?><?= $label ?></a>
 <?php endforeach; ?>
 </nav>
-<?php if (in_array($view,['today','children','plans'],true) || !$student): ?>
+<?php if ($admin && $view==='families'): ?>
+    <?php if ($familyState) require __DIR__.'/../includes/fee_views/families.php';
+        else echo '<p class="fa-note">Family reporting is unavailable. Please reload after the database update.</p>'; ?>
+<?php elseif ($admin && $view==='breakdown'): ?>
+    <?php require __DIR__.'/../includes/fee_views/breakdown.php'; ?>
+<?php elseif (in_array($view,['today','children','plans'],true) || !$student): ?>
     <?php require __DIR__.'/../includes/fee_views/directory.php'; ?>
 <?php else: ?>
 <div class="fa-desk">
@@ -142,6 +173,7 @@ require __DIR__.'/../includes/header.php';
     <div><h1><?= e(fa_name($student)) ?></h1>
     <small><?= e(implode(' · ',array_filter([$student['grade'],$student['admission_number'],$student['parent_name'],$student['parent_phone']]))) ?></small></div></div>
     <div class="fa-actions">
+    <?php if ($admin): ?><a class="fa-btn" href="?view=families&amp;family=<?= $sid ?>">Family statement</a><?php endif; ?>
     <?php if ($cfAccount && !$active): ?>
     <?php if ($view==='setup'): ?><a data-desk class="fa-btn" href="?view=account&amp;student_id=<?= $sid ?>">Payment history</a>
     <?php else: ?><a data-desk class="fa-btn" href="?view=setup&amp;student_id=<?= $sid ?>"><?= $record?'Review draft':'Set up billing' ?></a><?php endif; ?>
@@ -165,9 +197,10 @@ require __DIR__.'/../includes/header.php';
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
     if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
 </div>
-<?php if (isset($cfFamily[$sid])): $relative=$cfFamily[$sid]; ?>
+<?php if (isset($cfFamily[$sid])): $relative=$cfFamily[$sid];
+    $shared=$families[$familyState['keys'][$sid]??'']??null; ?>
 <p class="fa-note">Shared family payment with <a href="?view=account&amp;student_id=<?= (int)$relative['other'] ?>"><?= e(fa_name($children[$relative['other']])) ?></a>.
-Allocation pending. Receipts are shown once under <?= e(fa_name($children[$relative['owner']])) ?>.</p>
+<a href="?view=families&amp;family=<?= $sid ?>#shared"><?= $shared?'Assigned to this child · '.fa_rupees($shared['shares'][$sid]).($shared['pending']?' · Split pending':''):'Check allocation' ?></a>. Original receipts are shown once under <?= e(fa_name($children[$relative['owner']])) ?>.</p>
 <?php endif; ?>
 <?php if (isset($cfStudents[$sid]) && !$cfHistory): $cfChild=$cfStudents[$sid]; ?>
 <a class="fa-card fa-line" href="?view=payments&amp;student_id=<?= $sid ?>">
@@ -188,9 +221,9 @@ Allocation pending. Receipts are shown once under <?= e(fa_name($children[$relat
     fa_service_calendar($calendarSource,$children,$sid,$calendarChild,$today);
 }
 if ($cfHistory && !isset($cfStudents[$sid]) && isset($cfFamily[$sid])): ?>
-<section class="fa-card"><h2>Daycare · Awaiting allocation</h2>
+<section class="fa-card"><h2>Daycare · Shared payments</h2>
 <small><?= e(fa_year_label($cfLatest,fa_school_start($cfStudents))) ?></small>
-<p>Individual fee, payment share and next request are unconfirmed.</p></section>
+<p>See the family statement for payment shares. The individual fee and next request are unconfirmed.</p></section>
 <?php endif; ?>
 <?php if ($cfHistory && isset($cfStudents[$sid])) {
     fa_year_account($cfLatest,$cfStudents[$sid],$today);

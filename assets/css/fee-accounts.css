@@ -358,3 +358,36 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
  .fy-days a.fy-week :is(strong,em) {display:inline;margin-left:8px}
  .fy-days a:not(.fy-week) :is(strong,em) {font-size:10px}
 }
+
+/* Family statements and collections by item */
+.fa .fi-family {display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));padding:15px 8px}
+.fi-family>span:not(:first-child) {color:var(--ink);text-align:right}
+.fi-members {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));column-gap:16px}
+.fi-members .fa-card {border-top:3px solid #3274bf}
+.fi-members .fa-card:nth-child(even) {border-top-color:#138366}
+.fa .fi-edit {background:#f5f8fd;padding:12px 16px;border-radius:12px;margin:6px 0}
+.fi-edit summary {color:var(--blue);font-size:14px}
+.fi-edit form+form {border-top:1px solid var(--line);margin-top:16px}
+.fi-months {grid-template-columns:repeat(6,minmax(0,1fr))}
+.fi-category {border-top:1px solid var(--line)}
+.fi-category summary {padding:14px 0;cursor:pointer}
+.fi-category summary b {float:right}
+.fi-category details {padding-left:16px;border-left:3px solid #e5efff;margin-bottom:10px}
+.fi-category details summary {font-size:15px;color:var(--blue)}
+.fi-category summary small {display:inline}
+.fi-category .fa-line {font-size:14px}
+.fi-bar,.fi-bar i {display:block;height:6px;border-radius:8px}
+.fi-bar {background:#edf0f5;margin-top:9px}
+.fi-bar i {background:#3678c9}
+.fi-category:nth-of-type(even) .fi-bar i {background:#138366}
+@media(max-width:760px) {
+ .fi-months {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fa .fi-family {grid-template-columns:repeat(3,1fr);font-size:13px;padding:14px 0}
+ .fi-family>span:first-child {grid-column:1/-1;font-size:15px}
+ .fi-family>span:not(:first-child) {text-align:left}
+ .fi-family small {font-size:12px}
+ .fi-category details {padding-left:6px}
+ .fi-category summary small {display:none}
+}
+@media(max-width:420px) {.fi-months {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print {.fa .fi-edit {display:none}.fi-members .fa-card,.fa .fa-line {break-inside:avoid}}
