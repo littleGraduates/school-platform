@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/fee_accounts.php';
 require_once __DIR__.'/cofee_sync.php';
+require_once __DIR__.'/fee_delivery.php';
 
 function fb_options(array $input,string $today): array {
     $first=fa_day(substr($today,0,7).'-01','+1 month');
@@ -75,13 +76,14 @@ function fb_overlaps(string $key,array $line,array $periods): bool {
 function fb_coverage(string $today): array {
     $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
     $fy=cf_start($today);
-    $periods=$versions=$history=$review=[];
+    $periods=$versions=$history=$review=$raised=[];
     foreach ([$fy,fa_day($fy,'-1 year')] as $start) {
         $report=cf_previous(db(),$scope,$start);
         if (!$report) continue;
         $versions[]=$report['id'];
         $students=cf_by_student($report);
         foreach ($students as $id=>$student) {
+            foreach ($student['raised']??[] as $group=>$request) $raised[$id][$group]=$report['end'];
             if ($start===$fy) $history[$id]=$student['schedules'][CF_GROUPS['yearly']]??[];
             foreach ($student['schedules']??[] as $group=>$s) if (!empty($s['from'])) $periods[$id][$group][]=$s;
         }
@@ -105,7 +107,7 @@ function fb_coverage(string $today): array {
             if (!empty($p['from']) && empty($p['suggested'])) $periods[$id][$group][]=$p;
         }
     }
-    return [$periods,$versions,$history,$review];
+    return [$periods,$versions,$history,$review,$raised];
 }
 
 function fb_joining_warnings(string $key,array $line,array $reviews): array {
@@ -146,11 +148,13 @@ function fb_preview(array $options,string $today,array $children,string $secret)
     $accounts=array_column(fa_query('SELECT * FROM fee_accounts')->fetchAll(),null,'student_id');
     $ledger=fa_ledger();
     $drafts=[];
-    foreach (fa_query('SELECT * FROM fee_invoice_drafts WHERE open_slot=1 ORDER BY bill_on,id') as $d) {
+    foreach (fa_query('SELECT d.*,j.state automation,j.reason hold_reason,j.whatsapp,j.email
+        FROM fee_invoice_drafts d LEFT JOIN fee_invoice_jobs j ON j.draft_id=d.id
+        WHERE d.open_slot=1 ORDER BY d.bill_on,d.id') as $d) {
         $id=(int)$d['student_id'];
         if (!isset($ledger[$id][$d['item_key']])) $drafts[$id][$d['item_key']]=$d;
     }
-    [$periods,$versions,$history,$review]=fb_coverage($today);
+    [$periods,$versions,$history,$review,$raised]=fb_coverage($today);
     $lines=$empty=[];
     $count=0;
     foreach ($children as $id=>$child) {
@@ -192,8 +196,17 @@ function fb_preview(array $options,string $today,array $children,string $secret)
             elseif ($saved) $state=$line['on']<=$today?'Ready to issue':'Scheduled';
             if (fb_overlaps($key,$line,$periods[$id]??[])) $state='Already covered';
             $warnings=$state==='Already covered'?[]:fb_joining_warnings($key,$line,$review[$id]??[]);
-            $token=hash_hmac('sha256',fa_json([$today,$id,$key,$record['revision']??0,$draftId,$line,$state,$versions]),$secret);
-            $lines[$id][$token]=compact('key','line','draftId','state','warnings');
+            $automation=$value['automation']??'';
+            $reason=$value['hold_reason']??'';
+            $group=match(explode('-',$key)[0]) {
+                'school'=>CF_GROUPS['yearly'],'care','day'=>CF_GROUPS['aftercare'],default=>null
+            };
+            $pending=$group && isset($raised[$id][$group]) && ($line['from']??$line['on'])<=$raised[$id][$group];
+            $automatic=!$warnings && !$pending && in_array($state,['Draft','Scheduled','Ready to issue'],true);
+            $channels=[];
+            foreach (['whatsapp','email'] as $channel) if (($value[$channel]??'')==='waiting') $channels[]=$channel;
+            $token=hash_hmac('sha256',fa_json([$today,$id,$key,$record['revision']??0,$draftId,$line,$state,$versions,$automation,$automatic,$channels]),$secret);
+            $lines[$id][$token]=compact('key','line','draftId','state','warnings','automatic','automation','reason','channels','pending');
             $added++;
         }
         if (!$added && !$saved) $empty[$id]=$active?'No new charges in range':'Choose a published plan to preview';
@@ -205,7 +218,7 @@ function fb_apply(array $input,array $user,string $today,string $secret): int {
     fa_check($user['role']==='admin' && isset($input['reviewed']) && db()->inTransaction(),'Review the selection as an administrator.');
     $options=fb_options($input,$today);
     $action=$input['batch_action']??'';
-    fa_check(in_array($action,$options['mode']==='saved'?['issue','cancel']:['generate'],true),'Check the action.');
+    fa_check(in_array($action,$options['mode']==='saved'?['issue','cancel','schedule','pause']:['generate','schedule'],true),'Check the action.');
     $selected=json_decode((string)($input['selection']??''),true,4,JSON_THROW_ON_ERROR);
     fa_check(is_array($selected) && count($selected)>0,'Select invoices first.');
     ksort($selected,SORT_NUMERIC);
@@ -219,6 +232,7 @@ function fb_apply(array $input,array $user,string $today,string $secret): int {
     }
     $preview=fb_preview($options,$today,$children,$secret);
     $uid=(int)$user['id'];
+    $delivery=$action==='schedule'?fd_options($input,$uid):[];
     $total=0;
     foreach ($selected as $id=>$tokens) {
         $toIssue=[];
@@ -226,32 +240,47 @@ function fb_apply(array $input,array $user,string $today,string $secret): int {
             $entry=$preview['lines'][$id][$token]??null;
             fa_check((bool)$entry,'An invoice or its plan changed. Review the updated schedule.');
             ['line'=>$line,'key'=>$key,'draftId'=>$draftId,'state'=>$state]=$entry;
-            if ($action==='generate') {
+            if ($action==='schedule') {
+                fa_check($entry['automatic'] && $entry['automation']!=='armed','Review the agreement, prior payments and scheduling status first.');
+            }
+            if (!$draftId) {
                 fa_check($state!=='Already covered','This period is already covered.');
                 fa_query('INSERT INTO fee_invoice_drafts(student_id,item_key,bill_on,snapshot,created_by) VALUES(?,?,?,?,?)',
                     [$id,$key,$line['on'],fa_json($line),$uid]);
+                $draftId=(int)db()->lastInsertId();
+            }
+            if ($action==='schedule') {
+                fd_arm($draftId,$uid,$delivery);
+            } elseif ($action==='pause') {
+                fa_check($entry['automation']==='armed','Choose an automatic invoice to pause.');
+                fd_stop($draftId,'paused');
             } elseif ($action==='cancel') {
+                fd_stop($draftId,'cancelled');
                 fa_query('UPDATE fee_invoice_drafts SET cancelled_by=?,cancelled_at=NOW(),open_slot=NULL WHERE id=? AND open_slot=1',[$uid,$draftId]);
-            } else {
+            } elseif ($action==='issue') {
+                fa_check($entry['automation']!=='armed','Pause automatic issuance before manually issuing this invoice.');
+                fd_stop($draftId,'manual');
                 fa_check($state==='Ready to issue','Only unchanged, due invoices on confirmed plans can be issued.');
                 $toIssue[$key]=$line;
             }
             $total++;
         }
-        if ($toIssue) {
-            $ledger=fa_ledger($id);
-            $a=fa_decode(fa_query('SELECT arrangement FROM fee_accounts WHERE student_id=?',[$id])->fetchColumn());
-            $bill=fa_bill($a,$today,$ledger);
-            foreach ($toIssue as $key=>$line) {
-                $row=$bill['rows'][$key]??null;
-                fa_check($row && !$row['issued'] && $row['left']===$line['amount'] && $row['on']===$line['on'],
-                    'A credit or change needs individual review. Open the child account.');
-            }
-            // Scope issuance strictly to selected items. Never post other dues or move funds.
-            fa_issue($id,$uid,$today,['rows'=>array_intersect_key($bill['rows'],$toIssue),'moves'=>[]],$ledger);
-            fa_query('UPDATE fee_accounts SET revision=revision+1 WHERE student_id=?',[$id]);
-            fa_event($id,$uid,'issue','Issued '.count($toIssue).' scheduled charge(s) · '.fa_rupees(array_sum(array_column($toIssue,'amount'))));
-        }
+        if ($toIssue) fb_issue_selected($id,$uid,$today,$toIssue);
     }
     return $total;
+}
+
+function fb_issue_selected(int $id,int $uid,string $today,array $toIssue): void {
+    $ledger=fa_ledger($id);
+    $a=fa_decode(fa_query('SELECT arrangement FROM fee_accounts WHERE student_id=?',[$id])->fetchColumn());
+    $bill=fa_bill($a,$today,$ledger);
+    foreach ($toIssue as $key=>$line) {
+        $row=$bill['rows'][$key]??null;
+        fa_check($row && !$row['issued'] && $row['left']===$line['amount'] && $row['on']===$line['on'],
+            'A credit or change needs individual review. Open the child account.');
+    }
+    // Scope issuance strictly to selected items. Never post other dues or move funds.
+    fa_issue($id,$uid,$today,['rows'=>array_intersect_key($bill['rows'],$toIssue),'moves'=>[]],$ledger);
+    fa_query('UPDATE fee_accounts SET revision=revision+1 WHERE student_id=?',[$id]);
+    fa_event($id,$uid,'issue','Issued '.count($toIssue).' scheduled charge(s) · '.fa_rupees(array_sum(array_column($toIssue,'amount'))));
 }

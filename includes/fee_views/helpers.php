@@ -39,16 +39,13 @@ function fa_payment_fields(string $today): void { ?>
 <label>Reference<input name="reference" maxlength="80" placeholder="Transaction reference"></label>
 </div>
 <?php }
-function fa_receipt_link(array $event,array $student): void {
+function fa_receipt_link(array $event): void {
     $path='/fees/receipt.php?t='.$event['receipt_key'];
     $number='R-'.str_pad((string)$event['id'],4,'0',STR_PAD_LEFT);
-    $phone=preg_replace('/\D/','',$student['parent_phone']??'');
-    if (strlen($phone)===10) $phone='91'.$phone;
     ?>
     <div class="fa-actions"><a class="fa-btn" target="_blank" rel="noopener" href="<?= e($path) ?>"><?= $number ?> · Print / PDF</a>
     <button type="button" data-share="<?= e($path) ?>">Copy link</button>
-    <?php if ($phone): ?><button type="button" data-phone="<?= e($phone) ?>" data-share="<?= e($path) ?>">WhatsApp</button><?php endif; ?>
-    <?php if (filter_var($student['parent_email'],FILTER_VALIDATE_EMAIL)): ?><button type="button" data-email="<?= e($student['parent_email']) ?>" data-share="<?= e($path) ?>">Email</button><?php endif; ?></div>
+</div>
 <?php }
 
 function fp_preview_rates(array $d): void {

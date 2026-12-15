@@ -28,13 +28,22 @@
     const sum = items => items.reduce((n, item) => n + Number(item.dataset.value), 0);
     const available = p => !p.disabled && !p.closest('[data-child]').hidden && !p.closest('[data-row]').hidden;
     const selected = () => picks.filter(p => p.checked && available(p));
-    const verbs = {generate:'Generate drafts', cancel:'Cancel drafts', issue:'Issue invoices'};
+    const verbs = {generate:'Generate drafts', cancel:'Cancel drafts', issue:'Issue invoices', schedule:'Approve auto-issue', pause:'Pause auto-issue'};
     const impact = {
         generate:'These drafts are for review. Billing follows confirmed plans. Return to Saved drafts to issue due invoices.',
+        schedule:'Only confirmed plans with clear service dates qualify. This posts real invoices on their billing dates. Past billing dates run at the next check. No money will be collected.',
+        pause:'These invoices will stay as drafts. Test messages will be disabled. The agreed plan stays in place.',
         cancel:'Only the selected drafts will be cancelled. Existing agreements and charges stay in place.',
         issue:'These charges will be posted to the school ledger. No payments will be collected and no messages sent.'
     };
+    find('[data-config]').onclick = () => {
+        const settings = find('#delivery');
+        settings.open = true;
+        settings.scrollIntoView();
+    };
     function update() {
+        find('[data-help]').textContent = impact[action.value];
+        find('[data-delivery]').hidden = action.value !== 'schedule';
         const query = find('[data-search-child]').value.trim().toLowerCase();
         const status = find('[data-status]').value;
         const cycle = find('[data-cycle]').value;
@@ -44,7 +53,14 @@
                 const state = row.dataset.state;
                 row.hidden = !!((status && state !== status) || (cycle && row.dataset.cycleName !== cycle));
                 const input = row.querySelector('input');
-                input.disabled = action.value === 'issue' ? state !== 'Ready to issue' : action.value === 'generate' && state === 'Already covered';
+                const armed = row.dataset.job === 'armed';
+                input.disabled = {
+                    issue: armed || state !== 'Ready to issue',
+                    generate: state === 'Already covered',
+                    schedule: armed || row.dataset.auto !== '1',
+                    pause: !armed,
+                    cancel: false
+                }[action.value];
             });
             child.hidden = !child.dataset.name.toLowerCase().includes(query) || rows.every(r => r.hidden);
             const all = rows.map(r => r.querySelector('input'));
@@ -56,7 +72,10 @@
             check.indeterminate = n > 0 && n < allowed.length;
             check.disabled = !allowed.length;
             const shown = all.filter(p => !p.closest('[data-row]').hidden);
-            const states = [...new Set(shown.map(p => p.closest('[data-row]').dataset.state))];
+            const states = [...new Set(shown.map(p => {
+                const row = p.closest('[data-row]').dataset;
+                return row.job === 'armed' ? 'Auto-issue on' : row.job || (row.state === 'Scheduled' ? 'Saved draft' : row.state);
+            }))];
             child.querySelector('[data-subtotal]').textContent = shown.length + (shown.length === 1 ? ' invoice · ' : ' invoices · ') + money(sum(shown)) + ' · ' + states.join(', ');
         });
         const visible = picks.filter(available);
@@ -90,7 +109,10 @@
     find('[data-all]').onclick = () => select(picks, true);
     find('[data-clear]').onclick = () => select(picks, false);
     find('[data-search-child]').oninput = update;
-    action.onchange = () => select(picks,false);
+    action.onchange = () => {
+        list('[data-delivery] input[type=checkbox]').forEach(box => box.checked = false);
+        select(picks,false);
+    };
     form.onchange = update;
     find('[data-close]').onclick = () => dialog.close();
     find('[data-review]').onclick = () => {
@@ -109,6 +131,12 @@
         form.elements.reviewed.checked = false;
         find('[data-question]').textContent = find('[data-footer]').textContent;
         find('[data-impact]').textContent = impact[action.value];
+        if (action.value === 'schedule') {
+            const tests = list('[data-delivery] input:checked').map(box => box.parentNode.textContent.trim());
+            find('[data-impact]').textContent += tests.length
+                ? ' Test copies to your saved contacts only via ' + tests.join(' and ') + ', one per invoice per channel.'
+                : ' No messages will be sent.';
+        }
         find('[data-commit]').textContent = verbs[action.value];
         dialog.showModal();
     };

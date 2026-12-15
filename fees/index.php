@@ -36,14 +36,25 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (($_POST['op']??'')==='arrive' && !$canArrive) { http_response_code(403); exit('Daycare access required.'); }
     try {
         $process=$_POST['process']??'';
+        if ($process==='fee_delivery') {
+            fa_check($admin && $view==='invoices','Administrator access required.');
+            if (isset($_POST['sample'])) {
+                fd_sample($_POST,$user,$today);
+                flash_set('ok','Test accepted by the service. Check your personal device or inbox for delivery.');
+            } else {
+                fd_save($_POST,$user);
+                flash_set('ok','Test destinations saved. No messages sent.');
+            }
+            redirect('?view=invoices&delivery=1#delivery');
+        }
         if ($process==='invoices') {
             fa_check($admin && $view==='invoices','Administrator access required.');
             db()->beginTransaction();
             $n=fb_apply($_POST,$user,$today,$_SESSION['invoice_review']);
             db()->commit();
-            $done=['generate'=>'drafts generated','cancel'=>'drafts cancelled','issue'=>'invoices issued'][$_POST['batch_action']];
+            $done=['generate'=>'drafts generated','schedule'=>'invoices scheduled for automatic issue','pause'=>'schedules paused','cancel'=>'drafts cancelled','issue'=>'invoices issued'][$_POST['batch_action']];
             flash_set('ok',"$n $done. No payments collected or messages sent.");
-            redirect('?view=invoices&mode=saved');
+            redirect('?view=invoices&mode=saved'.(isset($_GET['child'])?'&child='.(int)$_GET['child']:''));
         }
         if ($process==='family') {
             fa_check($admin && $view==='families','Administrator access required.');
@@ -102,6 +113,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         if (!$ex instanceof DomainException) error_log('Fees: '.$ex->getMessage());
         if ($preview) { http_response_code(422); echo e($error); exit; }
         flash_set('error',$error);
+        if ($view==='invoices' && ($process??'')==='fee_delivery') redirect('?view=invoices&delivery=1#delivery');
         if ($view==='families') redirect('?view=families&family='.(int)($_POST['family']??0));
         redirect('?'.http_build_query(['view'=>$view,'student_id'=>$sid]));
     }

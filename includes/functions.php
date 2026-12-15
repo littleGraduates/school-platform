@@ -255,6 +255,7 @@ function wacrm_launch_url(): string
 function wacrm_template_params(string $template, array $vars): array
 {
     $orders = [
+        'lg_fee_invoice_test'    => ['invoice', 'amount', 'due'],
         'welcome_admissions'      => ['parent_name', 'school_name'],
         'visit_invitation'        => ['parent_name', 'school_name'],
         'post_visit_followup'     => ['parent_name', 'school_name', 'child_name'],

@@ -274,15 +274,10 @@
         }
         $('[data-print]')?.addEventListener('click', () => window.print());
         all('button[data-share], .fa button[data-copy-message]').forEach(btn => btn.onclick = async () => {
-            const { share, email, phone } = btn.dataset;
+            const { share } = btn.dataset;
             const message = share ? new URL(share, location.origin).href : $('[data-message]').textContent;
-            const body = encodeURIComponent(message);
-            if (phone) window.open('https://wa.me/' + phone + '?text=' + body, '_blank', 'noopener,noreferrer');
-            else if (email) location.href = 'mailto:' + encodeURIComponent(email) + '?subject=Fee%20receipt&body=' + body;
-            else {
-                try { await navigator.clipboard.writeText(message); btn.textContent = 'Copied ✓'; }
-                catch { window.prompt('Copy this text', message); }
-            }
+            try { await navigator.clipboard.writeText(message); btn.textContent = 'Copied ✓'; }
+            catch { window.prompt('Copy this text', message); }
         });
 
     }

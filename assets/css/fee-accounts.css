@@ -433,3 +433,12 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
  .fb-months {grid-template-columns:repeat(3,1fr)}
  .fa .fb-months button {font-size:12px;padding:7px}
 }
+
+.fa .fd-panel {overflow-wrap:anywhere}
+.fa .fd-panel details,.fa .fd-panel .fa-actions {margin-top:14px}
+.fa .fd-panel summary {cursor:pointer;font-weight:700}
+.fa .fd-panel blockquote,.fa .fd-panel code {display:block;background:#f1f6f5;margin:10px 0;padding:12px;border-radius:10px}
+.fa .fd-panel button:disabled,.fa .fd-action label:has(:disabled) {opacity:.55}
+.fa .fd-action {border-left:4px solid #2b8e78}
+.fa .fd-action select {max-width:100%;min-width:0}
+.fa .fd-action [data-delivery] {padding-top:12px}

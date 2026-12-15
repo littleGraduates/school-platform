@@ -89,6 +89,20 @@ cd "$deploy_root"
       "latest_migration" => basename(end($files)), "started_at" => (int)$argv[4],
       "completed_at" => time()], JSON_UNESCAPED_SLASHES) . "\n";
 ' "$run_root/migrate.log" "$source_root" "$revision" "$started_at" >"$run_root/deploy-status.json"
+# Install only after the production migration is verified. If cron is
+# unavailable, the planner stays manual until the first worker heartbeat.
+worker="$deploy_root/scripts/fee_invoice_worker.php"
+if [[ -z "${MTT_DEPLOY_ROOT:-}" && -f "$worker" ]]; then
+  cron_status=unavailable
+  if "$php_bin" "$worker" --check && /bin/bash "$source_root/.github/scripts/install-fee-cron.sh" "$worker" "$(command -v "$php_bin")" "$log_root"; then
+    cron_status=installed
+  fi
+  "$php_bin" -r '
+    $status=json_decode(file_get_contents($argv[1]),true,16,JSON_THROW_ON_ERROR);
+    $status["invoice_scheduler"]=$argv[2];
+    file_put_contents($argv[1],json_encode($status,JSON_THROW_ON_ERROR)."\n");
+  ' "$run_root/deploy-status.json" "$cron_status"
+fi
 printf '%s\n' "$revision" >"$run_root/build-id.txt"
 cp "$run_root/build-id.txt" "$deploy_root/.build-id.tmp"
 cp "$run_root/deploy-status.json" "$deploy_root/.deploy-status.tmp"
