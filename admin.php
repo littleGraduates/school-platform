@@ -522,7 +522,7 @@ require __DIR__ . '/includes/header.php';
                     <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="expenses" <?= $hasE ? 'checked' : '' ?>>
                     <span>Expenses</span>
                 </label>
-                <label class="checkbox" title="Fees module (calculator + parent fee guide + CoFee enrollment)">
+                <label class="checkbox" title="Fees module (accounts, calculator and parent fee guide)">
                     <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="fees" <?= $hasF ? 'checked' : '' ?>>
                     <span>Fees</span>
                 </label>

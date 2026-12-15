@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['_section'] ?? '') === 'cof
     $pdo->commit();
     app_setting_clear_cache();
     flash_set('ok', 'CoFee API settings saved.');
-    redirect('/fees/config.php#cofee');
+    redirect('/fees/cofee_sync.php?settings=1#cofee');
 }
 
 $pageTitle = 'Fee Configuration';
@@ -142,48 +142,6 @@ require __DIR__ . '/../includes/header.php';
     <div class="fa-actions"><button class="primary" type="submit">Save school rates</button><a href="/fees/?view=plans">Cancel</a></div>
 </form>
 
-<section class="card" id="cofee">
-    <h2>CoFee API Integration</h2>
-    <p class="muted small"><a href="/fees/cofee_sync.php">CoFee sync</a> uses branch exports and requires no login token. API credentials below are for the separate enrolment wizard.</p>
-    <form method="post">
-        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-        <input type="hidden" name="_section" value="cofee">
-        <table class="data-table">
-            <tbody>
-                <tr>
-                    <td><label for="cofee_branch_name">Branch name in reports</label></td>
-                    <td><input required maxlength="150" id="cofee_branch_name" name="cofee_branch_name" value="<?= e(app_setting('cofee_branch_name','The Little Graduates')) ?>"></td>
-                </tr>
-                <tr>
-                    <td><label for="cofee_org_id">Organisation ID</label></td>
-                    <td><input id="cofee_org_id" name="cofee_org_id" value="<?= e((string)app_setting('cofee_org_id', 'org_DmdMcjbAFx2232')) ?>" placeholder="org_..."></td>
-                </tr>
-                <tr>
-                    <td><label for="cofee_branch_id">Branch ID</label></td>
-                    <td><input id="cofee_branch_id" name="cofee_branch_id" value="<?= e((string)app_setting('cofee_branch_id', 'brch_ZG3hZaurVN2682')) ?>" placeholder="brch_..."></td>
-                </tr>
-                <tr>
-                    <td><label for="cofee_token">JWT Token</label></td>
-                    <td><input id="cofee_token" name="cofee_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved token"></td>
-                </tr>
-            </tbody>
-        </table>
 
-        <h3 style="margin-top:1rem;">CoFee Group IDs</h3>
-        <p class="muted small">Paste the group IDs from CoFee so the wizard can link and enrol directly. Find them in Groups → click a group → the URL contains the ID (grp_...).</p>
-        <table class="data-table">
-            <tbody>
-                <tr><td><label>Joining Fees group</label></td><td><input name="cofee_group_joining" value="<?= e((string)app_setting('cofee_group_joining', '')) ?>" placeholder="grp_..."></td></tr>
-                <tr><td><label>School Fee — Monthly group</label></td><td><input name="cofee_group_monthly" value="<?= e((string)app_setting('cofee_group_monthly', '')) ?>" placeholder="grp_..."></td></tr>
-                <tr><td><label>School Fee — Weekly group</label></td><td><input name="cofee_group_weekly" value="<?= e((string)app_setting('cofee_group_weekly', '')) ?>" placeholder="grp_..."></td></tr>
-                <tr><td><label>School Fee — Quarterly group</label></td><td><input name="cofee_group_quarterly" value="<?= e((string)app_setting('cofee_group_quarterly', '')) ?>" placeholder="grp_..."></td></tr>
-                <tr><td><label>UKG Readiness group</label></td><td><input name="cofee_group_ukg" value="<?= e((string)app_setting('cofee_group_ukg', '')) ?>" placeholder="grp_..."></td></tr>
-            </tbody>
-        </table>
-        <div class="actions" style="margin-top:.8rem;">
-            <button class="btn btn-primary" type="submit">Save CoFee settings</button>
-        </div>
-    </form>
-</section>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

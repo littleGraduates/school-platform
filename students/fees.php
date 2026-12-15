@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/fee_schedule.php';
 require_once __DIR__ . '/../includes/student_tabs.php';
 
 $user = require_login();
@@ -321,7 +322,7 @@ require __DIR__ . '/../includes/header.php';
                                 <tr>
                                     <td><?= e($p['paid_on']) ?></td>
                                     <td><?= e(money((float)$p['amount'])) ?></td>
-                                    <td><?= e(ucfirst(str_replace('_', ' ', $p['method']))) ?></td>
+                                    <td><?= e(fa_payment_method(ucfirst(str_replace('_', ' ', $p['method'])))) ?></td>
                                     <td><?= e($p['reference_no'] ?? '') ?></td>
                                     <td><?= e($p['recorded_by_name'] ?? '') ?></td>
                                     <td>
@@ -371,7 +372,7 @@ require __DIR__ . '/../includes/header.php';
                                 <label>Method</label>
                                 <select name="method">
                                     <?php foreach ($VALID_METHOD as $m): ?>
-                                        <option value="<?= e($m) ?>"><?= e(ucfirst(str_replace('_', ' ', $m))) ?></option>
+                                        <option value="<?= e($m) ?>"><?= $m==='cofee'?'Legacy payment link':e(ucfirst(str_replace('_', ' ', $m))) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

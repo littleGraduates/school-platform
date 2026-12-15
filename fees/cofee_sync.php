@@ -92,7 +92,7 @@ try {
     $data=null;
     $error=$err instanceof DomainException?$err->getMessage():'Could not read the report. Check the file format and migration 085.';
 }
-$pageTitle='Fees · CoFee sync';
+$pageTitle='Fees · Import payment history';
 $bodyClass='page-fee-accounts';
 require __DIR__.'/../includes/header.php';
 ?>
@@ -100,9 +100,53 @@ require __DIR__.'/../includes/header.php';
 <div class="fa">
 <nav class="fa-nav"><a href="/fees/?view=plans">← Fee settings</a><a href="/fees/?view=children">Children</a>
 <a href="https://web.cofee.life/branches/reports" rel="noopener" target="_blank">CoFee reports ↗</a></nav>
-<div class="fa-head"><div><h1>CoFee sync</h1><small><?= e($branch) ?> · Separate from the school ledger. No bills, reminders or payments are created.</small></div>
+<div class="fa-head"><div><h1>Import payment history</h1><small><?= e($branch) ?> · One-time import from CoFee. Existing bills and payments stay unchanged. You can repeat an import during the transition.</small></div>
 <?php if ($history): ?><form class="fa-actions" method="get">
 <select name="run" aria-label="Import history"><?php foreach ($history as $id=>$run): ?><option value="<?= $id ?>" <?= $id==($data['id']??0)?'selected':'' ?>>#<?= $id ?> · <?= $run['branch_key']===cf_scope($branch)?'Full':'Payments' ?> · <?= fa_short($run['as_of']) ?> · <?= e($run['created_at']) ?></option><?php endforeach; ?></select><button>View</button></form><?php endif; ?></div>
+<details class="fa-card" id="cofee" <?= isset($_GET['settings'])?'open':'' ?>>
+<summary>Legacy tools and connection settings</summary>
+<p>File imports work without an API token. Use these tools only while you still manage enrolment in CoFee.</p>
+<div class="fa-actions"><a href="/fees/cofee_enroll.php">Enrolment wizard</a><a href="/fees/cofee_admin_guide.php">Admin guide</a></div>
+    <form method="post" action="/fees/config.php">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+        <input type="hidden" name="_section" value="cofee">
+        <table class="data-table">
+            <tbody>
+                <tr>
+                    <td><label for="cofee_branch_name">Branch name in reports</label></td>
+                    <td><input required maxlength="150" id="cofee_branch_name" name="cofee_branch_name" value="<?= e(app_setting('cofee_branch_name','The Little Graduates')) ?>"></td>
+                </tr>
+                <tr>
+                    <td><label for="cofee_org_id">Organisation ID</label></td>
+                    <td><input id="cofee_org_id" name="cofee_org_id" value="<?= e((string)app_setting('cofee_org_id', 'org_DmdMcjbAFx2232')) ?>" placeholder="org_..."></td>
+                </tr>
+                <tr>
+                    <td><label for="cofee_branch_id">Branch ID</label></td>
+                    <td><input id="cofee_branch_id" name="cofee_branch_id" value="<?= e((string)app_setting('cofee_branch_id', 'brch_ZG3hZaurVN2682')) ?>" placeholder="brch_..."></td>
+                </tr>
+                <tr>
+                    <td><label for="cofee_token">JWT Token</label></td>
+                    <td><input id="cofee_token" name="cofee_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved token"></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3 style="margin-top:1rem;">CoFee Group IDs</h3>
+        <p class="muted small">Paste the group IDs from CoFee so the wizard can link and enrol directly. Find them in Groups → click a group → the URL contains the ID (grp_...).</p>
+        <table class="data-table">
+            <tbody>
+                <tr><td><label>Joining Fees group</label></td><td><input name="cofee_group_joining" value="<?= e((string)app_setting('cofee_group_joining', '')) ?>" placeholder="grp_..."></td></tr>
+                <tr><td><label>School Fee — Monthly group</label></td><td><input name="cofee_group_monthly" value="<?= e((string)app_setting('cofee_group_monthly', '')) ?>" placeholder="grp_..."></td></tr>
+                <tr><td><label>School Fee — Weekly group</label></td><td><input name="cofee_group_weekly" value="<?= e((string)app_setting('cofee_group_weekly', '')) ?>" placeholder="grp_..."></td></tr>
+                <tr><td><label>School Fee — Quarterly group</label></td><td><input name="cofee_group_quarterly" value="<?= e((string)app_setting('cofee_group_quarterly', '')) ?>" placeholder="grp_..."></td></tr>
+                <tr><td><label>UKG Readiness group</label></td><td><input name="cofee_group_ukg" value="<?= e((string)app_setting('cofee_group_ukg', '')) ?>" placeholder="grp_..."></td></tr>
+            </tbody>
+        </table>
+        <div class="actions" style="margin-top:.8rem;">
+            <button class="btn btn-primary" type="submit">Save CoFee settings</button>
+        </div>
+    </form>
+</details>
 <?php if ($error): ?><p role="alert" class="amber"><?= e($error) ?></p><?php endif; ?>
 <?php if (!$focus || !$data): ?>
 <details class="fa-card" <?= !$data?'open':'' ?>><summary>Check active group members</summary>

@@ -410,7 +410,7 @@ $cofeeGroups = [
 
 <?php if (!$cofeeReady): ?>
     <div class="card" style="background:#fff4e1; border-color:#f3dba0; margin-top:1rem;">
-        <strong>CoFee API not configured.</strong> Go to <a href="/fees/config.php#cofee">Fee Config → CoFee API</a> to enter your token and group IDs. Once configured, you'll see "Execute in CoFee" buttons below.
+        <strong>CoFee API not configured.</strong> Go to <a href="/fees/cofee_sync.php?settings=1#cofee">Fee Config → CoFee API</a> to enter your token and group IDs. Once configured, you'll see "Execute in CoFee" buttons below.
     </div>
 <?php endif; ?>
 

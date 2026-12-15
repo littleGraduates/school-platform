@@ -18,6 +18,15 @@ const FA_LABELS = [
     'grace'=>'Grace period in days', 'late'=>'Late fee', 'none'=>'No care',
 ];
 const FA_METHODS = ['cash'=>'Cash','upi'=>'UPI','bank_transfer'=>'Bank transfer','card'=>'Card','cheque'=>'Cheque','cofee'=>'CoFee'];
+
+// Keep original payment codes and source data for reconciliation.
+function fa_payment_method(string $method): string {
+    if (strcasecmp(trim($method),'cofee')===0) return 'Online payment';
+    return preg_replace('/^Offline via /i','',$method);
+}
+function fa_event_label(string $description): string {
+    return preg_replace('/ · CoFee$/i',' · Online payment',$description);
+}
 function fa_check(bool $ok, string $message): void {
     if (!$ok) throw new DomainException($message);
 }
@@ -37,7 +46,9 @@ function fa_amount(string $s): int {
 }
 function fa_decimal(int $p): string { return number_format($p / 100, 2, '.', ''); }
 function fa_rupees(int $p): string {
-    return ($p < 0 ? '−' : '') . '₹' . number_format(abs($p) / 100, $p % 100 ? 2 : 0);
+    $rupees=(string)intdiv(abs($p),100);
+    $grouped=preg_replace('/(?<=\d)(?=(?:\d{2})*\d{3}$)/',',',$rupees);
+    return ($p<0?'−':'').'₹'.$grouped.($p%100?sprintf('.%02d',abs($p%100)):'');
 }
 function fa_money_input(array $in, string $key): int {
     return fa_amount(trim((string)($in[$key] ?? '')));

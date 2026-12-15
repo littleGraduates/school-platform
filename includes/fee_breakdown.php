@@ -112,3 +112,35 @@ function fi_receipt_url(array $row): string {
     if (!empty($row['school'])) return '/students/fees.php?student_id='.$id;
     return ($id?'?view=payments&student_id='.$id:'?view=collect&unlinked=1').'#receipt-'.hash('sha256',$row['tx']);
 }
+
+// Cash history follows the last imported reporting date. Keep all school
+// receipts inside that window available for comparison instead of assuming
+// that two similar-looking payments are the same transaction.
+function fi_history(array $school,?array $report,array $children,string $today): array {
+    $start=cf_start($today);
+    $rows=$overlap=[];
+    $through=null;
+    if ($report && $report['start']===$start) {
+        $through=min($today,$report['end']);
+        foreach (cf_fee_activity($report,$children)['rows'] as $row) {
+            if ($row['paid']>=$start && $row['paid']<=$through) $rows[]=$row;
+        }
+    }
+    foreach ($school as $row) {
+        if ($row['paid']<$start || $row['paid']>$today) continue;
+        if ($through && $row['paid']<=$through) $overlap[]=$row;
+        else $rows[]=$row;
+    }
+    return compact('rows','overlap','through');
+}
+
+function fi_months(array $rows): array {
+    $months=[];
+    foreach ($rows as $row) {
+        $ym=substr($row['paid'],0,7);
+        $months[$ym]??=['total'=>0,'payments'=>0,'refunds'=>0];
+        $months[$ym]['total']+=$row['amount'];
+        $months[$ym][$row['amount']<0?'refunds':'payments']++;
+    }
+    return $months;
+}

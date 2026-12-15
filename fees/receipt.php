@@ -20,7 +20,7 @@ $number='R-'.str_pad((string)$event['id'],4,'0',STR_PAD_LEFT);
 <small><?= e($r['kind']) ?> receipt <?= $number ?> · issued <?= e($r['issued']) ?></small>
 <h1><?= fa_rupees(abs($r['total'])) ?></h1>
 <p><?= $r['total']<0?'Refunded to':'Received from' ?> <?= e($r['parent']?:'parent') ?> for <strong><?= e($r['child']) ?></strong> · <?= e($r['grade']) ?></p>
-<small><?= fa_short($r['date']) ?> · <?= e($r['method']) ?><?= $r['ref']?' · Ref '.e($r['ref']):'' ?></small>
+<small><?= fa_short($r['date']) ?> · <?= e(fa_payment_method($r['method'])) ?><?= $r['ref']?' · Ref '.e($r['ref']):'' ?></small>
 <h3>Breakdown</h3>
 <?php foreach ($r['lines'] as $line): ?>
 <div class="fa-line"><div><?= e($line['label']) ?><small><?= $line['left']?fa_rupees($line['left']).' left by '.fa_short($line['by']):'Settled' ?></small></div><b><?= fa_rupees($line['value']) ?></b></div>

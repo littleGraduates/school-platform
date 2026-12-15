@@ -7,7 +7,7 @@ require_once __DIR__.'/family_helpers.php';
 $anchor=(int)($_GET['family']??0);
 $current=$familyState['keys'][$anchor]??null;
 $period=fa_year_label(['start'=>$fy],fa_school_start($cfStudents));
-$source=$cfLatest?'CoFee through '.fa_short($cfLatest['end']):'No CoFee import this year';
+$source=$cfLatest?'Payments through '.fa_short($cfLatest['end']):'No payment history imported this year';
 if (!$current):
     $siblings=array_filter($families,static fn($g)=>count($g['ids'])>1);
 ?>
@@ -38,7 +38,7 @@ if (!$current):
 <span><?= e(implode(' / ',array_unique($names))?:fi_names($children,$ids)) ?>
 <small><?= $names?e(fi_names($children,$ids)):'Parent name unavailable' ?></small>
 <?php if ($family['pending']): ?><small class="amber"><?= fa_rupees($family['pending']) ?> to split</small><?php endif; ?></span>
-<span><small>CoFee received</small><?= $family['rows']?fa_rupees($family['paid']):'—' ?></span>
+<span><small>Received</small><?= $family['rows']?fa_rupees($family['paid']):'—' ?></span>
 <span><small><?= $next?'Request · '.fa_short($next):'Next request' ?></small><?= $next?fa_rupees($family['requests'][$next]):'—' ?></span>
 <span><small>School due</small><?= $family['due']===null?'—':fa_rupees($family['due']) ?></span>
 </a>
@@ -53,7 +53,7 @@ $basis=match(explode(':',$current)[0]) {
     'shared'=>'Shared Aftercare receipts',
     'admission'=>'Linked through admissions',
     'manual'=>'Grouped by an administrator',
-    'payer'=>'Shared payer on confirmed CoFee profiles',
+    'payer'=>'Shared payer on confirmed profiles',
     default=>'Individual profile'
 };
 ?>
@@ -61,8 +61,8 @@ $basis=match(explode(':',$current)[0]) {
 <div class="fa-head"><div><h1><?= e(fi_names($children,$ids)) ?></h1>
 <small><?= e($period) ?></small><small><?= e($source) ?> · <?= count($ids)>1?$basis:'Individual profile' ?></small></div></div>
 <div class="fa-stats">
-<div>CoFee received<strong class="green"><?= $family['rows']?fa_rupees($family['paid']):'—' ?></strong><?= count($family['rows']) ?> <?= count($family['rows'])===1?'payment':'payments' ?></div>
-<div>Next CoFee request<strong><?= $next?fa_rupees($family['requests'][$next]):'—' ?></strong><?= $next?fa_short($next):'No upcoming date reported' ?></div>
+<div>Received<strong class="green"><?= $family['rows']?fa_rupees($family['paid']):'—' ?></strong><?= count($family['rows']) ?> <?= count($family['rows'])===1?'payment':'payments' ?></div>
+<div>Next request<strong><?= $next?fa_rupees($family['requests'][$next]):'—' ?></strong><?= $next?fa_short($next):'No upcoming date reported' ?></div>
 <div>School due now<strong><?= $family['due']===null?'—':fa_rupees($family['due']) ?></strong><?= $family['due']===null?'No active balance data':'Separate school ledger' ?></div>
 </div>
 <?php if ($family['pending']): ?>
@@ -74,8 +74,8 @@ $basis=match(explode(':',$current)[0]) {
 <section class="fa-card">
 <h2><a href="?view=account&amp;student_id=<?= $id ?>"><?= e(fa_name($child)) ?> →</a></h2>
 <small><?= e(implode(' · ',array_filter([$child['grade'],$child['parent_name'],$child['parent_phone']]))) ?></small>
-<?php fa_line('CoFee assigned',$family['shares'][$id] || ($family['rows'] && !$family['pending'])?fa_rupees($family['shares'][$id]):($family['pending']?'Split pending':'—'),'','green'); ?>
-<?php if (!$schedules): ?><small>CoFee schedule unconfirmed</small><?php endif; ?>
+<?php fa_line('Assigned to child',$family['shares'][$id] || ($family['rows'] && !$family['pending'])?fa_rupees($family['shares'][$id]):($family['pending']?'Split pending':'—'),'','green'); ?>
+<?php if (!$schedules): ?><small>Schedule unconfirmed</small><?php endif; ?>
 <?php foreach ($schedules as $group=>$schedule): ?>
 <h3><?= e($group) ?></h3><?= e(fa_rate_label($schedule)) ?>
 <?php if ($schedule['through']): ?><small>Covered <?= fa_short($schedule['from']) ?> – <?= fa_short($schedule['through']) ?></small><?php endif; ?>
@@ -86,10 +86,10 @@ $basis=match(explode(':',$current)[0]) {
 </section>
 <?php endforeach; ?>
 </div>
-<?php if (count($family['requests'])>1): ?><section class="fa-card"><h2>Upcoming CoFee requests</h2>
+<?php if (count($family['requests'])>1): ?><section class="fa-card"><h2>Upcoming requests</h2>
 <?php foreach ($family['requests'] as $date=>$amount) fa_line(fa_short($date),fa_rupees($amount)); ?></section><?php endif; ?>
 <section class="fa-card" id="shared">
-<h2>CoFee payment history</h2>
+<h2>Payment history</h2>
 <small>Each receipt is counted once on its payment date. A split changes reporting only. It leaves the original receipt, invoices and fees intact.</small>
 <?php if (!$family['rows']): ?><p>No linked receipts in this financial year.</p><?php endif; ?>
 <?php foreach ($family['rows'] as $r):
@@ -98,7 +98,7 @@ $basis=match(explode(':',$current)[0]) {
 ?>
 <div class="fa-line"><div>
 <a href="<?= e(fi_receipt_url($r)) ?>"><?= fa_short($r['paid']) ?> · <?= e($r['invoice']?:'Receipt') ?> →</a>
-<small><?= e($r['group'].' · '.$r['method'].' · '.$r['payer']) ?></small>
+<small><?= e($r['group'].' · '.fa_payment_method($r['method']).' · '.$r['payer']) ?></small>
 <?php if ($r['period']['through']??null): ?><small>Covered <?= fa_short($r['period']['from']) ?> – <?= fa_short($r['period']['through']) ?></small><?php endif; ?>
 <?php if ($r['notes']): ?><small><?= e($r['notes']) ?></small><?php endif; ?>
 <?php if ($r['shared']): ?><small class="<?= $allocations?'green':'amber' ?>"><?= e(implode(' / ',$allocations)?:'Awaiting split') ?></small>
@@ -117,9 +117,9 @@ $basis=match(explode(':',$current)[0]) {
 </section>
 <?php if ($schoolRows): ?>
 <section class="fa-card"><h2>School ledger · <?= fa_rupees(array_sum(array_column($schoolRows,'amount'))) ?> net</h2>
-<small>Shown separately because payments can overlap with CoFee.</small>
+<small>These entries can overlap with the payment history above.</small>
 <?php foreach ($schoolRows as $r): ?><div class="fa-line"><div><a href="<?= e(fi_receipt_url($r)) ?>"><?= e(fa_name($children[$r['childId']])) ?></a>
-<small><?= fa_short($r['paid']) ?> · <?= e($r['method']) ?></small></div><b><?= fa_rupees($r['amount']) ?></b></div><?php endforeach; ?>
+<small><?= fa_short($r['paid']) ?> · <?= e(fa_payment_method($r['method'])) ?></small></div><b><?= fa_rupees($r['amount']) ?></b></div><?php endforeach; ?>
 </section><?php endif; ?>
 <?php if (!isset($familyState['review'][$anchor])): ?>
 <details class="fa-card fi-edit"><summary>Manage family</summary>

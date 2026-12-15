@@ -13,10 +13,10 @@ foreach ($bill['moves'] as [$source,$target,$value]) {
     if ($bill['rows'][$target]['on']<=$today) $explanation[]='Includes '.fa_rupees($value).' credit from '.$bill['rows'][$source]['label'];
 }
 foreach ($events as $event) if ($event['event_type']==='credit' && substr($event['created_at'],0,7)===substr($today,0,7)) {
-    $explanation[]=$event['description'];
+    $explanation[]=fa_event_label($event['description']);
 }
 foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] && $event['receipt_key']): ?>
-<section class="fa-card fa-success"><h2><?= e($event['description']) ?></h2><?php fa_receipt_link($event,$student); ?></section>
+<section class="fa-card fa-success"><h2><?= e(fa_event_label($event['description'])) ?></h2><?php fa_receipt_link($event,$student); ?></section>
 <?php endif; ?>
 <?php if ($view==='account') require __DIR__.'/timeline.php'; ?>
 <div class="fa-columns">
@@ -48,7 +48,7 @@ foreach ($events as $event) if ((int)($_GET['receipt']??0)===(int)$event['id'] &
     if ($view==='payments' && !$event['receipt_key']) continue;
     $seen=true; ?>
 <article class="fa-event"><small><?= e($event['name'].' · '.date('j M Y, g:i a',strtotime($event['created_at']))) ?></small>
-<strong><?= e($event['description']) ?></strong>
+<strong><?= e(fa_event_label($event['description'])) ?></strong>
 <?php if ($event['receipt_key']):
     foreach (fa_decode($event['snapshot'])['lines'] as $line) fa_line($line['label'],fa_rupees($line['value']));
     fa_receipt_link($event,$student);
@@ -88,7 +88,7 @@ if (array_sum($bill['credits'])) fa_line('Unused credit',fa_rupees(array_sum($bi
 <?php endif; ?></div>
 </section>
 <section class="fa-card"><h2>Collections</h2>
-<a href="/fees/cofee_enroll.php?student_id=<?= $sid ?>">Open in CoFee wizard →</a>
+<a data-desk href="?view=payments&amp;student_id=<?= $sid ?>">Payment history →</a>
 <p><a href="/money.php">Money overview →</a></p></section>
 </aside></div>
 

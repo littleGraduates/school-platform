@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/auth.php';      // db() + app_config(); no login required here
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/fee_schedule.php';
 
 $token = trim((string)($_GET['t'] ?? ''));
 
@@ -72,7 +73,7 @@ $balance   = max(0, (float)$payment['invoice_amount'] - $paidTotal);
 
 $child = trim($payment['first_name'] . ' ' . $payment['last_name']);
 $inr   = fn(float $v) => '₹' . number_format($v, 2);
-$methodLabel = ucfirst(str_replace('_', ' ', (string)$payment['method']));
+$methodLabel = fa_payment_method(ucfirst(str_replace('_', ' ', (string)$payment['method'])));
 $receiptNo   = 'R-' . str_pad((string)(int)$payment['id'], 5, '0', STR_PAD_LEFT);
 ?>
 <!doctype html>

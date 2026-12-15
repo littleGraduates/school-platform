@@ -3691,8 +3691,8 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .money-mobile-label{display:none}
 .money-history{display:flex;flex-direction:column;gap:12px}
 .money-history>.money-section-heading{margin-bottom:0}
-.money-chart{display:flex;gap:10px;height:190px;padding-top:12px}
-.money-chart-month{display:flex;flex:1;min-width:0;flex-direction:column;gap:7px;height:100%;text-align:center}
+.money-chart{display:flex;gap:8px;height:190px;padding-top:12px;overflow-x:auto}
+.money-chart-month{display:flex;flex:1;min-width:24px;flex-direction:column;gap:7px;height:100%;text-align:center}
 .money-chart-month>span{font-size:11px;font-weight:600;color:var(--muted)}
 .money-chart-bars{display:flex;flex:1;position:relative;gap:4px;border-bottom:1px solid var(--line)}
 .money-chart-track{position:relative;flex:1;min-width:0}

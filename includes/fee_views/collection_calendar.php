@@ -144,7 +144,7 @@ function fa_cash_calendar(array $report,array $rows,array $students,array $child
 ?>
 <a class="fa-line" href="<?= $target ?>#receipt-<?= hash('sha256',$row['tx']) ?>">
 <span><?= e($sid?$row['group']:($id?fa_name($children[$id]):$row['payer'])) ?>
-<small><?= fa_short($date) ?> · <?= e($row['method']) ?></small></span>
+<small><?= fa_short($date) ?> · <?= e(fa_payment_method($row['method']??'Unspecified')) ?></small></span>
 <b class="green"><?= fa_rupees($row['amount']) ?> ›</b></a>
 <?php endforeach; foreach ($day['requests']??[] as $id=>$value): ?>
 <a class="fa-line" href="?view=account&amp;student_id=<?= (int)$id ?>"><span><?= e(fa_name($children[$id])) ?><small>Request · <?= fa_short($date) ?></small></span><b><?= fa_rupees($value) ?> ›</b></a>

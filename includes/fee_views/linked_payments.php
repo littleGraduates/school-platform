@@ -12,16 +12,16 @@ function fa_linked_overview(array $report,array $children,array $students): void
     $next=array_key_first($requests);
 ?>
 <div class="fa-head">
-<small>CoFee payments · <?= fa_short($report['start']) ?> – <?= fa_short($report['end']) ?></small>
-<a href="/fees/cofee_sync.php?run=<?= (int)$report['id'] ?>">Review import →</a>
+<small>Payments · <?= fa_short($report['start']) ?> – <?= fa_short($report['end']) ?></small>
+<a href="?view=breakdown">Fee breakdown →</a>
 </div>
 <div class="fa-stats">
 <div><small>Received this financial year</small><strong class="green"><?= fa_rupees($activity['received']) ?></strong>
 <a href="?view=collect"><?= count($activity['rows']) ?> payments →</a></div>
 <div><small>Linked to children</small><strong><?= fa_rupees($activity['linked']) ?></strong>
-<a href="?view=children&amp;source=cofee"><?= count($students) ?> children →</a></div>
+<a href="?view=children&amp;source=history"><?= count($students) ?> children →</a></div>
 <?php if ($next): ?>
-<div><small>Next CoFee request · <?= fa_short($next) ?></small><strong><?= fa_rupees(array_sum($requests[$next])) ?></strong>
+<div><small>Next request · <?= fa_short($next) ?></small><strong><?= fa_rupees(array_sum($requests[$next])) ?></strong>
 <a href="?view=children&amp;filter=upcoming"><?= count($requests[$next]) ?> children →</a></div>
 <?php endif; if (!$next || $unlinked): ?>
 <div><small>Awaiting a match</small><strong class="amber"><?= fa_rupees($unlinked) ?></strong>
@@ -64,10 +64,10 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 ?>
 <section class="fa-card">
 <div class="fa-head">
-<div><h2>CoFee payments · <?= fa_rupees($activity['received']) ?></h2>
+<div><h2>Payments · <?= fa_rupees($activity['received']) ?></h2>
 <small><?= count($activity['rows']) ?> payments · <?= fa_short($report['start']) ?> – <?= fa_short($report['end']) ?></small></div>
 <?php if ($compact): ?><a data-desk href="<?= $url ?>">Payment history →</a>
-<?php else: ?><a href="/fees/cofee_sync.php?run=<?= (int)$report['id'] ?><?= $id?'&amp;student_id='.$id:'' ?>">Source report →</a><?php endif; ?>
+<?php elseif (!$id): ?><a href="?view=breakdown">Fee breakdown →</a><?php endif; ?>
 </div>
 <?php if (!$compact): ?>
 <div class="fa-paid-groups"><?php foreach ($activity['groups'] as $name=>$sum): ?>
@@ -88,18 +88,18 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
 ?>
 <details class="fa-paid-row" id="receipt-<?= hash('sha256',$r['tx']) ?>">
 <summary><span><?= $id?e($r['group']):e($name) ?><?= $childId?'':' · Awaiting a match' ?>
-<small><?= fa_short($r['paid']) ?> · <?= e($id?$r['method']:$r['group']) ?></small>
+<small><?= fa_short($r['paid']) ?> · <?= e($id?fa_payment_method($r['method']):$r['group']) ?></small>
 <?php if (!empty($r['period']['from'])): ?><small>For <?= fa_short($r['period']['from']) ?> – <?= fa_short($r['period']['through']) ?></small>
 <?php elseif ($id && $r['paid']<($termStart??'') && $r['group']===CF_GROUPS['yearly']): ?><small>Before term · check which period this covers</small><?php endif; ?></span>
 <b class="green"><?= fa_rupees($r['amount']) ?></b></summary>
 <?php if (!$id && $childId): ?><a href="?view=account&amp;student_id=<?= (int)$childId ?>">Open child account →</a><?php endif; ?>
-<small><?= e(implode(' · ',array_filter([$r['payer'],$r['method'],$r['invoice'],$r['tx']]))) ?></small>
+<small><?= e(implode(' · ',array_filter([$r['payer'],fa_payment_method($r['method']),$r['invoice'],$r['tx']]))) ?></small>
 <?php foreach ($r['items'] as $item) if ($item['label']!=='') fa_line($item['label'],fa_rupees($item['amount'])); ?>
 <?php if ($r['notes']!==''): ?><small><?= e($r['notes']) ?></small><?php endif; ?>
 <?php if ($id && $canEdit): ?>
 <form method="post" action="<?= $url ?>">
 <?php fa_hidden($id,(int)$report['id']); ?>
-<input type="hidden" name="process" value="cofee_period">
+<input type="hidden" name="process" value="period">
 <input type="hidden" name="tx" value="<?= e($r['tx']) ?>">
 <div class="fa-actions">
 <label>Service from<input type="date" name="from" value="<?= e($r['period']['from']??'') ?>"></label>
