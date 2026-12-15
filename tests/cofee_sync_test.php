@@ -246,7 +246,7 @@ try {
     fa_linked_overview($again,$visible,$linked);
     $overview=ob_get_clean();
     cf_test(str_contains($overview,'₹3,001.25') && str_contains($overview,'₹2,401') &&
-        str_contains($overview,'2 children') && str_contains($overview,'paid_month=2025-04'),'Main Fees overview renders saved history without a billing plan');
+        str_contains($overview,'2 children') && str_contains($overview,'cal_month=2025-04'),'Main Fees overview renders saved history without a billing plan');
     $_GET=['paid_day'=>'2025-04-03'];
     ob_start();
     fa_linked_history($again,$visible,1);
