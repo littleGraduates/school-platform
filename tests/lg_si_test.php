@@ -13,3 +13,19 @@ foreach (SI_LANG as $lang) {
 foreach ([null,0,1] as $v) si_test(si_consent(['photo_consent'=>$v,'consent_given'=>null])===($v===1));
 si_test(!si_consent(['photo_consent'=>1,'consent_given'=>0]));
 echo "LG SI context and consent OK\n";
+require_once __DIR__.'/../includes/lg_si/media.php';
+require_once __DIR__.'/../includes/lg_si/calendar.php';
+$kid=['id'=>7,'dob'=>'2020-02-29','photo_consent'=>1,'consent_given'=>1];
+si_test(isset(si_birthdays([$kid],'2027-02-01','2027-03-01')['2027-02-28'][7]));
+si_test(isset(si_birthdays([$kid],'2028-02-01','2028-03-01')['2028-02-29'][7]));
+$asset=['student_id'=>7,'author'=>1,'kind'=>'photo','uses_photo'=>1];
+si_test(!si_media_allowed($asset,[],['photo'=>1],1));
+si_test(!si_media_allowed($asset,[7=>$kid],['poster'=>1],1));
+si_test(si_media_allowed($asset,[7=>$kid],['photo'=>1],1));
+$kid['photo_consent']=0;
+si_test(!si_media_allowed($asset,[7=>$kid],['photo'=>1],1));
+si_test(si_layouts(['layouts'=>null])===[]);
+si_test(!isset(si_academic(['disabled'=>'maths,photo'])['maths']));
+si_test(si_image(file_get_contents(__DIR__.'/../assets/img/logo.png'))['mime']==='image/png');
+try {si_image('<img alt="invalid">');si_test(false);}catch(DomainException $e){}
+echo "Birthdays, scope, revoked consent, image and feature checks OK\n";

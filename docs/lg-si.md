@@ -26,3 +26,25 @@ Weekly plans already use ISO weeks. Assessment, observations and skill indicator
 Work on a local branch. No release without explicit approval. Test against development data only. Use a database backup before production migration. Add tables with indexed student, owner, date and status lookups. Keep original student and staff data unchanged. Disable features or revoke access immediately to stop new use. Roll back code first. Export LG SI records privately before any table removal. Keep rollback scripts outside automatic migrations.
 
 Potential risks include unverified consent, hand-entered identifiers, mistaken translations, image storage growth, concurrent quota use, stale approvals and unwanted publication. Require manual review. Do not enable a provider until the school has confirmed acceptable data handling, pricing and retention.
+
+## Configuration for a review environment
+
+Apply sql/migrate_089_lg_si.sql through the normal migration runner in an isolated review database. It adds six tables, with one settings row and no permissions. There are no credentials or student records in the migration.
+
+- In Users & access open LG SI access. Give a designated school administrator LG SI access and LG SI settings explicitly. Assign only the studios each reviewer needs. A teacher needs an existing student or Montessori module and a teacher assignment for student context.
+- Open LG SI settings, review the school name, accent colour and logo preview, approve layouts and set limits. The logo is the application's local assets/img/logo.png. Replace it through the existing asset release process if necessary. No poster designs start approved.
+- Text generation uses the OpenAI chat completions endpoint with gpt-4.1-mini and storage disabled. Provide LG_SI_OPENAI_KEY in the server environment or the openai_key entry inside lg_si in the excluded includes/config.php. Optional LG_SI_INPUT_USD_PER_MILLION and LG_SI_OUTPUT_USD_PER_MILLION use the school's contracted pricing. Default daily limit is 20 attempts per user. Set zero to disable requests. Never put a key into a browser, a test fixture, version control or chat.
+- Only after the school accepts provider privacy terms, test with synthetic notes. A bilingual reviewer should check translations, accuracy, tone and missing information. Confirm service retention separately. Turning off response storage does not independently guarantee zero retention. Only reviewed text is submitted. Redaction is a precaution and cannot catch every handwritten identifier.
+- Schedule php scripts/lg_si_cleanup.php daily from the deployment directory after release approval. Read access expires independently of the cleanup job. The default retention period is 90 days. Private binaries increase database and backup sizes. Include both in storage, recovery and deletion reviews.
+- Calendar and weekly reminders appear within LG SI. Staff review and copy approved text manually. No family recipient, automatic WhatsApp, public poster endpoint, AI photo processing, diagnosis or assessment write is configured. Browser keyboard dictation may use a device service, so follow school device policy.
+- For rollback disable access, stop cleanup and restore the previous code revision. Keep the optional tables until the school authorises disposal. After a verified private backup, the dependency order for removal is lg_si_events, lg_si_media, lg_si_drafts, lg_si_log, lg_si_permissions, lg_si_settings. No automatic down migration runs.
+
+### Repeatable tests
+
+Run php tests/lg_si_test.php and node --check assets/js/lg-si.js. In the local lg-dev-db container setup after migration run php tests/integration/lg_si.php. This uses temporary tables. For the offline provider contract run the following with PHP cURL installed.
+
+```sh
+php -d disable_functions=curl_init,curl_setopt_array,curl_exec,curl_getinfo tests/integration/lg_si_transport.php
+```
+
+Use separate synthetic administrator, assigned teacher and unrelated staff sessions for browser acceptance. Try the same private URL before and after permission and consent changes. Confirm that draft text is escaped and author-scoped, and uploads require consent, approval and a permitted student. Verify layout widths, event duplicates, disabled modules, weekly counts, download checks, failed generation and history. Never use production sessions or real student photos for these tests.

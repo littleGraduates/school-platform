@@ -3,14 +3,14 @@
 Release is on hold until the school owner approves it.
 
 - [x] Discovery and architecture. Reviewed PHP, Flutter connection, DB, school and family records, assignment, session gates, media, notifications and integrations. See [technical plan](lg-si.md).
-- [ ] Access and security
-- [ ] Workspace and AI service
-- [ ] Teacher Message Studio
-- [ ] Creative Studio and birthdays
-- [ ] Weekly Photo Studio
-- [ ] Student Events and calendar
-- [ ] Academic Assistant
-- [ ] Final regression and privacy review
+- [x] Access and security gates tested locally
+- [ ] Workspace and AI service. Local UI and simulated provider passed. Live provider pending.
+- [ ] Teacher Message Studio. Drafts and review passed. Live multilingual quality pending.
+- [ ] Creative Studio and birthdays. Local rendering tested. School design approval and headline quality pending.
+- [ ] Weekly Photo Studio. Local upload and consent tests passed. Live captions and cleanup scheduling pending.
+- [x] Student Events and calendar tested locally
+- [ ] Academic Assistant. Nine task switches and evidence checks implemented. Live output review pending.
+- [ ] Final security and regression sign-off. See outstanding items below.
 
 ## Verification log
 
@@ -29,3 +29,16 @@ Weekly Photo Studio · Local browser uploaded two school logos as synthetic phot
 Events · Fixed an incomplete expression in a poster link during lint. Verified student ownership, rejection of another asset, duplicate protection, single in-app reminder, event approval, mobile month grid and repeated media tests. Birthdays are computed from DOB. 29 February falls on 28 February in shorter years. Next loop is academic writing.
 
 Academic loop · Reused the private writer with nine separately switchable tasks. Verified owned drafts, stored multilingual text, mandatory approval, HTML escaping and the observation requirement for generating progress reports. No assessment updates. Next loop is full regression and privacy verification.
+
+## Final local review · 15 December 2026
+
+- Ran PHP lint across the checkout, JS syntax, the 29 standalone PHP tests, two existing JS suites, isolated invoice and LG SI integration checks, and the offline provider contract. The contract covered four text contexts and three languages, ignored photo fields, simulated provider errors, rate limiting and timeout. No paid requests were made.
+- Ran separate HTTP and Chromium loops using synthetic roles and local records. All studios, the home page, permissions and settings fit 320, 390 and 1280 px. Poster composition and private saving also passed at 360 px. Verified student-profile entry, global feature switches, wrong-role and wrong-student denial, same-session revocation, approval, private media reads and withdrawal of consent. Retested after grouping reminders and adding poster headline assistance.
+- Optional database tests ran in a separate disposable MariaDB instance using a separate checkout and config. Assessment passed 52 checks. Leave credit passed 46 and failed four. Repeating against unchanged origin/main at e969d39 produced identical output. Two failures count December credit in a November fixture. Two concern paid leave and balance after splitting loss of pay. Payroll code was left unchanged. Never run these destructive fixtures against a shared school database.
+- Removed all synthetic local users, students, drafts, media, event records and grants. No new permissions are active. No release, production migration, posting, sending or provider traffic for LG SI.
+
+### Remaining release gates
+
+1. Confirm the text provider, its school data policy and billing rates. Configure the secret on a review server. Check real English, Malayalam and Manglish outputs, especially health observations, missed facts and translation errors.
+2. Approve branding and layouts with the school. Review privacy and retention, schedule cleanup, and test large classes and storage under realistic load. Photos were tested with synthetic assets only.
+3. Review the pre-existing leave regression separately and run a signed-in staging walkthrough before seeking release approval. Keep deployment on hold.

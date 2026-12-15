@@ -21,6 +21,7 @@ if ($kid && si_consent($kid)) {
         $source='/lg_si/media.php?tool=poster&profile=1&student='.$sid;
     }
 }
+if (!$source) unset($layouts['portrait']);
 ?>
 <section class="si-box"><h2>Birthdays · next 30 days</h2><div class="si-row">
 <?php $birthdays=si_birthdays($kids,date('Y-m-d'),date('Y-m-d',strtotime('+29 days')));
@@ -32,6 +33,16 @@ foreach ($birthdays as $day=>$group) foreach ($group as $s): ?>
 <?php if (!$layouts): ?><p>Ask an authorised LG SI administrator to approve poster designs in settings.</p>
 <?php elseif ($kid && !si_consent($kid)): ?><p role="alert">Student posters are blocked until photo consent is confirmed.</p>
 <?php else: ?>
+<details class="si-box"><summary>Write a poster headline with LG SI</summary>
+<form data-writer="poster"><?php si_csrf(); ?><input type="hidden" name="student" value="<?= $sid ?>">
+<label>Occasion or creative brief<textarea name="facts" maxlength="600" placeholder="Onam celebration · warm greeting for families"></textarea></label>
+<div class="si-grid"><label>Write in<select name="language"><?php si_select(SI_LANG); ?></select></label>
+<label>Tone<select name="tone"><?php si_select(SI_TONES); ?></select></label></div>
+<label><input type="checkbox" name="safe"> My brief and headline contain no identifying details.</label>
+<button type="button" data-operation="Generate" <?= si_config('OPENAI_KEY')?'':'disabled' ?>>Suggest headline</button>
+<p role="status"><?= si_config('OPENAI_KEY')?'':'AI offline · Enter a headline manually.' ?></p>
+<label>Suggestion<input name="draft" maxlength="65"></label>
+<button type="button" data-apply-headline>Use headline in preview</button></form></details>
 <div class="si-split">
 <form method="post" class="si-box" data-poster data-brand="<?= e($settings['brand']) ?>" data-color="<?= e($settings['accent']) ?>" data-photo="<?= e($source) ?>" enctype="multipart/form-data">
 <?php si_csrf(); ?><input type="hidden" name="student" value="<?= $sid ?>">

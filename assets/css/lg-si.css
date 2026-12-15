@@ -32,3 +32,6 @@
 .si-month :is(a,span) {padding:8px 0;border-radius:9px;background:#f8f7f5;font-weight:700}
 .si-month a {background:#ffe3ef}
 .si-month small {font-size:11px}
+
+.si-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
+.si nav a[aria-current] {order:-1}

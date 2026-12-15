@@ -11,7 +11,7 @@ function si_prompt(string $tool,array $in,?array $kid): array {
         'message'=>'Write a clear, considerate school message for the chosen audience. Preserve all stated observations.',
         'photo'=>'Write an activity caption based only on supplied observations. Never infer from appearance or assume achievements.',
         'academic'=>'Draft classroom materials. Distinguish proposed activities from observations. Only teacher evidence may support an individual comment.',
-        'poster'=>'Write a brief school poster headline and one supporting line. Use [Child] instead of names.'
+        'poster'=>'Return one school poster headline of up to 65 characters. Omit all names.'
     ];
     si_check(isset($goals[$tool]),'This feature cannot generate text.');
     $brief=[];

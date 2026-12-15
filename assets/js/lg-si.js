@@ -2,6 +2,7 @@
 for (const form of document.querySelectorAll('.si [data-writer]')) {
     const status = form.querySelector('[role=status]');
     const buttons = [...form.querySelectorAll('[data-operation]')];
+    if(form.dataset.writer==='poster') form.onsubmit = e=>e.preventDefault();
     for (const button of buttons) button.onclick = async () => {
         const data = new FormData(form);
         if (!data.get('safe') || !data.get('facts')?.trim()) {
@@ -21,7 +22,7 @@ for (const form of document.querySelectorAll('.si [data-writer]')) {
             const result = await response.json();
             if (!response.ok || !result.text) throw Error(result.error || 'Please retry.');
             if (target.value !== before) throw Error('Your edits were kept. Try again when you finish editing.');
-            target.value = result.text;
+            target.value = form.dataset.writer === 'poster' ? result.text.slice(0,65) : result.text;
             target.dispatchEvent(new Event('input',{bubbles:true}));
             status.textContent = 'Ready for review. Check the facts and wording before approval.';
         } catch (error) {
@@ -45,7 +46,21 @@ document.querySelectorAll('[data-writer]').forEach(form => {
     const outline = form.querySelector('[data-outline]');
     if (outline) outline.onclick = () => {
         const field = form.elements.facts;
-        if (!field.value) field.value = form.elements.category.value + '\n• Verified facts\n• Date or time, if known\n• Next step, if any';
+        const topic = form.elements.category;
+        const prompts = {
+            'Child update':['What you observed','When it happened','Care already provided','What the family needs to know'],
+            'Daily':['What to bring or expect','Date and time','Action for families'],
+            'Events':['Occasion and date','Venue and time','What to prepare'],
+            'Administrative':['Purpose','Confirmed details','Next step or deadline'],
+            'Staff':['Task and timing','Responsibility','Handover'],
+            'Student support':['Recorded observation','Specific example','Practice suggestion'],
+            'Weekly writing':['Activity and materials','Observed participation','One detail to share']
+        };
+        const group = topic.selectedOptions[0]?.parentElement.label;
+        if (!field.value) {
+            field.value = [topic.value,...(prompts[group]||['Learning goal','Materials','Activity','Teacher observations'])].join('\n• ');
+            field.dispatchEvent(new Event('input',{bubbles:true}));
+        }
         field.focus();
     };
 });
@@ -117,6 +132,11 @@ for (const form of document.querySelectorAll('[data-poster]')) {
     }
     logo.onload=paint;photo.onload=paint;logo.src='/assets/img/logo.png';
     if (form.dataset.photo) photo.src=form.dataset.photo;
+    const suggestion=document.querySelector('[data-apply-headline]');
+    if(suggestion) suggestion.onclick=()=>{
+        const headline=suggestion.form.elements.draft.value.trim();
+        if (headline) { f.headline.value=headline; f.approved.checked=false; paint(); }
+    };
     f.layout.onchange=reset;
     form.oninput=e=>{ if(e.target!==f.approved){f.approved.checked=false;paint();} };
     form.querySelector('[data-remix]').onclick=()=>{variant++;f.approved.checked=false;paint();};

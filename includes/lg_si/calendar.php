@@ -19,9 +19,11 @@ function si_occasions(array $kids,string $from,string $through): array {
 function si_reminders(array $kids): void {
     $today=date('Y-m-d');
     $events=si_occasions($kids,$today,date('Y-m-d',strtotime('+30 days')));
+    $links=[];
     foreach ($events as $date=>$group) foreach ($group as $r) {
         if (!$r['approved'] || $r['remind']===null || si_date($date)->modify('-'.$r['remind'].' days')->format('Y-m-d')>$today) continue;
-        echo '<p class="note"><a href="?tool=events&amp;student='.(int)$r['student_id'].'&amp;month='.substr($date,0,7).'">'.
+        $links[]='<p class="note"><a href="?tool=events&amp;student='.(int)$r['student_id'].'&amp;month='.substr($date,0,7).'">'.
             e(date('j M',strtotime($date)).' · '.si_name($kids[$r['student_id']]).' · '.$r['title']).' →</a></p>';
     }
+    if ($links) echo '<details class="si-box"><summary>Upcoming reminders · '.count($links).'</summary>'.implode('',$links).'</details>';
 }
