@@ -39,6 +39,14 @@ Academic loop · Reused the private writer with nine separately switchable tasks
 
 ### Remaining release gates
 
-1. Confirm the text provider, its school data policy and billing rates. Configure the secret on a review server. Check real English, Malayalam and Manglish outputs, especially health observations, missed facts and translation errors.
+1. OpenAI selected. Confirm the school data policy and billing rates. Configure the secret on a review server. Check real English, Malayalam and Manglish outputs, especially health observations, missed facts and translation errors.
 2. Approve branding and layouts with the school. Review privacy and retention, schedule cleanup, and test large classes and storage under realistic load. Photos were tested with synthetic assets only.
 3. Review the pre-existing leave regression separately and run a signed-in staging walkthrough before seeking release approval. Keep deployment on hold.
+
+### OpenAI setup · 15 December 2026
+
+The admin view identifies OpenAI and gpt-4.1-mini. The server can now read a private key file and logs fixed labels for connection, authentication, access, quota and rate failures. No production changes.
+
+The development container reached the Chat Completions endpoint through the Cloud proxy with certificate verification enabled. An empty unauthenticated request returned HTTP 401. Local checks passed for permissions, synthetic secret storage and removal, hidden input, request filtering, the model and offline responses across all four tools and three languages.
+
+The signed-in API keys tab was unavailable to the connected browser. A Cloud-only helper at /workspace/tools/setup-lg-si accepts a restricted project key through a hidden terminal prompt, verifies a single synthetic draft and stores it outside the web root in the development container. Recreating the container loses this local setup. Account key creation and authenticated generation remain pending. No real student information was submitted.

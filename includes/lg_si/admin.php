@@ -15,7 +15,7 @@ if ($post) {
 }
 ?>
 <section class="si-box"><a href="/lg_si/access.php">Manage user access →</a>
-<p>Text service · <?= si_config('OPENAI_KEY') && function_exists('curl_init')?'Configured · see request history for availability':'Offline · server key or cURL missing' ?></p>
+<p>OpenAI · <?= e(SI_OPENAI_MODEL) ?> · <?= si_config('OPENAI_KEY') && function_exists('curl_init')?'Configured · see request history for availability':'Offline · server key or cURL missing' ?></p>
 <form method="post"><?php si_csrf(); ?>
 <div class="si-grid">
 <?php foreach (SI_FEATURES as $key=>$title): if ($key==='admin') continue; ?>

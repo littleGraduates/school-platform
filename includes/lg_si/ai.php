@@ -1,10 +1,17 @@
 <?php
 declare(strict_types=1);
+const SI_OPENAI_MODEL='gpt-4.1-mini';
+const SI_PROVIDER_ERRORS=['offline','rate','incomplete','authentication','access','quota','connection','provider'];
 const SI_LANG=['English','Malayalam','Manglish'];
 const SI_TONES=['Polite and simple','Friendly and warm','Professional','Short and direct','Gentle and reassuring'];
 const SI_OPERATIONS=['Generate','Shorten','Expand','Translate','Regenerate'];
 function si_config(string $key): string {
-    return trim((string)(getenv('LG_SI_'.$key) ?: (app_config()['lg_si'][strtolower($key)]??'')));
+    $value=getenv('LG_SI_'.$key) ?: (app_config()['lg_si'][strtolower($key)]??'');
+    if ($key==='OPENAI_KEY' && !$value) {
+        $path=getenv('LG_SI_OPENAI_KEY_FILE') ?: (app_config()['lg_si']['openai_key_file']??'');
+        if ($path && is_file($path) && is_readable($path)) $value=file_get_contents($path);
+    }
+    return trim((string)$value);
 }
 function si_prompt(string $tool,array $in,?array $kid): array {
     $goals=[
@@ -38,12 +45,26 @@ function si_provider(array $messages): array {
     $key=si_config('OPENAI_KEY');
     if (!$key || !function_exists('curl_init')) throw new RuntimeException('offline');
     $ch=curl_init('https://api.openai.com/v1/chat/completions');
-    curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>25,
+    // Optional server settings for environments with a managed outbound proxy.
+    $network=[];
+    if ($proxy=getenv('LG_SI_HTTPS_PROXY')) $network[CURLOPT_PROXY]=$proxy;
+    if ($ca=getenv('LG_SI_CA_FILE')) $network[CURLOPT_CAINFO]=$ca;
+    curl_setopt_array($ch,$network+[CURLOPT_POST=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>25,
         CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$key],
-        CURLOPT_POSTFIELDS=>json_encode(['model'=>'gpt-4.1-mini','store'=>false,'messages'=>$messages,'max_completion_tokens'=>700],JSON_THROW_ON_ERROR)]);
+        CURLOPT_POSTFIELDS=>json_encode(['model'=>SI_OPENAI_MODEL,'store'=>false,'messages'=>$messages,'max_completion_tokens'=>700],JSON_THROW_ON_ERROR)]);
     $raw=curl_exec($ch);
     $status=curl_getinfo($ch,CURLINFO_HTTP_CODE);
-    if (!$raw || $status!==200) throw new RuntimeException($status===429?'rate':'provider');
+    if ($status!==200 || $raw===false) {
+        // Only emit fixed labels. Provider messages may include parts of a credential or input.
+        $error=match ($status) {
+            0=>'connection',
+            401=>'authentication',
+            403=>'access',
+            429=>(json_decode((string)$raw,true,16)['error']['code']??'')==='insufficient_quota'?'quota':'rate',
+            default=>'provider',
+        };
+        throw new RuntimeException($error);
+    }
     $r=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
     $choice=$r['choices'][0]??[];
     if (($choice['finish_reason']??'')!=='stop' || empty($choice['message']['content']) || !empty($choice['message']['refusal'])) throw new RuntimeException('incomplete');
@@ -65,7 +86,7 @@ function si_generate(int $uid,string $feature,array $messages,?callable $send=nu
         si_query("UPDATE lg_si_log SET action='generated',tokens_in=?,tokens_out=?,cost_usd=? WHERE id=?",[$input,$output,$cost,$log]);
         return $text;
     } catch (Throwable $ex) {
-        $safe=in_array($ex->getMessage(),['offline','rate','incomplete'],true)?$ex->getMessage():'provider';
+        $safe=in_array($ex->getMessage(),SI_PROVIDER_ERRORS,true)?$ex->getMessage():'provider';
         si_query("UPDATE lg_si_log SET action='failed',detail=? WHERE id=?",[$safe,$log]);
         throw new DomainException('LG SI could not generate text. Your notes are still here. Edit manually or retry later.');
     }
