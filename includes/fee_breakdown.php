@@ -47,9 +47,11 @@ function fi_category(array $row,array $item,array $students): array {
     }
     $note=cf_normal($row['notes']);
     $schedule=$students[$row['childId']]['schedules'][CF_GROUPS['yearly']]??[];
+    if ($months=fa_tuition_months($head)) {
+        $label=$months===3?'Quarterly':'Monthly';
+        return ['Tuition',$label.(($row['group']??'')===CF_GROUPS['joining']?' at joining':'')];
+    }
     if ($head!=='') return match($head) {
-        'one month fee'=>['Tuition','Monthly'],
-        'term fees(3 months)'=>['Tuition','Quarterly'],
         'annual fee'=>isset($schedule['annualReceipts'][$row['tx']])?['Tuition','Annual']:['Needs review','Annual fee · purpose unclear'],
         'admission charge'=>['Joining','Admission'],
         'yearly starter kit'=>['Joining','Starter kit'],

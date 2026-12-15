@@ -53,12 +53,21 @@ $peak=max([1,...array_values(array_map('abs',$result['months']))]);
 <?php if (!$result['categories']): ?>
 <p><?= $month>substr($through,0,7)?'This month is beyond the report date.':'No payments recorded in this period.' ?></p>
 <?php else: ?>
+<?php if ($atEntry=$result['categories']['Tuition']['sub']['Quarterly at joining']??null): ?>
+<a class="fa-line" href="<?= e($sourceUrl) ?>&amp;month=<?= $month ?>&amp;focus=joining#joining-quarter">
+<span>Quarterly tuition at joining<small>Included in tuition · <?= count($atEntry['lines']) ?> payments</small></span>
+<b><?= fa_rupees($atEntry['total']) ?> →</b></a>
+<?php endif; ?>
 <small>Expand a category and fee item to see each child’s payment. A receipt with several items contributes only its relevant share to each line.</small>
+<?php $joiningFocus=($_GET['focus']??'')==='joining'; ?>
 <?php foreach ($result['categories'] as $category=>$group): ?>
-<details class="fi-category"><summary><?= e($category) ?><b><?= fa_rupees($group['total']) ?></b>
+<details class="fi-category" <?= $joiningFocus && $category==='Tuition'?'open':'' ?>><summary><?= e($category) ?><b><?= fa_rupees($group['total']) ?></b>
 <span class="fi-bar"><i style="width:<?= min(100,round(abs($group['total'])*100/max(1,abs($result['total'])),2)) ?>%"></i></span></summary>
-<?php foreach ($group['sub'] as $label=>$sub): ?>
-<details><summary><?= e((string)$label) ?> <small>· <?= count($sub['lines']) ?> <?= count($sub['lines'])===1?'item':'items' ?></small><b><?= fa_rupees($sub['total']) ?></b></summary>
+<?php foreach ($group['sub'] as $label=>$sub):
+    $atJoining=$category==='Tuition' && $label==='Quarterly at joining';
+    $linkedIds=array_filter(array_unique(array_column(array_column($sub['lines'],'row'),'childId')));
+?>
+<details <?= $atJoining?'id="joining-quarter"'.($joiningFocus?' open':''):'' ?>><summary><?= e((string)$label) ?> <small>· <?= $linkedIds?count($linkedIds).(count($linkedIds)===1?' child · ':' children · '):'' ?><?= count($sub['lines']) ?> <?= count($sub['lines'])===1?'item':'items' ?></small><b><?= fa_rupees($sub['total']) ?></b></summary>
 <?php foreach ($sub['lines'] as $line):
     $r=$line['row']; $id=$r['childId']; ?>
 <div class="fa-line"><div>
@@ -69,7 +78,7 @@ $peak=max([1,...array_values(array_map('abs',$result['months']))]);
 <?php elseif ($id): ?><a href="?view=account&amp;student_id=<?= $id ?>"><?= e(fa_name($children[$id])) ?></a> · <a href="?view=families&amp;family=<?= $id ?>">Family</a>
 <?php else: ?><?= e($r['payer']) ?> · Awaiting a match<?php endif; ?>
 <small><?= fa_short($r['paid']) ?> · <?= e(fa_payment_method($r['method'])) ?> · <?= e($line['label']?:($r['notes']??'')?:($r['group']??'')) ?></small>
-<?php if (empty($r['school'])): ?><small><?= e(fa_service_label($r)) ?></small><?php endif; ?>
+<?php if (empty($r['school']) && ($datesLabel=fa_service_label($r,$category))!==''): ?><small><?= e($datesLabel) ?></small><?php endif; ?>
 <a href="<?= e(fi_receipt_url($r)) ?>"><?= !empty($r['school'])?'Invoice ledger':e($r['invoice']?:'Open receipt') ?> →</a>
 </div><b><?= fa_rupees($line['amount']) ?></b></div>
 <?php endforeach; ?></details>

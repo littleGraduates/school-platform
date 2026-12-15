@@ -102,6 +102,10 @@ function cf_by_student(array $report): array {
         if (!$id) continue;
         $portion=cf_annual_item($row);
         if ($portion>0) $annual[$id][$row['tx']]=$portion;
+        if ($part=fa_joining_tuition($row)) {
+            [$months,$paid]=$part;
+            $out[$id]['joiningTuition'][$months]=($out[$id]['joiningTuition'][$months]??0)+$paid;
+        }
         $out[$id]['payments']++;
         $method=trim($row['method']??'')?:'Unspecified';
         $out[$id]['methods'][$method]=($out[$id]['methods'][$method]??0)+$row['amount'];
@@ -113,14 +117,13 @@ function cf_by_student(array $report): array {
         $s=$out[$id]['schedules'][$year]??null;
         if (!$s || $s['cycle']!=='annual' || !$s['term'] || !$s['fee'] || $s['fee']!==array_sum($receipts)
             || $s['pending']!==0 || $s['next'] || $s['review'] || $s['from'] || $s['tx']) continue;
+        $dates=fa_annual_tuition_dates($s['term']);
         foreach (array_intersect_key($report['periods']??[],$receipts) as $manual) {
-            if ($manual['from']!==$s['term'] || $manual['through']!==fa_day($s['term'],'+1 year -1 day')) continue 2;
+            if ($manual['from']!==$dates['from'] || $manual['through']!==$dates['through']) continue 2;
         }
-        // School-year coverage is independent of both receipt dates and the April FY boundary.
-        $s['from']=$s['term'];
-        $s['through']=fa_day($s['from'],'+1 year -1 day');
-        $s['renewal']=fa_day($s['through'],'+1 day');
+        $s=$dates+$s;
         $s['annualReceipts']=$receipts;
+        $out[$id]['joiningTuition'][12]=array_sum($receipts);
         $out[$id]['schedules'][$year]=$s;
     }
     return $out;
@@ -193,8 +196,14 @@ function cf_payment_patterns(array $activity,array $students): array {
         $id=$row['childId'];
         if (!$id) continue;
         if ($row['group']===CF_GROUPS['joining']) {
-            $portion=cf_annual_item($row);
-            if ($portion>0) $annual[$id]=($annual[$id]??0)+$portion;
+            $year=CF_GROUPS['yearly'];
+            $s=$students[$id]['schedules'][$year]??[];
+            if (isset($s['annualReceipts'][$row['tx']])) $annual[$id]=$s['fee'];
+            // Do not promote a partial instalment or an older cycle to a recurring rate.
+            if (($part=fa_joining_tuition($row)) && $part[1]===($s['fee']??null)
+                && $s['cycle']===($part[0]===3?'quarterly':'monthly')) {
+                $history[$year][$id][$part[1]][$row['paid']]=true;
+            }
             continue;
         }
         $history[$row['group']][$id][$row['amount']][$row['paid']]=true;

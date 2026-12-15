@@ -126,7 +126,7 @@ function fa_payment_patterns(array $activity,array $children,array $students): v
     if (!$patterns) return;
 ?>
 <details class="fa-card" id="patterns"><summary>Payment patterns by child · Yearly and Aftercare</summary>
-<p>Each child appears once per group, under their most frequent payment amount. The latest amount breaks ties. A repeated amount alone does not establish a billing cycle.</p>
+<p>Each child appears once per group, under their most frequent payment amount. Matching tuition at joining is included. The latest amount breaks ties. A repeated amount alone does not establish a billing cycle.</p>
 <?php foreach ($patterns as $group=>$buckets): ?>
 <h3><?= e($group) ?> · <?= array_sum(array_map(static fn($b)=>count($b['children']),$buckets)) ?> linked children</h3>
 <?php foreach ($buckets as $key=>$bucket):

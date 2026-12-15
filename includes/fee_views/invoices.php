@@ -84,6 +84,13 @@ ksort($months);
 <label><input type="checkbox" data-whole> <?= e($name) ?> <small><?= e($kid['grade'].' · '.$first['plan']) ?></small></label>
 <div><a href="?view=account&amp;student_id=<?= $id ?>">History</a> · <a href="<?= e(reset($items)['state']==='Needs plan'?$url:'?view=setup&student_id='.$id) ?>">Review plan →</a></div>
 </div>
+<?php $warnings=[];
+foreach ($items as $item) foreach ($item['warnings'] as $warning) $warnings[$warning['tx']]=$warning;
+foreach ($warnings as $warning): ?>
+<small class="amber"><?= e($warning['description']) ?> on <?= fa_short($warning['paid']) ?>.
+<?php if ($warning['current']): ?><a href="?view=payments&amp;student_id=<?= $id ?>#receipt-<?= hash('sha256',$warning['tx']) ?>">Check service dates before billing →</a>
+<?php else: ?>Check prior service dates before billing.<?php endif; ?></small>
+<?php endforeach; ?>
 <details <?= $focus===$id || count($preview['lines'])===1?'open':'' ?>><summary><span data-subtotal></span> · View dates</summary>
 <?php foreach ($items as $token=>$item):
     ['line'=>$line,'state'=>$state,'key'=>$charge]=$item;
@@ -92,6 +99,7 @@ ksort($months);
 <label class="fb-line" data-row data-state="<?= e($state) ?>" data-cycle-name="<?= e($cycle) ?>">
 <input type="checkbox" data-pick value="<?= $token ?>" data-value="<?= $line['amount'] ?>" data-on="<?= $line['on'] ?>">
 <span><?= e($line['label']) ?> <small><?= e(fa_charge_dates($line)?:'One-time charge') ?></small>
+<?php if ($item['warnings']): ?><small class="amber">Check tuition received at joining</small><?php endif; ?>
 <?php if ($line['detail']): ?><small><?= e($line['detail']) ?></small><?php endif; ?></span>
 <span>Bill <?= fa_short($line['on']) ?> <small>Due <?= fa_short($line['until']) ?></small></span>
 <span class="fb-tag <?= in_array($state,['Needs plan','Already covered','Plan changed'],true)?'amber':'green' ?>"><?= e($state) ?></span>

@@ -75,23 +75,45 @@ function fb_overlaps(string $key,array $line,array $periods): bool {
 function fb_coverage(string $today): array {
     $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
     $fy=cf_start($today);
-    $periods=$versions=$history=[];
+    $periods=$versions=$history=$review=[];
     foreach ([$fy,fa_day($fy,'-1 year')] as $start) {
         $report=cf_previous(db(),$scope,$start);
         if (!$report) continue;
         $versions[]=$report['id'];
-        foreach (cf_by_student($report) as $id=>$student) {
+        $students=cf_by_student($report);
+        foreach ($students as $id=>$student) {
             if ($start===$fy) $history[$id]=$student['schedules'][CF_GROUPS['yearly']]??[];
             foreach ($student['schedules']??[] as $group=>$s) if (!empty($s['from'])) $periods[$id][$group][]=$s;
         }
-        foreach (cf_payment_rows($report) as $receipt) {
-            $p=$report['periods'][$receipt['tx']]??null;
-            if (empty($p['from']) || ($p['group']===CF_GROUPS['joining'] && !fa_joining_tuition($receipt) && !cf_annual_item($receipt))) continue;
-            $group=$p['group']===CF_GROUPS['joining']?CF_GROUPS['yearly']:$p['group'];
-            $periods[$p['student']][$group][]=$p;
+        foreach (cf_fee_activity($report,$students)['rows'] as $receipt) {
+            $id=$receipt['childId'];
+            if (!$id) continue;
+            $p=$receipt['period'];
+            $group=$receipt['group'];
+            if ($group===CF_GROUPS['joining']) {
+                if (empty($receipt['tuitionMonths']) && !(cf_annual_item($receipt) && isset($report['periods'][$receipt['tx']]))) continue;
+                $group=CF_GROUPS['yearly'];
+                if (empty($p['from']) || !empty($p['suggested'])) {
+                    // An item identifies tuition received, not its exact dates.
+                    if (!empty($receipt['tuitionMonths']) && ($start===$fy || !empty($p['from']))) {
+                        $review[$id][]=['period'=>$p,'tx'=>$receipt['tx'],'paid'=>$receipt['paid'],
+                            'description'=>fa_joining_label($receipt),'current'=>$start===$fy];
+                    }
+                    continue;
+                }
+            }
+            if (!empty($p['from']) && empty($p['suggested'])) $periods[$id][$group][]=$p;
         }
     }
-    return [$periods,$versions,$history];
+    return [$periods,$versions,$history,$review];
+}
+
+function fb_joining_warnings(string $key,array $line,array $reviews): array {
+    if (!str_starts_with($key,'school-') || empty($line['from'])) return [];
+    return array_values(array_filter($reviews,static function($r) use($line) {
+        $p=$r['period'];
+        return empty($p['from']) || ($p['from']<=$line['through'] && $p['through']>=$line['from']);
+    }));
 }
 
 // Offer an unconfirmed preview only where a published tuition rate matches.
@@ -128,7 +150,7 @@ function fb_preview(array $options,string $today,array $children,string $secret)
         $id=(int)$d['student_id'];
         if (!isset($ledger[$id][$d['item_key']])) $drafts[$id][$d['item_key']]=$d;
     }
-    [$periods,$versions,$history]=fb_coverage($today);
+    [$periods,$versions,$history,$review]=fb_coverage($today);
     $lines=$empty=[];
     $count=0;
     foreach ($children as $id=>$child) {
@@ -143,7 +165,9 @@ function fb_preview(array $options,string $today,array $children,string $secret)
             $match=$template==='match';
             $choice=$match?fb_match($templates,$history[$id]??[],$defaults):$templates[$template];
             $start=$from;
-            if ($match && !empty($history[$id]['through'])) $start=max($start,fa_day($history[$id]['through'],'+1 day'));
+            if ($match && !empty($history[$id]['through'])) {
+                $start=max($start,$history[$id]['renewal']??fa_day($history[$id]['through'],'+1 day'));
+            }
             if ($choice && $start<=$through) {
                 $a=fp_agreement($choice['version'],$choice['options']+['start'=>$start],$today);
             }
@@ -167,8 +191,9 @@ function fb_preview(array $options,string $today,array $children,string $secret)
             elseif ($saved && ($charges[$key]??null)!==$line) $state='Plan changed';
             elseif ($saved) $state=$line['on']<=$today?'Ready to issue':'Scheduled';
             if (fb_overlaps($key,$line,$periods[$id]??[])) $state='Already covered';
+            $warnings=$state==='Already covered'?[]:fb_joining_warnings($key,$line,$review[$id]??[]);
             $token=hash_hmac('sha256',fa_json([$today,$id,$key,$record['revision']??0,$draftId,$line,$state,$versions]),$secret);
-            $lines[$id][$token]=compact('key','line','draftId','state');
+            $lines[$id][$token]=compact('key','line','draftId','state','warnings');
             $added++;
         }
         if (!$added && !$saved) $empty[$id]=$active?'No new charges in range':'Choose a published plan to preview';

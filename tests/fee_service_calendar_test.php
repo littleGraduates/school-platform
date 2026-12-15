@@ -61,9 +61,9 @@ foreach (['2026-05-10'=>3312676,'2026-06-10'=>2561348,'2026-07-15'=>840976] as $
 $account=cf_by_student($annual)[1];
 $paidYear=$account['schedules'][$year];
 $calendar=fa_service_events($annual,$annual['rows'],$account,$annual['end']);
-if ($paidYear['from']!=='2026-06-01' || $paidYear['through']!=='2027-05-31' || $paidYear['renewal']!=='2027-06-01'
+if ($paidYear['from']!=='2026-06-01' || $paidYear['through']!=='2027-03-31' || $paidYear['renewal']!=='2027-06-01'
     || $account['payments']!==3 || $account['received']!==7865000 || count($calendar[0]['parts'])!==3
-    || array_sum($calendar[0]['parts'])!==6715000 || $calendar[0]['end']!=='2027-05' || $calendar[1]['start']!=='2027-06'
+    || array_sum($calendar[0]['parts'])!==6715000 || $calendar[0]['end']!=='2027-03' || $calendar[1]['start']!=='2027-06'
     || cf_next_requests([$account],$annual['end'],$annual['end'])) throw new RuntimeException('Annual coverage');
 foreach (['partial','separate child','manual','quarterly','unverified','pending'] as $case) {
     $changed=$annual;
@@ -78,18 +78,15 @@ foreach (['partial','separate child','manual','quarterly','unverified','pending'
     if (cf_by_student($changed)[1]['schedules'][$year]['through']) throw new RuntimeException($case);
 }
 echo "Split annual tuition, item separation, school-year boundary and manual precedence OK\n";
-$terms=cf_prepaid_terms($annual,[1=>true],'2027-04-01');
-if (array_keys($terms)!==[1] || isset($terms[1]['annualReceipts']) ||
-    cf_prepaid_terms($annual,[],'2027-05-01') || cf_prepaid_terms($annual,[1=>true],'2027-07-01')) {
-    throw new RuntimeException('Previous FY scope');
-}
 $newFY=['start'=>'2027-04-01','end'=>'2027-04-10','rows'=>[]];
-ob_start();
-fa_service_calendar($newFY,[1=>true],1,['prepaid'=>$terms[1]],$newFY['end']);
-$carried=ob_get_clean();
-if (!str_contains($carried,'31 May 2027') || str_contains($carried,'Open receipt') ||
-    cf_fee_activity($newFY,[1=>true])['received']!==0) throw new RuntimeException('April double count');
-echo "April rollover preserves coverage with zero current-year collections OK\n";
+if (cf_prepaid_terms($annual,[1=>true],'2027-04-01') || cf_prepaid_terms($annual,[1=>true],'2027-05-01')
+    || cf_fee_activity($newFY,[1=>true])['received']!==0 || fa_annual_tuition_dates('2026-05-12')['from']!=='2026-06-01') {
+    throw new RuntimeException('Summer months excluded from annual tuition');
+}
+$estimate=['next'=>0,'review'=>'2027-04-01','estimate'=>6715000,'cycle'=>'annual']+$schedule;
+$events=fa_service_events($annual,[],['schedules'=>[$year=>$estimate]],$annual['end']);
+if ($events[0]['start']!=='2027-06' || $events[0]['end']!=='2028-03') throw new RuntimeException('Annual forecast');
+echo "Annual tuition stops in March without April or May carryover\n";
 
 $payments=[
     ['paid'=>'2026-05-31','amount'=>15000],
@@ -109,7 +106,7 @@ $kids=[1=>['first_name'=>'Student','last_name'=>'One']];
 ob_start();
 fa_service_calendar($annual,$kids,1,$account,'2026-12-15');
 $html=ob_get_clean();
-foreach (['Jun 2026 – May 2027','grid-column:span 12','June 2026','8 Jun 2026 – 14 Jun 2026','₹34,023.24'] as $text) {
+foreach (['Jun 2026 – May 2027','grid-column:span 10','June 2026','8 Jun 2026 – 14 Jun 2026','₹34,023.24'] as $text) {
     if (!str_contains($html,$text)) throw new RuntimeException('Year layout '.$text);
 }
 $_GET=['range'=>'year','cal_month'=>'2026-06','cal_day'=>'2026-06-10'];
@@ -132,7 +129,7 @@ $render=static function(array $query) use($annual,$kids,$account): string {
 $default=$render([]);
 foreach (['School year · Jun 2026 – May 2027 · Renewal Jun 2027',
     'aria-current="true">School year','aria-label="June 2027 · Renewal"',
-    'Annual renewal review','grid-column:span 12','₹34,023.24</strong> received · 2 payments'] as $text) {
+    'Annual renewal review','grid-column:span 10','₹34,023.24</strong> received · 2 payments'] as $text) {
     if (!str_contains($default,$text)) throw new RuntimeException('Default school calendar '.$text);
 }
 $renew=$render(['cal_month'=>'2027-06']);
@@ -164,7 +161,7 @@ $sample['rows']=[
     $payment,
     ['tx'=>'part1','paid'=>'2026-09-02','amount'=>1500000]+$payment,
     ['tx'=>'care','paid'=>'2026-10-30','group'=>$care,'notes'=>'Nov 26 Aftercare']+$payment,
-    ['tx'=>'kit','group'=>CF_GROUPS['joining'],'items'=>[['label'=>'Yearly Starter Kit','amount'=>650000]]]+$payment,
+    ['tx'=>'kit','amount'=>650000,'group'=>CF_GROUPS['joining'],'items'=>[['label'=>'Yearly Starter Kit','amount'=>650000]]]+$payment,
     ['tx'=>'visit','group'=>$care,'notes'=>'Aug 7 friday']+$payment,
 ];
 $original=$sample;
@@ -189,7 +186,44 @@ $byTx=array_column(cf_fee_activity($sample,[1=>true])['rows'],null,'tx');
 if ($byTx['2026-07-29']['period']['from']!=='2026-08-01' || $byTx['2026-09-02']['period']['through']!=='2026-09-30'
     || $byTx['2026-11-02']['period']) throw new RuntimeException('Missing month must stay empty');
 $annualRows=cf_fee_activity($annual,[1=>true])['rows'];
-if (array_column(array_column($annualRows,'period'),'through')!==array_fill(0,3,'2027-05-31')
-    || count(fa_service_events($annual,$annualRows,$account,$annual['end']))!==5) throw new RuntimeException('Duplicate annual coverage');
+if (array_column(array_column($annualRows,'period'),'through')!==array_fill(0,3,'2027-03-31')
+    || count(fa_service_events($annual,$annualRows,$account,$annual['end']))!==3) throw new RuntimeException('Duplicate annual coverage');
 if (fa_charge_service('day-2026-11-14',['on'=>'2026-11-12'])['from']!=='2026-11-14') throw new RuntimeException('Booking date');
 echo "Receipt dates, splits, manual overrides and service ranges OK\n";
+
+// A fee head establishes what was received even if dates, schedule and rate
+// are missing. Never repeat the receipt total on individual service rows.
+require_once __DIR__.'/../includes/fee_breakdown.php';
+$entry=['group'=>CF_GROUPS['joining'],'paid'=>'2026-09-10','amount'=>3927700,'tx'=>'combined','notes'=>'','items'=>[
+    ['label'=>'Term Fees (3 months)','amount'=>2027700],
+    ['label'=>'Yearly Starter Kit','amount'=>650000],
+    ['label'=>'Annual Resource Renewal','amount'=>500000],
+    ['label'=>'Admission Charge','amount'=>750000]
+]]+$payment;
+$mixed=['start'=>$report['start'],'end'=>$report['end'],'rows'=>[$entry],
+    'people'=>['a'=>['student'=>1,'name'=>'Test','received'=>$entry['amount'],'groups'=>[CF_GROUPS['joining']]]]];
+$student=cf_by_student($mixed)[1];
+$activity=cf_fee_activity($mixed,[1=>true]);
+$entryRow=$activity['rows'][0];
+$events=array_column(fa_service_events($mixed,[$entryRow],$student,$mixed['end']),null,'kind');
+$breakdown=fi_breakdown([$entryRow],[1=>$student],'');
+if ($entryRow['period'] || $student['joiningTuition'][3]!==2027700 ||
+    $breakdown['categories']['Tuition']['sub']['Quarterly at joining']['total']!==2027700 ||
+    $breakdown['total']!==3927700 || array_sum(array_column($breakdown['categories'],'total'))!==3927700 ||
+    $events['School fee']['state']!=='check' || !str_contains($events['School fee']['detail'],'₹20,277') ||
+    !str_contains($events['Joining']['detail'],'₹14,000') || !str_contains($events['Renewal']['detail'],'₹5,000') ||
+    str_contains(fa_service_label($entryRow,'Tuition'),'valid from') ||
+    str_contains(fa_service_label($entryRow,'Resources'),'Tuition')) throw new RuntimeException('Mixed joining receipt');
+$mixed['periods']['combined']=['from'=>'2026-09-12','through'=>'2026-11-30'];
+$confirmed=cf_fee_activity($mixed,[1=>true])['rows'];
+$events=array_column(fa_service_events($mixed,$confirmed,$student,$mixed['end']),null,'kind');
+if ($events['School fee']['state']!=='paid' || $events['School fee']['end']!=='2026-11'
+    || $events['Joining']['end']!=='2027-09' || $events['Renewal']['end']!=='2027-09'
+    || fa_joining_tuition(['amount'=>100]+$entry)!==null) throw new RuntimeException('Joining tuition independent of validity');
+$mixed['rows']=[];
+unset($mixed['periods']);
+foreach (['first'=>1167235,'second'=>1112765] as $tx=>$part) {
+    $mixed['rows'][]=['tx'=>$tx,'amount'=>$part,'items'=>[['label'=>'Term Fees(3 months)','amount'=>$part]]]+$entry;
+}
+if (cf_by_student($mixed)[1]['joiningTuition'][3]!==2280000) throw new RuntimeException('Split quarter');
+echo "Fee-head tuition, category amounts, undated and split receipts OK\n";
