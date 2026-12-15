@@ -145,6 +145,17 @@ function fa_split(array $input,array $bill): array {
     fa_check($total > 0 && array_sum($split)===$total,'The split must match the amount received.');
     return $split;
 }
+// Billing day, booking day and service start need not coincide.
+function fa_charge_service(string $key,array $row): array {
+    if (preg_match('/^day-(\d{4}-\d{2}-\d{2})$/D',$key,$m)) return ['from'=>$m[1],'through'=>$m[1]];
+    if (isset($row['serviceFrom'],$row['serviceThrough'])) return ['from'=>$row['serviceFrom'],'through'=>$row['serviceThrough']];
+    if ($row['through']) return ['from'=>$row['on'],'through'=>$row['through']];
+    if (preg_match('/^(care|ukg)-\d{4}-\d{2}$/D',$key)) return ['from'=>$row['on'],'through'=>fa_day($row['on'],'last day of this month')];
+    return [];
+}
+function fa_charge_dates(array $line): string {
+    return isset($line['from'],$line['through'])?'Service from '.fa_short($line['from']).' through '.fa_short($line['through']):'';
+}
 function fa_receipt(array $student,array $user,array $input,array $split,string $today,array $bill,array $ledger,array $a): int {
     $date = $input['date'];
     $method = $input['method'];
@@ -163,7 +174,7 @@ function fa_receipt(array $student,array $user,array $input,array $split,string 
     $lines = [];
     foreach ($split as $key=>$value) {
         $row=$bill['rows'][$key];
-        $lines[]=['label'=>$row['label'],'value'=>abs($value),'left'=>$value<0?0:max(0,$row['left']-$value),'by'=>$row['until']];
+        $lines[]=['label'=>$row['label'],'value'=>abs($value),'left'=>$value<0?0:max(0,$row['left']-$value),'by'=>$row['until']]+fa_charge_service($key,$row);
         $ledger[$key]['paid']=fa_decimal((int)round(100*(float)($ledger[$key]['paid']??0))+$value);
     }
     $after=fa_bill($a,$today,$ledger);

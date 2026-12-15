@@ -65,13 +65,17 @@ function fp_schedule(array $a,string $end): array {
             if ($annual) $detail='Yearly on joining anniversary';
             $last=$m->modify("+$step months -1 day");
             $label=$item['label'].' · '.$m->format('M Y').($step===3?' – '.$last->format('M Y'):'');
+            $serviceFrom=$annual?$on:max($start,$ym.'-01');
+            $serviceThrough=$annual?fa_day($on,'+1 year -1 day'):$last->format('Y-m-d');
             $rows[$prefix.'-'.$ym]=fa_charge($label,$on,$amount,$detail,$grace,$prefix==='school'?$last->format('Y-m-d'):'')
-                +['recurring'=>true,'periodEnd'=>$annual?'':$last->format('Y-m-d')];
+                +compact('serviceFrom','serviceThrough')+['recurring'=>true,'periodEnd'=>$annual?'':$last->format('Y-m-d')];
         }
     }
     for ($m=fa_date($first);$m->format('Y-m-d')<=$end;$m=$m->modify('+1 month')) {
         $row=fa_care_month($a,$m->format('Y-m-d'));
         if (!$row['amount'] && !str_contains($row['label'],'split month')) continue;
+        $row['serviceFrom']=$row['on'];
+        $row['serviceThrough']=$m->format('Y-m-t');
         $row['on']=max($row['on'],$m->format('Y-m-').sprintf('%02d',$d['dueDay']));
         $row['until']=fa_day($row['on'],"+$grace days");
         $rows['care-'.$m->format('Y-m')]=$row+['recurring'=>true];

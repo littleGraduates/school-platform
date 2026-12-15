@@ -226,7 +226,7 @@ if ($cfHistory && !isset($cfStudents[$sid]) && isset($cfFamily[$sid])): ?>
 <?php endif; ?>
 <?php if ($cfHistory && isset($cfStudents[$sid])) {
     fa_year_account($cfLatest,$cfStudents[$sid],$today);
-    fa_linked_history($cfLatest,$children,$sid,$active && $view==='account',$cfStudents[$sid]['schedules'][CF_GROUPS['yearly']]['term']??null,$admin);
+    fa_linked_history($cfLatest,$children,$sid,$active && $view==='account',$admin);
 }
 if ($active || $view==='setup') require __DIR__.'/../includes/fee_views/'.match($view) {
     'setup'=>'assignment.php', 'change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'

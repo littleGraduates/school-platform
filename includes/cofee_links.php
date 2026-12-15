@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fee_service_periods.php';
 
 // A review belongs to one CoFee identity (full label, phone and admission
 // number) in the current branch, report type and financial year. Never link
@@ -82,7 +83,7 @@ function cf_by_student(array $report): array {
         $id=$p['student'];
         if (!$id) continue;
         $out[$id]??=['received'=>0,'labels'=>[],'groups'=>[],'payments'=>0,'latest'=>null,'reviewed'=>false];
-        $out[$id]['received']+=$p['received'];
+        $out[$id]['received']+=$p['received']??0;
         $out[$id]['labels'][]=$p['name'];
         foreach ($p['schedules']??[] as $group=>$schedule) {
             $period=$report['periods'][$schedule['tx']??'']??null;
@@ -94,7 +95,7 @@ function cf_by_student(array $report): array {
             $out[$id]['schedules'][$group]=$schedule;
         }
         $out[$id]['reviewed']=$out[$id]['reviewed'] || isset($report['reviews'][$key]);
-        foreach ($p['groups'] as $g) $out[$id]['groups'][$g]=0;
+        foreach ($p['groups']??[] as $g) $out[$id]['groups'][$g]=0;
     }
     foreach (cf_payment_rows($report) as $row) {
         $id=$report['people'][$row['person']]['student'];
@@ -111,8 +112,10 @@ function cf_by_student(array $report): array {
     foreach ($annual as $id=>$receipts) {
         $s=$out[$id]['schedules'][$year]??null;
         if (!$s || $s['cycle']!=='annual' || !$s['term'] || !$s['fee'] || $s['fee']!==array_sum($receipts)
-            || $s['pending']!==0 || $s['next'] || $s['review'] || $s['from'] || $s['tx']
-            || array_intersect_key($receipts,$report['periods']??[])) continue;
+            || $s['pending']!==0 || $s['next'] || $s['review'] || $s['from'] || $s['tx']) continue;
+        foreach (array_intersect_key($report['periods']??[],$receipts) as $manual) {
+            if ($manual['from']!==$s['term'] || $manual['through']!==fa_day($s['term'],'+1 year -1 day')) continue 2;
+        }
         // School-year coverage is independent of both receipt dates and the April FY boundary.
         $s['from']=$s['term'];
         $s['through']=fa_day($s['from'],'+1 year -1 day');
@@ -176,6 +179,7 @@ function cf_fee_activity(array $report,array $enrolled,?int $studentId=null): ar
     krsort($months);
     ksort($groups);
     usort($rows,static fn($a,$b)=>[$b['paid'],$b['tx']]<=>[$a['paid'],$a['tx']]);
+    if ($rows) fa_project_periods($rows,$report,cf_by_student($report));
     return compact('received','linked','count','rows','days','months','groups');
 }
 

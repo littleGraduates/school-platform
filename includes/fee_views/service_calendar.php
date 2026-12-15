@@ -2,17 +2,6 @@
 declare(strict_types=1);
 require_once __DIR__.'/collection_calendar.php';
 
-// A named service month in a care note is useful even when the money came
-// in a different month. Leave mixed periods, day visits and adjustments alone.
-function fa_care_note_month(string $note,string $fy): ?string {
-    $note=cf_normal($note);
-    if (!preg_match('/^(?:(?:lg |full )?(?:after ?care|day ?care|afrercare)(?: payment)?[ -]+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|ocober|nov(?:ember)?|dec(?:ember)?) *(\d{2}|\d{4})?(?: (?:after ?care|noon care|daycare))?$/D',$note,$m)) return null;
-    $index=array_search($m[1]==='ocober'?'oct':substr($m[1],0,3),explode(' ','jan feb mar apr may jun jul aug sep oct nov dec'),true);
-    $year=(int)substr($fy,0,4)+($index<3?1:0);
-    if (isset($m[2]) && $m[2]!==substr((string)$year,-strlen($m[2]))) return null;
-    return sprintf('%04d-%02d',$year,$index+1);
-}
-
 function fa_service_events(array $report,array $rows,array $child,string $today): array {
     $events=[];
     $add=static function(string $kind,string $from,string $to,string $state,string $detail,?string $tx=null) use (&$events) {
@@ -42,15 +31,18 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         $period=$r['period']??null;
         if ($kind==='Joining') {
             $add($kind,$r['paid'],$r['paid'],'paid',$paid.' · Joining group receipt',$r['tx']);
-            if (!$period) continue;
+            if (!$period || isset($annual['annualReceipts'][$r['tx']]) || ($r['serviceKind']??'')==='One-time fee') continue;
             $kind='School fee';
         }
-        if (!empty($period['from'])) {
-            $range=fa_short($period['from']).' – '.fa_short($period['through']);
-            $add($kind,$period['from'],$period['through'],'paid',$range.' · '.$paid,$r['tx']);
+        if (($r['serviceKind']??'')==='One-time fee') {
+            $add('Other',$r['paid'],$r['paid'],'paid',$paid.' · One-time fee',$r['tx']);
+        } elseif (!empty($period['from'])) {
+            $suggested=!empty($period['suggested']);
+            $detail=fa_service_label($r).' · '.$paid.($suggested?' · '.$period['reason']:'');
+            $add($kind,$period['from'],$period['through'],$suggested?'suggested':'paid',$detail,$r['tx']);
         } elseif (!$period && $kind==='Care' && ($month=fa_care_note_month($note,$report['start']))) {
             $add($kind,$month,$month,'paid',$paid.' · '.$note,$r['tx']);
-        } elseif ($r['group']!==CF_GROUPS['joining']) {
+        } else {
             $add($kind,$r['paid'],$r['paid'],'check',$paid.' · Confirm service dates',$r['tx']);
         }
     }
@@ -89,8 +81,8 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
     $url=$base.'&amp;window=';
     $months=[];
     for ($i=0;$i<$length;$i++) $months[]=fa_date($first)->modify("+$i months");
-    $labels=['paid'=>'Paid','next'=>'Upcoming','estimate'=>'Estimate','check'=>'Check'];
-    $marks=['paid'=>'✓','next'=>'→','estimate'=>'≈','check'=>'?'];
+    $labels=['paid'=>'Paid','suggested'=>'Suggested dates','next'=>'Upcoming','estimate'=>'Estimate','check'=>'Review'];
+    $marks=['paid'=>'✓','suggested'=>'~','next'=>'→','estimate'=>'≈','check'=>'!'];
 ?>
 <section class="fa-card fc" id="fee-calendar">
 <div class="fa-head">
@@ -115,7 +107,8 @@ if (isset($annual['annualReceipts'])): ?>
 ?>
 <a href="<?= $base ?>&amp;cal_month=<?= $key ?>#collections-calendar" aria-label="<?= $month->format('F Y').($renewal?' · Renewal':'') ?>" <?= $renewal?'class="fc-renewal"':'' ?> <?= $key===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?><?php if ($renewal): ?><small><?= $month->format('Y') ?></small><?php endif; ?></a>
 <?php endforeach; ?>
-<?php foreach (['School fee','Care','Saturday','Joining'] as $kind):
+<?php foreach (['School fee','Care','Saturday','Joining','Other'] as $kind):
+    if ($kind==='Other' && !in_array($kind,array_column($events,'kind'),true)) continue;
     $cells=[];
     foreach ($months as $month) {
         $key=$month->format('Y-m');
@@ -139,7 +132,7 @@ if (isset($annual['annualReceipts'])): ?>
 ?>
 <button type="button" style="grid-column:span <?= $span ?>" data-fee-cell="<?= e($title) ?>" aria-pressed="false" aria-label="<?= e($title.' · '.implode(', ',array_map(static fn($state)=>$labels[$state],$states))) ?>">
 <?php foreach ($states as $state): ?>
-<span class="fc-<?= $state ?>"><?= $marks[$state] ?><?php if ($span>1): ?> <em><?= $labels[$state] ?></em><?php endif; ?></span>
+<span class="fc-<?= $state ?>"><?= $marks[$state] ?><?php if ($span>1): ?> <em><?= $state==='suggested'?'Suggested':$labels[$state] ?></em><?php endif; ?></span>
 <?php endforeach; ?>
 </button>
 <template><?php foreach ($ids as $id): $event=$events[$id]; ?>
@@ -153,7 +146,7 @@ if (isset($annual['annualReceipts'])): ?>
 </div></div>
 <div class="fc-key"><?php foreach ($labels as $state=>$label): ?><span><b class="fc-<?= $state ?>"><?= $marks[$state] ?></b> <?= $label ?></span><?php endforeach; ?></div>
 <div class="fc-detail" aria-live="polite" hidden></div>
-<small>Select a month for daily payments or a coloured period for coverage. Orange marks a review or a receipt with unknown dates. Blank months don’t imply dues.</small>
+<small>Select a period to see receipts and service dates. Stripes show suggested dates. Orange marks reviews or payments shown by receipt date only. Blank months don’t imply dues.</small>
 </section>
 <?php
     if (isset($report['id'])) fa_cash_calendar($report,$rows,[$sid=>$child],$children,$sid,$today,$term);

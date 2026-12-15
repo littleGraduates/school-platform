@@ -69,6 +69,7 @@ $peak=max([1,...array_values(array_map('abs',$result['months']))]);
 <?php elseif ($id): ?><a href="?view=account&amp;student_id=<?= $id ?>"><?= e(fa_name($children[$id])) ?></a> · <a href="?view=families&amp;family=<?= $id ?>">Family</a>
 <?php else: ?><?= e($r['payer']) ?> · Awaiting a match<?php endif; ?>
 <small><?= fa_short($r['paid']) ?> · <?= e(fa_payment_method($r['method'])) ?> · <?= e($line['label']?:($r['notes']??'')?:($r['group']??'')) ?></small>
+<?php if (empty($r['school'])): ?><small><?= e(fa_service_label($r)) ?></small><?php endif; ?>
 <a href="<?= e(fi_receipt_url($r)) ?>"><?= !empty($r['school'])?'Invoice ledger':e($r['invoice']?:'Open receipt') ?> →</a>
 </div><b><?= fa_rupees($line['amount']) ?></b></div>
 <?php endforeach; ?></details>

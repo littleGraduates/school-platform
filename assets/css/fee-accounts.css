@@ -296,6 +296,7 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 .fc-grid button>span,.fc-key b {display:flex;justify-content:center;align-items:center;border-radius:7px;font-size:15px;font-weight:750;flex:1}
 .fc-grid em {font-style:normal;font-size:12px;margin-left:6px}
 .fc-paid {background:#cdf3e3;color:#056348}
+.fc-suggested {background:repeating-linear-gradient(135deg,#e6f7ee,#e6f7ee 5px,#d4f0e3 5px,#d4f0e3 10px);color:#065b42;border:1px dashed #459974}
 .fc-check {background:#ffebcd;color:#8c4600}
 .fc-next {background:#d7e8ff;color:#124eac}
 .fc-estimate {background:#eef6ff;color:#164fa5;border:1px dashed #5589d5}
