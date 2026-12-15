@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/../includes/lg_si/bootstrap.php';
 require_once __DIR__.'/../includes/lg_si/ai.php';
+require_once __DIR__.'/../includes/lg_si/media.php';
 $pageTitle='LG SI';
 $home='/lg_si/index.php';
 $parts=__DIR__.'/../includes/lg_si/';

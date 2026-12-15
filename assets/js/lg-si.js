@@ -46,3 +46,88 @@ document.querySelectorAll('[data-writer]').forEach(form => {
         field.focus();
     };
 });
+for (const b of document.querySelectorAll('[data-confirm-delete]')) b.onclick = () => confirm('Delete this private image?');
+for (const form of document.querySelectorAll('[data-poster]')) {
+    const f = form.elements, canvas = document.querySelector('.si canvas');
+    const ctx = canvas.getContext('2d'), status = form.querySelector('[role=status]');
+    const save = form.querySelector('[type=submit]');
+    const logo = new Image(), photo = new Image();
+    const colors = ['#ffb844','#ff7674','#17847a','#8f77d9',form.dataset.color];
+    let variant = 0;
+    function circle(x,y,r,color) {
+        ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    }
+    function picture(img,x,y,size) {
+        const side = Math.min(img.naturalWidth,img.naturalHeight);
+        ctx.save();circle(x,y,size/2,'#fff');ctx.clip();
+        ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,x-size/2,y-size/2,size,size);
+        ctx.restore();
+    }
+    function type(text,y,size,color) {
+        if (!text) return;
+        ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.font='800 '+size+'px "Plus Jakarta Sans", sans-serif';
+        const rows=[''];
+        for (const word of text.split(/\s+/)) {
+            let row=rows.length-1;
+            if(rows[row] && ctx.measureText(rows[row]+' '+word).width>890 && row===0) rows.push(word);
+            else rows[row]=(rows[row]+' '+word).trim();
+        }
+        rows.forEach((line,i)=>ctx.fillText(line,540,y+(i-(rows.length-1)/2)*size*1.05,890));
+    }
+    function paint(){
+        save.disabled=true;
+        if (!logo.naturalWidth || !f.layout.value) {status.textContent='Check the logo and available designs.';return;}
+        const h=canvas.height=Number(f.format.value), accent=form.dataset.color;
+        const usePhoto=f.with_photo?.checked;
+        const n=variant+f.layout.selectedIndex;
+        ctx.fillStyle=['#fff6e9','#fdf1f6','#e8f8f3'][n%3];ctx.fillRect(0,0,1080,h);
+        for (let i=0;i<24;i++) {
+            const y=(i*127+n*51)%h;
+            circle(i%2?1080:0,y,22+(i*43+n*9)%92,colors[(i+n)%5]);
+        }
+        for(let i=0;i<46;i++){
+            const x=(i*307+n*71)%1080,y=(i*199+n*33)%h;
+            if(x>150&&x<930&&y>100&&y<h-100) continue;
+            ctx.save();ctx.translate(x,y);ctx.rotate(i+n);ctx.fillStyle=colors[(i+2+n)%5];ctx.fillRect(-6,-12,12,24);ctx.restore();
+        }
+        const w=Math.min(300,110*logo.width/logo.height);
+        ctx.drawImage(logo,540-w/2,h*.081-w*logo.height/logo.width/2,w,w*logo.height/logo.width);
+        if (usePhoto) {
+            if (!photo.naturalWidth) {status.textContent='Photo unavailable. Switch off photo use to continue.';return;}
+            circle(540,h*.34,h*.163,accent);picture(photo,540,h*.34,h*.31);
+        } else {
+            for(let i=0;i<10;i++) circle(540+Math.cos(i*Math.PI/5)*80,h*.315+Math.sin(i*Math.PI/5)*80,40,colors[(n+1)%5]);
+            circle(540,h*.315,68,'#ffd663');
+            circle(519,h*.306,7,'#322335');circle(561,h*.306,7,'#322335');
+            ctx.strokeStyle='#322335';ctx.lineWidth=5;ctx.beginPath();ctx.arc(540,h*.32,24,.2,Math.PI-.2);ctx.stroke();
+        }
+        type(f.headline.value,h*.577,66,accent);
+        type(f.subject.value,h*.715,75,'#282344');
+        type(f.subtitle.value,h*.826,36,'#464163');
+        type(form.dataset.brand,h*.933,30,accent);
+        status.textContent='';save.disabled=false;
+    }
+    function reset(){
+        f.headline.value=f.layout.value==='portrait'?'Happy Birthday':f.layout.selectedOptions[0]?.textContent||'';
+        paint();
+    }
+    logo.onload=paint;photo.onload=paint;logo.src='/assets/img/logo.png';
+    if (form.dataset.photo) photo.src=form.dataset.photo;
+    f.layout.onchange=reset;
+    form.oninput=e=>{ if(e.target!==f.approved){f.approved.checked=false;paint();} };
+    form.querySelector('[data-remix]').onclick=()=>{variant++;f.approved.checked=false;paint();};
+    form.onsubmit=async e=>{
+        e.preventDefault();
+        const data=new FormData(form);
+        save.disabled=true;
+        try {
+            const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
+            data.set('poster',image,'poster.jpg');
+            const r=await fetch(location.href,{method:'POST',body:data});
+            if(!r.ok || !r.redirected || !r.url.includes('/lg_si/index.php')) throw Error();
+            location.assign(r.url);
+        }catch {status.textContent='Could not save. Check your access, consent and image size.';save.disabled=false;}
+    };
+    reset();
+}
