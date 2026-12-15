@@ -18,7 +18,7 @@ $paidDays=$cfLatest?cf_fee_activity($cfLatest,$children)['days']:[];
 <a class="fa-btn" aria-label="Next month" href="?view=care&amp;day=<?= $first->modify('+1 month')->format('Y-m-d') ?>">›</a>
 </div></div>
 <div class="fp-legend"><span class="included">Weekday care</span><span class="settled">Bookings paid</span><span class="owed">Balance left</span><span class="closed">Closed</span></div>
-<?php if ($paidDays): ?><small>CoFee amounts show all payments received that day. Select a date for details.</small><?php endif; ?>
+<?php if ($paidDays): ?><small>Daily totals show payments received that day. Select a date for details.</small><?php endif; ?>
 <div class="fa-calendar">
 <?php foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $dow) echo '<b>'.$dow.'</b>';
 for ($i=1;$i<=(int)$first->format('t');$i++):
@@ -45,10 +45,10 @@ for ($i=1;$i<=(int)$first->format('t');$i++):
 </section>
 <section class="fa-card"><h2>Register · <?= fa_date($day)->format('D j M') ?></h2>
 <?php if (isset($requestDays[$day])): ?>
-<a class="fa-line" href="?view=children&amp;filter=upcoming"><span>Upcoming CoFee requests · <?= count($requestDays[$day]) ?></span><b><?= fa_rupees(array_sum($requestDays[$day])) ?> →</b></a>
+<a class="fa-line" href="?view=children&amp;filter=upcoming"><span>Upcoming requests · <?= count($requestDays[$day]) ?></span><b><?= fa_rupees(array_sum($requestDays[$day])) ?> →</b></a>
 <?php endif; ?>
 <?php if (isset($paidDays[$day])): ?>
-<a class="fa-line" href="?view=collect&amp;paid_day=<?= e($day) ?>"><span>CoFee payments received</span><b><?= fa_rupees($paidDays[$day]) ?> →</b></a>
+<a class="fa-line" href="?view=collect&amp;paid_day=<?= e($day) ?>"><span>Payments received</span><b><?= fa_rupees($paidDays[$day]) ?> →</b></a>
 <?php endif; ?>
 <?php if ($closure=fa_closed($day,$closed)): ?><p><?= e($closure) ?> · Closed</p>
 <?php else: ?>

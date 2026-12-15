@@ -74,14 +74,12 @@ require __DIR__ . '/../includes/header.php';
                 <button class="btn" type="button" data-fees-copy hidden>Copy link</button><p id="feesCalculatorCopyStatus" class="fees-hub-copy-status" role="status" aria-live="polite">Select the link to copy it manually.</p>
             </section>
             <section class="fees-hub-panel fees-hub-tools" aria-labelledby="fees-tools-heading">
-                <h2 id="fees-tools-heading">Guides and enrolment</h2>
+                <h2 id="fees-tools-heading">Guides and settings</h2>
                 <?php if (user_has_module($user,'students')): ?>
                 <a href="/fees/?view=children"><span><strong>Child fee accounts</strong><small>Use the enrolled child’s agreed plan, bookings, receipts and statement.</small></span><span aria-hidden="true">›</span></a>
                 <?php if ($user['role']==='admin'): ?><a href="/fees/?view=plans&amp;source=calculator"><span><strong>Create a rate card</strong><small>Review calculator settings and save a plan for new accounts.</small></span><span aria-hidden="true">›</span></a><?php endif; ?>
                 <?php endif; ?>
                 <a href="/fees/guide.php"><span><strong>Parent Fee Guide</strong><small>Create a personalised payment schedule and downloadable PDF.</small></span><span aria-hidden="true">›</span></a>
-                <a href="/fees/cofee_enroll.php"><span><strong>CoFee Enrollment Wizard</strong><small>Choose the right groups, amounts and dates for a child.</small></span><span aria-hidden="true">›</span></a>
-                <a href="/fees/cofee_admin_guide.php"><span><strong>CoFee Admin Guide</strong><small>Steps for groups, members, care add-ons and plan changes.</small></span><span aria-hidden="true">›</span></a>
                 <?php if ($user['role'] === 'admin'): ?><a href="/fees/config.php"><span><strong>Fee Configuration</strong><small>Edit the rates and payment terms used by these tools.</small></span><span aria-hidden="true">›</span></a><?php endif; ?>
             </section>
         </aside>

@@ -154,7 +154,7 @@ function fa_receipt(array $student,array $user,array $input,array $split,string 
     if ($method==='cofee') {
         $exists=fa_query("SELECT 1 FROM fee_payments p JOIN fee_invoices i ON i.id=p.invoice_id
             WHERE i.student_id=? AND p.method='cofee' AND p.reference_no=? LIMIT 1 FOR UPDATE",[$student['id'],$ref])->fetchColumn();
-        fa_check(!$exists,'This CoFee reference was already recorded for this child.');
+        fa_check(!$exists,'This online payment reference was already recorded for this child.');
     }
     $id = (int)$student['id'];
     $uid = (int)$user['id'];

@@ -58,7 +58,7 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         if ($s['asOf']!==$report['end']) continue;
         $kind=$group===CF_GROUPS['aftercare']?'Care':($group===CF_GROUPS['joining']?'Joining':'School fee');
         if ($s['next'] && $s['request']>=$today) {
-            $add($kind,$s['request'],$s['request'],'next','CoFee request on '.fa_short($s['request']).' · '.fa_rupees($s['next']));
+            $add($kind,$s['request'],$s['request'],'next','Payment request on '.fa_short($s['request']).' · '.fa_rupees($s['next']));
         } elseif (!$s['next'] && $s['review']) {
             $date=$s['review'];
             if ($s['estimate'] && substr($date,0,7)>=substr($today,0,7)) {

@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli') exit;
 require_once __DIR__.'/../includes/functions.php';
 require_once __DIR__.'/../includes/fee_families.php';
-require_once __DIR__.'/../includes/fee_breakdown.php';
+require_once __DIR__.'/../includes/money_summary.php';
 require_once __DIR__.'/../includes/fee_views/helpers.php';
 
 function db(): PDO { return $GLOBALS['pdo']; }
@@ -32,6 +32,7 @@ $pdo->exec("CREATE TABLE fee_family_events(id INTEGER PRIMARY KEY,branch_key TEX
         (3,'2026-08-01','cash',-10,1),(4,'2026-08-02','cash',80,2),(5,'2026-06-01','upi',200,3);
     INSERT INTO fee_account_events VALUES (1,'payment'),(2,'refund'),(3,'credit');
     INSERT INTO fee_account_entries VALUES (1,1),(2,1),(3,2),(4,3)");
+checkInsight(fa_rupees(123456789)==='₹12,34,567.89' && fa_rupees(-105)==='−₹1.05' && fa_rupees(100000)==='₹1,000','Indian amount formatting');
 $fy='2026-04-01';
 $today='2026-12-15';
 $scope=cf_collection_scope('Example');
@@ -129,6 +130,24 @@ checkInsight(str_contains($index,'Guardian &lt;') && !str_contains($index,'Guard
 checkInsight(str_contains(fi_render_test('families',['family'=>4]),'65.55'),'Show saved allocation');
 checkInsight(str_contains(fi_render_test('breakdown',['month'=>'2026-12']),'View split') && str_contains(fi_render_test('breakdown',['month'=>'2026-12']),'Saturday'),'Care drilldown');
 checkInsight(str_contains(fi_render_test('breakdown',['source'=>'school']),'290.51'),'School ledger net');
+foreach ([$index,fi_render_test('families',['family'=>3]),fi_render_test('breakdown',[])] as $page) {
+    checkInsight(stripos(strip_tags($page),'cofee')===false,'Provider name leaked into everyday views');
+}
+checkInsight(fa_payment_method('CoFee')==='Online payment' && fa_payment_method('Offline via UPI Transfer')==='UPI Transfer','Payment labels');
+$localRows=fi_school_rows($pdo,$children,$fy,$today);
+$later=['paid'=>'2026-12-16','amount'=>1000]+$localRows[0];
+$future=['paid'=>'2026-12-31','amount'=>1000]+$localRows[0];
+$combined=fi_history([...$localRows,$later,$future],$cfLatest,$children,'2026-12-20');
+$months=fi_months($combined['rows']);
+checkInsight(count($combined['overlap'])===2 && $months['2026-12']===['total'=>11000,'payments'=>2,'refunds'=>0],'Date boundary and future records');
+checkInsight(array_sum(array_column($months,'total'))===61001 &&
+    fi_breakdown($combined['rows'],$cfStudents,'')['total']===61001,'Money and category totals agree');
+checkInsight(fi_months(fi_history($localRows,null,$children,$today)['rows'])['2026-08']['total']===-1000,'Local-only refund');
+$pdo->exec("CREATE TABLE expenses(user_id INTEGER,expense_date TEXT,amount NUMERIC,status TEXT);
+INSERT INTO expenses VALUES (11,'2026-12-01',115.35,'approved'),(11,'2026-12-01',100,'rejected'),
+    (12,'2026-12-01',500,'reimbursed'),(11,'2026-12-20',75,'approved'),(12,'2026-12-01',100,'submitted')");
+checkInsight(money_expenses($pdo,$fy,$today,null)===['months'=>['2026-12'=>61535],'pending'=>10000,'count'=>1],'Expense status and date bounds');
+checkInsight(money_expenses($pdo,$fy,$today,11)===['months'=>['2026-12'=>11535],'pending'=>0,'count'=>0],'Teacher expense visibility');
 $cfLatest=null;
 $pdo->exec('DELETE FROM fee_payments');
 checkInsight(str_contains(fi_render_test('breakdown',[]),'No payments'),'No import or local payments');

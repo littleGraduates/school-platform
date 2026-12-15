@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             flash_set('ok','Family reporting updated. Receipts and school balances are unchanged.');
             redirect('?view=families&family='.(int)$_POST['family']);
         }
-        if ($process==='cofee_period') {
+        if (in_array($process,['period','cofee_period'],true)) {
             fa_check($admin && $student && $sid===(int)($_POST['student_id']??0),'Check the child and permissions.');
             require_once __DIR__.'/../includes/cofee_sync.php';
             cf_set_payment_period(db(),app_setting('cofee_branch_name','The Little Graduates'),$today,(int)$user['id'],$sid,$_POST);
@@ -120,7 +120,7 @@ if ($admin && $view!=='plans') {
         $cfStudents=$cfCarried=[];
     }
 }
-$cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
+$cfOnly=$cfLatest && $view==='children' && in_array($_GET['source']??'',['history','cofee'],true);
 $cfFamily=$cfLatest?cf_family_review($cfLatest,$children):[];
 $families=$familyState=[];
 if ($admin && ($view==='families' || ($cfFamily && (in_array($view,['today','children','breakdown'],true) || isset($cfFamily[$sid]))))) {
@@ -191,7 +191,6 @@ require __DIR__.'/../includes/header.php';
 <?php if ($admin && $active && $view!=='setup'): ?><a href="?view=setup&amp;student_id=<?= $sid ?>">Change fee plan</a><?php endif; ?>
 <a href="/students/view.php?id=<?= $sid ?>">Student profile</a>
 <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger</a>
-<?php if ($admin && !isset($cfStudents[$sid])): ?><a href="/fees/cofee_sync.php?student_id=<?= $sid ?>">CoFee history</a><?php endif; ?>
 <?php if ($active): ?><a href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><?php endif; ?>
 <?php if (user_has_module($user,'crm')):
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
@@ -204,7 +203,7 @@ require __DIR__.'/../includes/header.php';
 <?php endif; ?>
 <?php if (isset($cfStudents[$sid]) && !$cfHistory): $cfChild=$cfStudents[$sid]; ?>
 <a class="fa-card fa-line" href="?view=payments&amp;student_id=<?= $sid ?>">
-<span>CoFee · <?= $cfChild['payments'] ?> payments through <?= fa_short($cfLatest['end']) ?>
+<span>Payment history · <?= $cfChild['payments'] ?> payments through <?= fa_short($cfLatest['end']) ?>
 <small>Separate from school balances<?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small></span>
 <b><?= fa_rupees($cfChild['received']) ?> received →</b></a>
 <?php endif; ?>

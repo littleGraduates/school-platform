@@ -87,7 +87,7 @@ if ($admin && (isset($_GET['new']) || $source)):
 </div></form>
 <?php return; endif; ?>
 <div class="fa-head"><div><h1>Fee plans</h1><small>Choose a programme, compare rates and review the billing schedule.</small></div>
-<?php if ($admin): ?><div class="fa-actions"><a class="fa-btn" href="/fees/cofee_sync.php">CoFee sync</a><a class="fa-btn primary" href="?view=plans&amp;new=1">+ Create plan</a></div><?php endif; ?></div>
+<?php if ($admin): ?><div class="fa-actions"><a class="fa-btn primary" href="?view=plans&amp;new=1">+ Create plan</a></div><?php endif; ?></div>
 <?php if ($admin && !fa_query("SELECT id FROM fee_plan_versions WHERE source_key='legacy--1-school'")->fetchColumn()): ?>
 <section class="fa-card"><h2>Bring in existing rates</h2>
 <p>Import School rates, the Parent Fee Guide and custom cards as separate school and daycare plans. School rates become the initial defaults. Existing accounts and invoices stay unchanged.</p>
@@ -142,5 +142,5 @@ foreach ($history as $pid=>$versions):
 <?php endforeach; if (!$shown): ?><p>No matching plans.</p><?php endif; ?>
 <section class="fa-card"><h2>Other settings</h2><div class="fa-actions">
 <a href="?view=care">Care register &amp; closures</a><a href="/fees/tools.php">Parent tools</a>
-<?php if ($admin): ?><a href="/fees/config.php">Public calculator rates &amp; CoFee settings</a><?php endif; ?></div>
+<?php if ($admin): ?><a href="/fees/config.php">Public calculator rates</a><a href="/fees/cofee_sync.php">Import payment history</a><?php endif; ?></div>
 <small>Prepaid and non-refundable. Attendance never changes a bill automatically. Public calculator rates are managed separately.</small></section>

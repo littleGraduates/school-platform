@@ -41,18 +41,18 @@ function fa_year_account(array $report,array $child,string $today): void {
     $coverage=$s['through']?'Paid period · '.fa_short($s['from']).' – '.fa_short($s['through']):'';
     fa_line($group,fa_rate_label($s),$coverage);
     fa_line('Next payment',fa_request_label($s,$today,$report['end']),
-        $s['pending']?'CoFee pending as of '.fa_short($s['asOf']).' · '.fa_rupees($s['pending']).' · May include future instalments.':'');
+        $s['pending']?'Pending as of '.fa_short($s['asOf']).' · '.fa_rupees($s['pending']).' · May include future instalments.':'');
 endforeach;
 if (!$schedules): ?><p>Fee and next payment unconfirmed.</p><?php endif; ?>
 <?php fa_line('Received through '.fa_short($report['end']),fa_rupees($child['received']),$child['payments'].' payments');
-foreach ($child['methods']??[] as $method=>$amount) fa_line((string)$method,fa_rupees($amount)); ?>
-<small>Request dates are when CoFee asks for payment. Estimates and reviews do not create charges.</small>
+foreach ($child['methods']??[] as $method=>$amount) fa_line(fa_payment_method((string)$method),fa_rupees($amount)); ?>
+<small>Requests show when payment is expected. Estimates and reviews do not create charges.</small>
 </section>
 <?php }
 
 function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null,?array $prepaid=null,?array $allocation=null): void {
     $schedules=$linked['schedules']??[];
-    $methods=array_map(static fn($m)=>str_replace('Offline via ','',$m),array_keys($linked['methods']??[]));
+    $methods=array_map(static fn($m)=>fa_payment_method((string)$m),array_keys($linked['methods']??[]));
     $grades=[$student['grade'],$student['admission_number']];
     $search=[$student['parent_phone'],$student['parent_name'],...($linked['labels']??[])];
     foreach ($schedules as $s) {
@@ -77,7 +77,7 @@ function fa_year_row(array $student,?array $linked,array $report,array $position
 <?= fa_rupees($allocation['shares'][$student['id']]) ?> assigned
 <small><?= fa_rupees($allocation['paid']) ?> family total</small>
 <?php else: ?>
-<?= $linked?fa_rupees($linked['received']):($familyName?'Check family':'No CoFee match') ?>
+<?= $linked?fa_rupees($linked['received']):($familyName?'Check family':'No payment history') ?>
 <?php endif; ?>
 <?php if ($linked): ?><small><?= $linked['payments'] ?> payments · <?= e(implode(' / ',$methods)) ?></small><?php endif; ?></span>
 <span><small class="fa-mobile-label">Upcoming</small>

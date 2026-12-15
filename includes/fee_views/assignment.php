@@ -49,7 +49,7 @@ if ($copy) {
 ?>
 <div class="fa-head"><h2><?= $active?'Schedule a plan change':'Set up fees' ?></h2><a href="?view=plans">View fee plans</a></div>
 <?php if (!empty($cfAccount) && !$active): ?>
-<p class="fa-note">Check the first unpaid period before confirming a plan. CoFee payments are already recorded in history. They do not offset new bills automatically.</p>
+<p class="fa-note">Check the first unpaid period before confirming a plan. Past payments appear in the history. They do not automatically reduce new bills.</p>
 <?php endif; ?>
 <?php if ($pid && !isset($options[$pid])): ?><p class="fa-note">The requested plan is unavailable on this date. Review the alternative below.</p><?php endif; ?>
 <?php if ($active): ?>

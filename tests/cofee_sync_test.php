@@ -276,7 +276,7 @@ try {
     $annualHtml=ob_get_clean();
     cf_test(str_contains($annualHtml,'1 Apr 2025') && str_contains($annualHtml,'31 Mar 2026') &&
         str_contains($annualHtml,'June 2025') && str_contains($annualHtml,'28 Feb 2026') &&
-        str_contains($annualHtml,'Review · Mar 2026') && str_contains($annualHtml,'CoFee'),
+        str_contains($annualHtml,'Review · Mar 2026') && str_contains($annualHtml,'Next payment') && !str_contains($annualHtml,'CoFee'),
         'Separate financial year, school start, coverage and review date');
     cf_reject(fn()=>cf_schedule_row(['next installment amount'=>'7000'],$year,'2025-04-01','2025-04-05'),'Missing request date rejected');
     cf_reject(fn()=>cf_schedule_row(['coverage from'=>'2025-07-01','coverage through'=>'2025-06-01'],$year,'2025-04-01','2025-04-05'),'Inverted coverage rejected');

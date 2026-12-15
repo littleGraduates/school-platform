@@ -250,7 +250,7 @@ $inr = fn(int $v): string => '₹' . number_format($v);
             This is an estimate. Actual amounts depend on your joining date and the number of billing cycles.
             Weekly plans have ~52 billing cycles/year vs 12 for monthly.
             Grace period: 7 days from the due date; late fee of ₹500 applies after.
-            Fees can be paid via the CoFee app. For details, visit us or call.
+            Contact the school for payment options.
         </p>
     </div>
 

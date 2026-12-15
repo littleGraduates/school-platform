@@ -381,7 +381,7 @@ $inr = 'fee_inr';
     <div class="card">
         <h2>4. Terms & Payment Info</h2>
         <ul class="terms">
-            <li>Fees are collected via the <strong>CoFee app</strong>. Payment links are sent to your registered phone number.</li>
+            <li>The school will share payment instructions with your registered contact.</li>
             <li>All payments are due <strong>before the <?= (int)$fs['paymentDueDay'] ?><?= match((int)$fs['paymentDueDay'] % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', default => 'th' } ?> of each month</strong>.</li>
             <li>Grace period: <strong><?= (int)$fs['graceDays'] ?> days</strong> from the due date.</li>
             <li>Late payment fee: <strong><?= e($inr($fs['lateFee'])) ?></strong> applies after the grace period.</li>

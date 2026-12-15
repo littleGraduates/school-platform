@@ -16,6 +16,8 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
 require_once __DIR__.'/includes/fee_summary.php';
+require_once __DIR__.'/includes/fees.php';
+require_once __DIR__.'/includes/money_summary.php';
 $user = require_login();
 $canFees     = $user['role'] === 'admin' || user_has_module($user, 'fees') || user_has_module($user, 'students');
 $canExpenses = $user['role'] === 'admin' || user_has_module($user, 'expenses');
@@ -29,99 +31,83 @@ $isMoneyAdmin = $user['role'] === 'admin';
 // Each destination retains its own existing module gate.
 $canChildFees = $isMoneyAdmin || user_has_module($user, 'students');
 $canFeeTools = $isMoneyAdmin || user_has_module($user, 'fees');
-$inr = fn(float $v) => '₹' . number_format($v, abs($v - round($v)) > 0.00001 ? 2 : 0);
-$monthStart = (new DateTime('first day of this month'))->format('Y-m-d');
-$monthLabel = (new DateTime('today'))->format('F Y');
-$fromLabel = (new DateTime($monthStart))->format('j M Y');
-
-// ---- In: collections this month ------------------------------------------
-$collected = 0.0; $nPayments = 0; $collectionsAvailable = false;
+$today=date('Y-m-d');
+$fy=cf_start($today);
+$yearView=($_GET['period']??'')==='year';
+$monthStart=substr($today,0,7).'-01';
+$from=$yearView?$fy:$monthStart;
+$monthLabel=$yearView?'Financial year to date':fa_date($today)->format('F Y');
+$ledgerOnly=($_GET['source']??'')==='school';
+$report=null;
+$nextRequests=$overlap=$feeMonths=$expenseMonths=[];
+$collected=$nPayments=$refunds=0;
+$collectionsAvailable=false;
+$dues=[]; $duesTotal=0; $duesAvailable=false;
+$hasSchoolData=false;
 if ($canFees) {
     try {
-        $row=fa_collections($monthStart);
-        $collected=(float)$row['collected'];
-        $nPayments=(int)$row['payments'];
-        $collectionsAvailable = true;
-    } catch (Throwable $e) {}
-}
-
-// ---- Owed: open dues per child --------------------------------------------
-$dues = []; $duesTotal = 0.0; $duesAvailable = false;
-if ($canFees) {
+        if ($isMoneyAdmin) {
+            $children=array_column(fee_student_options(),null,'id');
+            $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
+            $report=cf_previous(db(),$scope,$fy);
+            $local=fi_school_rows(db(),$children,$fy,$today);
+            $historyData=fi_history($local,$report,$children,$today);
+            $feeMonths=fi_months($ledgerOnly?$local:$historyData['rows']);
+            $overlap=array_filter($historyData['overlap'],static fn($r)=>$r['paid']>=$from);
+            if ($report) $nextRequests=cf_next_requests(array_intersect_key(cf_by_student($report),$children),$today,$report['end']);
+            foreach ($feeMonths as $ym=>$month) {
+                if ($ym.'-01'<$from) continue;
+                $collected+=$month['total'];
+                $nPayments+=$month['payments'];
+                $refunds+=$month['refunds'];
+            }
+        } else {
+            $row=fa_collections($from,fa_day($today,'+1 day'));
+            $collected=(int)round((float)$row['collected']*100);
+            $nPayments=(int)$row['payments'];
+        }
+        $collectionsAvailable=true;
+    } catch (Throwable $e) { error_log('Money collections unavailable: '.get_class($e)); }
     try {
-        $dues=array_filter(fa_positions(db(),date('Y-m-d')),static fn($r)=>$r['due']>0);
+        $positions=fa_positions(db(),$today,isset($children)?array_keys($children):null);
+        $hasSchoolData=(bool)$positions;
+        $dues=array_filter($positions,static fn($r)=>$r['due']>0);
         usort($dues,static fn($l,$r)=>$r['due']<=>$l['due']);
-        $duesTotal=array_sum(array_column($dues,'due'))/100;
-        $duesAvailable = true;
-    } catch (Throwable $e) {}
+        $duesTotal=array_sum(array_column($dues,'due'));
+        $duesAvailable=true;
+    } catch (Throwable $e) { error_log('Money balances unavailable: '.get_class($e)); }
 }
-
-// ---- Out: expenses ----------------------------------------------------------
-$expMonth = 0.0; $expPending = 0; $expPendingSum = 0.0; $expensesAvailable = false;
+$expMonth=$expPending=$expPendingSum=0;
+$expensesAvailable=false;
 if ($canExpenses) {
     try {
-        $r = db()->prepare("
-            SELECT
-              COALESCE(SUM(CASE WHEN expense_date >= :ms THEN amount ELSE 0 END), 0)            AS month_total,
-              SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END)                              AS n_pending,
-              COALESCE(SUM(CASE WHEN status = 'submitted' THEN amount ELSE 0 END), 0)            AS pending_total
-            FROM expenses
-        ");
-        $r->execute([':ms' => $monthStart]);
-        $row = $r->fetch();
-        if (!$row) throw new RuntimeException('Expense summary unavailable.');
-        $expMonth      = (float)$row['month_total'];
-        $expPending    = (int)$row['n_pending'];
-        $expPendingSum = (float)$row['pending_total'];
-        $expensesAvailable = true;
-    } catch (Throwable $e) {}
+        $expenses=money_expenses(db(),$fy,$today,$isMoneyAdmin?null:(int)$user['id']);
+        $expenseMonths=$expenses['months'];
+        $expMonth=$yearView?array_sum($expenseMonths):($expenseMonths[substr($today,0,7)]??0);
+        $expPending=$expenses['count'];
+        $expPendingSum=$expenses['pending'];
+        $expensesAvailable=true;
+    } catch (Throwable $e) { error_log('Money expenses unavailable: '.get_class($e)); }
 }
-
-// New historical detail is admin-only. Unlike the existing top-line queries,
-// these are bounded to six calendar months, including the current month.
-$history = []; $historyFeesAvailable = false; $historyExpensesAvailable = false;
-$historyMax = 0.0; $historyHasNegative = false;
+$history=[];
+$historyFeesAvailable=$collectionsAvailable;
+$historyExpensesAvailable=$expensesAvailable;
+$historyMax=0;
+$historyHasNegative=false;
+$breakdown='/fees/?view=breakdown&source='.($ledgerOnly?'school':'history');
+$periodQuery='&period='.($yearView?'year':'month');
+$nextDate=array_key_first($nextRequests);
 if ($isMoneyAdmin) {
-    $historyStart = (new DateTimeImmutable($monthStart))->modify('-5 months');
-    $historyEnd = (new DateTimeImmutable($monthStart))->modify('+1 month');
-    for ($i = 0; $i < 6; $i++) {
-        $date = $historyStart->modify('+' . $i . ' months');
-        $history[$date->format('Y-m')] = ['label' => $date->format('M'), 'full_label' => $date->format('F Y'), 'fees' => null, 'expenses' => null];
-    }
-    try {
-        $stmt = db()->prepare("SELECT DATE_FORMAT(paid_on, '%Y-%m') AS month, SUM(amount) AS total
-            FROM fee_payments WHERE paid_on >= :start AND paid_on < :end
-            GROUP BY DATE_FORMAT(paid_on, '%Y-%m')");
-        $stmt->execute([':start' => $historyStart->format('Y-m-d'), ':end' => $historyEnd->format('Y-m-d')]);
-        $rows = $stmt->fetchAll();
-        foreach ($history as &$period) $period['fees'] = 0.0;
-        unset($period);
-        foreach ($rows as $row) {
-            if (isset($history[$row['month']])) $history[$row['month']]['fees'] = (float)$row['total'];
-        }
-        $historyFeesAvailable = true;
-    } catch (Throwable $e) {}
-    try {
-        $stmt = db()->prepare("SELECT DATE_FORMAT(expense_date, '%Y-%m') AS month, SUM(amount) AS total
-            FROM expenses WHERE expense_date >= :start AND expense_date < :end
-            GROUP BY DATE_FORMAT(expense_date, '%Y-%m')");
-        $stmt->execute([':start' => $historyStart->format('Y-m-d'), ':end' => $historyEnd->format('Y-m-d')]);
-        $rows = $stmt->fetchAll();
-        foreach ($history as &$period) $period['expenses'] = 0.0;
-        unset($period);
-        foreach ($rows as $row) {
-            if (isset($history[$row['month']])) $history[$row['month']]['expenses'] = (float)$row['total'];
-        }
-        $historyExpensesAvailable = true;
-    } catch (Throwable $e) {}
-    foreach ($history as $period) {
-        foreach (['fees', 'expenses'] as $series) {
-            if ($period[$series] === null) continue;
-            $historyMax = max($historyMax, abs($period[$series]));
-            $historyHasNegative = $historyHasNegative || $period[$series] < 0;
-        }
+    for ($date=fa_date($fy);$date->format('Y-m-d')<=$today;$date=$date->modify('+1 month')) {
+        $ym=$date->format('Y-m');
+        $fees=$collectionsAvailable?($feeMonths[$ym]['total']??0):null;
+        $cost=$expensesAvailable?($expenseMonths[$ym]??0):null;
+        $history[$ym]=['label'=>$date->format('M'),'full_label'=>$date->format('F Y'),'fees'=>$fees,'expenses'=>$cost];
+        $historyMax=max($historyMax,abs($fees??0),abs($cost??0));
+        $historyHasNegative=$historyHasNegative || $fees<0 || $cost<0;
     }
 }
+header('Cache-Control: private, no-store');
 
 $pageTitle = 'Money';
 $bodyClass = 'page-money-overview';
@@ -130,7 +116,7 @@ require __DIR__ . '/includes/header.php';
 
 <div class="money-overview">
     <div class="money-heading">
-        <div><h1>Money</h1><p><?= e($monthLabel) ?> · payments, open balances and expenses</p></div>
+        <div><h1>Money</h1><p><?= e($monthLabel) ?> · <?= fa_short($from) ?> – <?= fa_short($today) ?></p></div>
         <div class="money-actions">
             <details class="money-tools">
                 <summary class="btn">More tools <span aria-hidden="true">⌄</span></summary>
@@ -156,46 +142,78 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 
+    <nav class="money-actions" aria-label="Reporting period">
+        <a class="btn <?= !$yearView?'btn-primary':'' ?>" href="?period=month<?= $ledgerOnly?'&amp;source=school':'' ?>">This month</a>
+        <a class="btn <?= $yearView?'btn-primary':'' ?>" href="?period=year<?= $ledgerOnly?'&amp;source=school':'' ?>">Financial year</a>
+        <?php if ($report): ?>
+        <a class="money-text-link" href="<?= e('?source='.($ledgerOnly?'history':'school').$periodQuery) ?>"><?= $ledgerOnly?'Show payment history':'Compare school ledger' ?> →</a>
+        <?php endif; ?>
+    </nav>
     <section class="money-kpis" aria-label="Money summary" aria-describedby="money-summary-scope">
         <?php if ($canFees): ?>
             <div class="money-kpi money-kpi-payments" data-money-kpi="payments">
-                <h2>Fee payments recorded</h2>
-                <strong><?= $collectionsAvailable ? e($inr($collected)) : 'Unavailable' ?></strong>
-                <p><?= $collectionsAvailable ? $nPayments . ' payment' . ($nPayments === 1 ? '' : 's') . ' · ' : '' ?>from <?= e($fromLabel) ?> onward</p>
+                <h2><?= $ledgerOnly || !$report?'School ledger · net fees':'Fees received' ?></h2>
+                <strong><?= $collectionsAvailable ? fa_rupees($collected) : 'Unavailable' ?></strong>
+                <?php if ($collectionsAvailable): ?><p><?= $nPayments ?> <?= $nPayments===1?'payment':'payments' ?><?= $refunds?' · '.$refunds.' refunds':'' ?></p>
+                <?php if ($isMoneyAdmin): ?><a class="money-text-link" href="<?= e($breakdown.($yearView?'':'&month='.substr($today,0,7))) ?>">Fee breakdown →</a><?php endif; endif; ?>
             </div>
             <div class="money-kpi money-kpi-dues" data-money-kpi="dues">
-                <h2>Outstanding dues</h2>
-                <strong><?= $duesAvailable ? e($inr($duesTotal)) : 'Unavailable' ?></strong>
-                <p><?= $duesAvailable ? count($dues) . ' ' . (count($dues) === 1 ? 'child' : 'children') . ' with open balances' : 'Dues summary could not be loaded' ?></p>
+                <h2>School balance now</h2>
+                <strong><?= $duesAvailable ? ($hasSchoolData?fa_rupees($duesTotal):'—') : 'Unavailable' ?></strong>
+                <p><?= !$hasSchoolData && $duesAvailable?'No active plan or open invoice':($duesAvailable ? count($dues) . ' ' . (count($dues) === 1 ? 'child' : 'children') . ' with open balances' : 'Dues summary could not be loaded') ?></p>
             </div>
         <?php endif; ?>
         <?php if ($canExpenses): ?>
             <div class="money-kpi" data-money-kpi="expenses">
-                <h2>Recorded expenses</h2>
-                <strong><?= $expensesAvailable ? e($inr($expMonth)) : 'Unavailable' ?></strong>
-                <p>All statuses · from <?= e($fromLabel) ?> onward</p>
+                <h2>Approved costs</h2>
+                <strong><?= $expensesAvailable ? fa_rupees($expMonth) : 'Unavailable' ?></strong>
+                <p><?= $isMoneyAdmin?'School':'Your expenses' ?> · approved or reimbursed</p>
             </div>
             <div class="money-kpi" data-money-kpi="review">
                 <h2>Awaiting review</h2>
-                <strong><?= $expensesAvailable ? e($inr($expPendingSum)) : 'Unavailable' ?></strong>
-                <p><?= $expensesAvailable ? $expPending . ' submitted expense' . ($expPending === 1 ? '' : 's') . ' · all dates' : 'Expense summary could not be loaded' ?></p>
+                <strong><?= $expensesAvailable ? fa_rupees($expPendingSum) : 'Unavailable' ?></strong>
+                <p><?= $expensesAvailable ? $expPending . ' submitted expense' . ($expPending === 1 ? '' : 's') . ' · through today' : 'Expense summary could not be loaded' ?></p>
                 <?php if ($isMoneyAdmin && $expensesAvailable && $expPending > 0): ?><a class="money-text-link" href="/expenses/index.php?status=submitted">Review expenses <span aria-hidden="true">→</span></a><?php endif; ?>
             </div>
         <?php endif; ?>
     </section>
-    <p id="money-summary-scope" class="money-scope">The payment and expense totals above include future-dated records from <?= e($fromLabel) ?> onward. <?= $canExpenses ? 'Expenses include every status across the school; they are not a total of payments made.' : '' ?></p>
+    <div id="money-summary-scope" class="money-scope">
+    <?php if ($canFees): ?>
+        <?php if (!$collectionsAvailable): ?>Payment records are unavailable.<?php elseif ($report && !$ledgerOnly): ?>
+        Payment history through <?= fa_short($historyData['through']) ?>. Later receipts come from the school ledger.
+        <?php if ($overlap): ?>
+        <a class="money-text-link" href="<?= e('?source=school'.$periodQuery) ?>"><?= count($overlap) ?> ledger entries (<?= fa_rupees(array_sum(array_column($overlap,'amount'))) ?> net) in the same reporting window are shown separately to prevent double counting. Review →</a>
+        <?php endif; ?>
+        <?php else: ?>School ledger receipts only.<?php endif; ?>
+    <?php endif; ?>
+    <?php if ($canExpenses): ?>Costs use the expense date. Submitted expenses appear separately. Rejected expenses are excluded.<?php endif; ?>
+    </div>
 
     <div class="money-layout<?= !$isMoneyAdmin ? ' money-layout-single' : '' ?>">
         <?php if ($canFees): ?>
             <section class="money-panel money-dues" aria-labelledby="money-dues-title">
                 <div class="money-section-heading">
-                    <div><h2 id="money-dues-title">Who owes what</h2><p>Scheduled dues and separate open invoices</p></div>
+                    <div><h2 id="money-dues-title">School balances</h2><p>Scheduled dues and separate open invoices as of today</p></div>
                     <?php if ($canChildFees): ?><a class="money-text-link" href="/students/fees_report.php">Fees report <span aria-hidden="true">→</span></a><?php endif; ?>
                 </div>
+                <?php if ($nextDate): ?>
+                <details class="money-history-values">
+                    <summary>Next request · <?= fa_short($nextDate) ?> · <?= count($nextRequests[$nextDate]) ?> children · <?= fa_rupees(array_sum($nextRequests[$nextDate])) ?></summary>
+                    <p class="money-scope">Upcoming requests are separate from school balances.</p>
+                    <table class="money-history-table">
+                        <thead><tr><th scope="col">Child</th><th scope="col">Request</th><th scope="col">Statement</th></tr></thead>
+                        <tbody><?php foreach ($nextRequests[$nextDate] as $childId=>$requestAmount): ?>
+                        <tr><th scope="row"><a href="/fees/?view=account&amp;student_id=<?= (int)$childId ?>"><?= e(fa_name($children[$childId])) ?></a></th>
+                        <td><?= fa_rupees($requestAmount) ?></td><td><a href="/fees/?view=families&amp;family=<?= (int)$childId ?>">Family →</a></td></tr>
+                        <?php endforeach; ?></tbody>
+                    </table>
+                    <a class="money-text-link" href="/fees/?view=children&amp;filter=upcoming">All upcoming requests →</a>
+                </details>
+                <?php endif; ?>
                 <?php if (!$duesAvailable): ?>
                     <p class="money-empty">The dues summary is unavailable. Try again shortly.</p>
                 <?php elseif (!$dues): ?>
-                    <div class="money-empty"><strong>No open balances</strong><p>No charges due today.</p></div>
+                    <div class="money-empty"><strong>No open school balances</strong><p><?= $hasSchoolData?'No charges due today.':'Payment history alone does not establish what a family owes.' ?></p></div>
                 <?php else: ?>
                     <table class="money-dues-table">
                         <caption class="sr-only">Outstanding amounts by child, highest balance first. The split shows amounts from plans and separate invoices.</caption>
@@ -203,7 +221,7 @@ require __DIR__ . '/includes/header.php';
                         <tbody>
                             <?php foreach ($dues as $d):
                                 $full = trim($d['first_name'] . ' ' . $d['last_name']);
-                                $due = $d['due']/100;
+                                $due = $d['due'];
                             ?>
                                 <tr data-student-id="<?= (int)$d['student_id'] ?>">
                                     <th scope="row" class="money-child">
@@ -211,7 +229,7 @@ require __DIR__ . '/includes/header.php';
                                         <span class="<?= e(grade_badge_class($d['grade'])) ?>"><?= e($d['grade']) ?></span>
                                     </th>
                                     <td class="money-invoice-totals"><span>Plan <b><?= fa_rupees($d['planDue']) ?></b></span><span>Other <b><?= fa_rupees($d['legacy']) ?></b></span></td>
-                                    <td class="money-due-value"><span class="money-mobile-label">Due</span><strong><?= e($inr($due)) ?></strong></td>
+                                    <td class="money-due-value"><span class="money-mobile-label">Due</span><strong><?= fa_rupees($due) ?></strong></td>
                                     <?php if ($canChildFees): ?><td class="money-child-action"><a class="btn" href="<?= e(fa_destination((int)$d['student_id'],$user,$d['account'])) ?>">Open fees<span class="sr-only"> for <?= e($full) ?></span> <span aria-hidden="true">→</span></a></td><?php endif; ?>
                                 </tr>
                             <?php endforeach; ?>
@@ -223,7 +241,7 @@ require __DIR__ . '/includes/header.php';
 
         <?php if ($isMoneyAdmin): ?>
             <section class="money-panel money-history" aria-labelledby="money-history-title">
-                <div class="money-section-heading"><div><h2 id="money-history-title">Last 6 calendar months</h2><p><?= e($historyStart->format('M Y')) ?> – <?= e((new DateTime($monthStart))->format('M Y')) ?></p></div></div>
+                <div class="money-section-heading"><div><h2 id="money-history-title">Financial year to date</h2><p><?= fa_short($fy) ?> – <?= fa_short($today) ?></p></div></div>
                 <?php if ($historyFeesAvailable || $historyExpensesAvailable): ?>
                     <div class="money-chart<?= $historyHasNegative ? ' money-chart-signed' : '' ?>" aria-hidden="true">
                         <?php foreach ($history as $period): ?>
@@ -237,18 +255,18 @@ require __DIR__ . '/includes/header.php';
                             </div><span><?= e($period['label']) ?></span></div>
                         <?php endforeach; ?>
                     </div>
-                    <div class="money-chart-legend"><span><i class="money-legend-fees" aria-hidden="true"></i>Fee payments<?= !$historyFeesAvailable ? ' · unavailable' : '' ?></span><span><i class="money-legend-expenses" aria-hidden="true"></i>Recorded expenses<?= !$historyExpensesAvailable ? ' · unavailable' : '' ?></span></div>
+                    <div class="money-chart-legend"><span><i class="money-legend-fees" aria-hidden="true"></i>Fee payments<?= !$historyFeesAvailable ? ' · unavailable' : '' ?></span><span><i class="money-legend-expenses" aria-hidden="true"></i>Approved costs<?= !$historyExpensesAvailable ? ' · unavailable' : '' ?></span></div>
                     <?php if ($historyHasNegative): ?><p class="money-scope">Negative totals appear below the zero line.</p><?php endif; ?>
                 <?php else: ?><p class="money-empty">The monthly comparison is unavailable. Try again shortly.</p><?php endif; ?>
                 <details class="money-history-values" open>
                     <summary>Monthly amounts</summary>
                     <table class="money-history-table">
                         <caption class="sr-only">Exact recorded totals for each calendar month in Indian rupees</caption>
-                        <thead><tr><th scope="col">Month</th><th scope="col">Fee payments</th><th scope="col">Expenses</th></tr></thead>
-                        <tbody><?php foreach ($history as $key => $period): ?><tr data-month="<?= e($key) ?>"><th scope="row"><?= e($period['full_label']) ?></th><td><?= $period['fees'] !== null ? e($inr($period['fees'])) : 'Unavailable' ?></td><td><?= $period['expenses'] !== null ? e($inr($period['expenses'])) : 'Unavailable' ?></td></tr><?php endforeach; ?></tbody>
+                        <thead><tr><th scope="col">Month</th><th scope="col">Fee payments</th><th scope="col">Approved costs</th></tr></thead>
+                        <tbody><?php foreach ($history as $key => $period): ?><tr data-month="<?= e($key) ?>"><th scope="row"><a class="money-text-link" href="<?= e($breakdown.'&month='.$key) ?>"><?= e($period['full_label']) ?></a></th><td><?= $period['fees'] !== null ? fa_rupees($period['fees']) : 'Unavailable' ?></td><td><?= $period['expenses'] !== null ? fa_rupees($period['expenses']) : 'Unavailable' ?></td></tr><?php endforeach; ?></tbody>
                     </table>
                 </details>
-                <p class="money-scope">Totals use each payment or expense date, within these six calendar months. Expenses include all statuses. The current month may include future-dated entries; later months are excluded.</p>
+                <p class="money-scope">Choose a month to review payments by category. Totals include entries through today.</p>
                 <a class="money-text-link" href="/expenses/index.php">View expense records <span aria-hidden="true">→</span></a>
             </section>
         <?php elseif ($canExpenses && !$canFees): ?>
