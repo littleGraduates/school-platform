@@ -63,3 +63,8 @@ The signed-in API keys tab was unavailable to the connected browser. A Cloud-onl
 - Added a production-only, one-time transaction for the current active administrators. The migration grants nothing. Independent checks cover all studios, settings, inactive accounts, demotion, rollback, and preservation of individual revocations and new account defaults.
 - Added HTTPS-only, CSRF-protected initial OpenAI setup for explicitly authorised school administrators. The private file is created exclusively after a synthetic provider check. Mocked tests verified failed probes leave no file, mode 0600, and refusal to overwrite.
 - Release scope excludes teachers, other staff, parents and external messaging. Design approval remains manual. Verify the deployed revision, authorised list and a synthetic OpenAI request in production.
+
+### Production verification and teacher pilot
+
+- Verified deployment of b79d21d and migration 089. The admin list showed three enabled admins and no other enabled users. The live connection and a synthetic one-leaf art reminder worked in Message Studio. Nothing was sent. The restricted production key has a USD 5 monthly limit and 30-day expiry. Rotate by 14 January 2027. The school had enabled all ten designs.
+- Multi-student writing now checks every selection against the current roster, removes selected names from generation input and saves one private copy per student in a single transaction. Academic work and individual uploads stay single-student. No new database tables.

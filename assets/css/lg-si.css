@@ -35,3 +35,20 @@
 
 .si-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
 .si nav a[aria-current] {order:-1}
+.si-people {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));max-height:162px;overflow:auto;overscroll-behavior:contain;gap:5px}
+.si-people label {cursor:pointer;padding:7px;border-radius:9px;background:#f8f7f5;display:flex;gap:6px;align-items:center}
+.si-people input {flex-shrink:0}
+.si-people label:has(:checked),.si [data-chips] button {background:#fce6ef;color:#93204b}
+.si [data-chips] button {padding:6px 10px;margin:0 5px 6px 0}
+.si [data-preview] details,.si [data-people] details {padding:10px 12px;background:#f9f8f6;border-radius:12px;margin-bottom:10px}
+.si [data-people] {margin:8px 0}
+.si [data-people] .si-row {margin:4px 0}
+.si [data-people] + small {margin:10px 0}
+.si [data-operation=Generate] {background:var(--accent);color:white}
+.si .si-compose {display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.si .si-compose .si-grid {grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.si .si-compose h2 {margin:0 0 10px}
+.si .si-compose [name=draft] {min-height:220px;line-height:1.6}
+.si .si-compose [role=status] {margin:8px 0}
+@media(max-width:790px){.si .si-compose {grid-template-columns:1fr}}
+@media(max-width:480px){.si .si-compose .si-grid{grid-template-columns:1fr}}

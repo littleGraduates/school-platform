@@ -5,13 +5,15 @@ for (const form of document.querySelectorAll('.si [data-writer]')) {
     if(form.dataset.writer==='poster') form.onsubmit = e=>e.preventDefault();
     for (const button of buttons) button.onclick = async () => {
         const data = new FormData(form);
+        const context = () => JSON.stringify([...new FormData(form).entries()]);
+        const submitted = context();
         if (!data.get('safe') || !data.get('facts')?.trim()) {
             status.textContent = 'Add notes and confirm that you removed identifying details.';
             return;
         }
         data.set('operation',button.dataset.operation);
         for (const key of [...data.keys()]) {
-            if (!['_csrf','student','language','tone','operation','category','audience','facts','draft','safe','evidence'].includes(key)) data.delete(key);
+            if (!['_csrf','student','students[]','language','tone','operation','category','audience','facts','draft','safe','evidence'].includes(key)) data.delete(key);
         }
         buttons.forEach(b => b.disabled = true);
         status.textContent = 'Preparing your draft…';
@@ -21,7 +23,7 @@ for (const form of document.querySelectorAll('.si [data-writer]')) {
             const response = await fetch('/lg_si/generate.php?tool='+form.dataset.writer,{method:'POST',body:data});
             const result = await response.json();
             if (!response.ok || !result.text) throw Error(result.error || 'Please retry.');
-            if (target.value !== before) throw Error('Your edits were kept. Try again when you finish editing.');
+            if (target.value !== before || context()!==submitted) throw Error('Your edits were kept. Try again when you finish editing.');
             target.value = form.dataset.writer === 'poster' ? result.text.slice(0,65) : result.text;
             target.dispatchEvent(new Event('input',{bubbles:true}));
             status.textContent = 'Ready for review. Check the facts and wording before approval.';
@@ -38,7 +40,7 @@ document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
 document.querySelectorAll('[data-writer]').forEach(form => {
     form.oninput = e => {
         if (e.target.name !== 'reviewed' && form.elements.reviewed) form.elements.reviewed.checked = false;
-        if (['draft','facts','student'].includes(e.target.name)) {
+        if (['draft','facts','student','students[]'].includes(e.target.name)) {
             form.elements.safe.checked = false;
             if (form.elements.evidence) form.elements.evidence.checked = false;
         }
@@ -64,6 +66,62 @@ document.querySelectorAll('[data-writer]').forEach(form => {
         field.focus();
     };
 });
+for (const box of document.querySelectorAll('[data-people]')) {
+    const form = box.closest('form'), draft = form.elements.draft;
+    const people = [...box.querySelectorAll('[data-first]')];
+    const search = box.querySelector('input[type=search]');
+    const name = input => input.parentElement.textContent.trim();
+    const preview = form.querySelector('[data-preview]');
+    const chosen = () => people.filter(p => p.checked);
+    const updatePreview = () => {
+        preview.replaceChildren();
+        if (!draft.value.trim()) return;
+        for (const input of chosen()) {
+            const card = document.createElement('details');
+            const title = document.createElement('summary');
+            title.textContent = 'Preview for ' + name(input);
+            const copy = document.createElement('p');
+            copy.className = 'draft';
+            copy.textContent = draft.value.replaceAll('[Child]', () => input.dataset.first);
+            card.append(title,copy);
+            preview.append(card);
+        }
+    };
+    const sync = () => {
+        const chips = box.querySelector('[data-chips]');
+        chips.replaceChildren();
+        const selected = chosen();
+        box.querySelector('[data-count]').textContent = selected.length ? selected.length+' selected' : 'General message';
+        for (const input of selected) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.setAttribute('aria-label','Remove '+name(input));
+            chip.textContent = name(input)+' ×';
+            chip.onclick = () => {input.click();search.focus();};
+            chips.append(chip);
+        }
+        updatePreview();
+    };
+    search.oninput = () => {
+        for (const p of people) p.parentElement.hidden = !name(p).toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
+        box.querySelector('[data-empty]').hidden = people.some(p => !p.parentElement.hidden);
+    };
+    search.onkeydown = e => {
+        if (e.key==='Enter') {
+            e.preventDefault();
+            const visible = people.filter(p => !p.parentElement.hidden);
+            if (visible.length===1 && !visible[0].checked) visible[0].click();
+        }
+    };
+    box.addEventListener('change', e => {
+        if (!people.includes(e.target)) return;
+        search.value = '';
+        search.oninput();
+        sync();
+    });
+    draft.addEventListener('input',updatePreview);
+    sync();
+}
 for (const b of document.querySelectorAll('[data-confirm-delete]')) b.onclick = () => confirm('Delete this private image?');
 for (const form of document.querySelectorAll('[data-poster]')) {
     const f = form.elements, canvas = document.querySelector('.si canvas');
