@@ -100,7 +100,13 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
     $ids=$cells[$i];
     if (!$ids): ?><span class="fc-empty" aria-hidden="true">·</span><?php continue; endif;
     while ($i+$span<6 && $cells[$i+$span]===$ids) $span++;
-    $title=$kind.' · '.$months[$i]->format('M Y').($span>1?' – '.$months[$i+$span-1]->format('M Y'):'');
+    $begin=$months[$i];
+    $finish=$months[$i+$span-1];
+    if (count($ids)===1) {
+        $begin=fa_date($events[$ids[0]]['start'].'-01');
+        $finish=fa_date($events[$ids[0]]['end'].'-01');
+    }
+    $title=$kind.' · '.$begin->format('M Y').($begin!=$finish?' – '.$finish->format('M Y'):'');
     $states=array_unique(array_map(static fn($id)=>$events[$id]['state'],$ids));
 ?>
 <button type="button" style="grid-column:span <?= $span ?>" data-fee-cell="<?= e($title) ?>" aria-pressed="false" aria-label="<?= e($title.' · '.implode(', ',array_map(static fn($state)=>$labels[$state],$states))) ?>">

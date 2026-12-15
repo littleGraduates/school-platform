@@ -303,6 +303,7 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 .fc-key b {width:19px;height:19px;display:inline-flex;border-radius:5px;font-size:13px}
 .fc-detail {font-size:13px;padding:11px 14px;border-radius:9px;background:#f4f7f8;margin:9px 0}
 .fc-detail div {margin-top:4px}
+.fc-detail a {display:inline-block;margin-left:6px}
 .fa-paid-row:target {background:#f2f8ff;border-radius:10px;scroll-margin:80px;padding:12px}
 @container (max-width:480px) {
  .fc-grid {grid-template-columns:65px repeat(6,minmax(0,1fr));column-gap:2px}

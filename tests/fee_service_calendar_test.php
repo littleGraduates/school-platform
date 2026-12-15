@@ -40,7 +40,7 @@ $child['schedules'][$year]=['next'=>0,'review'=>'2027-03-01','estimate'=>2370000
 ob_start();
 fa_service_calendar($report,[1=>true],1,$child,$report['end']);
 $html=ob_get_clean();
-foreach (['Nov 2026 – Apr 2027','grid-column:span 3','grid-column:span 2','31 May 2027','27 Nov 2026','Open receipt'] as $text) {
+foreach (['Nov 2026 – Apr 2027','grid-column:span 3','grid-column:span 2','31 May 2027','Mar 2027 – May 2027','27 Nov 2026','Open receipt'] as $text) {
     if (!str_contains($html,$text)) throw new RuntimeException($text);
 }
 echo "Early, late, mixed care, joining and cross-year calendar OK\n";
