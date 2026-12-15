@@ -131,3 +131,33 @@ for (const form of document.querySelectorAll('[data-poster]')) {
     };
     reset();
 }
+for (const form of document.querySelectorAll('[data-upload]')) {
+    const button=form.querySelector('[type=submit]'), status=form.querySelector('[role=status]');
+    form.onsubmit=async event=>{
+        event.preventDefault();
+        const data=new FormData(form), files=data.getAll('photos[]');
+        data.delete('photos[]');
+        button.disabled=true;
+        status.textContent='Preparing private photos…';
+        try {
+            if (files.length>6) throw Error('Choose up to six photos.');
+            let total=0;
+            for (const file of files) {
+                if (file.size>12582912 || !['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('Choose JPEG, PNG or WebP up to 12 MB each.');
+                const img=await createImageBitmap(file);
+                const canvas=document.createElement('canvas');
+                const scale=Math.min(1,1800/Math.max(img.width,img.height));
+                canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+                canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+                img.close();
+                const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));
+                total+=blob.size;
+                if (total>7340032) throw Error('Choose fewer photos per upload.');
+                data.append('photos[]',blob,'activity.jpg');
+            }
+            const response=await fetch(location.href,{method:'POST',body:data});
+            if(!response.ok || !response.redirected || !response.url.includes('/lg_si/index.php')) throw Error('Review the student, consent and upload size.');
+            location.assign(response.url+'#week');
+        }catch(e){button.disabled=false;status.textContent=e.message;}
+    };
+}

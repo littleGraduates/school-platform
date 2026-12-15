@@ -80,7 +80,7 @@ function si_gallery(array $rows,array $kids,array $rights,int $uid): void {
         ?>
         <article class="si-box">
         <?php if ($allowed): ?><img loading="lazy" src="<?= $url ?>" alt="Private preview" class="thumb"><strong><?= e($r['label']) ?></strong>
-        <small><?= e($r['created_at']) ?> · <?= $r['approved']?'Approved':'Awaiting review' ?></small>
+        <small><?= e($r['kind']==='photo'?'Week of '.$r['week_start']:$r['created_at']) ?> · <?= $r['approved']?'Approved':'Awaiting review' ?></small>
         <?php else: ?><small>Photo use blocked</small><?php endif; ?>
         <form method="post" class="si-row"><?php si_csrf(); ?><input type="hidden" name="asset" value="<?= $id ?>">
         <input type="hidden" name="student" value="<?= (int)$r['student_id'] ?>">
@@ -90,4 +90,10 @@ function si_gallery(array $rows,array $kids,array $rights,int $uid): void {
         <?php if ($uid===(int)$r['author'] || isset($rights['admin'])): ?><button name="delete" value="1" data-confirm-delete>Delete</button><?php endif; ?>
         </form></article>
     <?php }
+}
+
+function si_missing(array $kids): int {
+    $ids=si_query("SELECT DISTINCT student_id FROM lg_si_media WHERE kind='photo' AND week_start=? AND created_at>NOW()-INTERVAL ? DAY",
+        [date('Y-m-d',strtotime('monday this week')),si_settings()['retention_days']])->fetchAll(PDO::FETCH_COLUMN);
+    return count(array_diff(array_keys(array_filter($kids,'si_consent')),$ids));
 }

@@ -12,6 +12,7 @@ ob_start();
 try {
     if (!$tool) {
         si_require(!$post);
+        if (isset($rights['photo']) && ($n=si_missing(si_students($me)))) echo '<p class="note"><a href="?tool=photo">This week · '.$n.' students still need photos →</a></p>';
         echo '<div class="si-cards">';
         foreach ($rights as $k=>$label) { ?>
             <a class="si-tile" href="?tool=<?= $k ?>"><img alt="" src="/assets/img/<?= $art[$k] ?>.svg"><strong><?= e($label) ?> →</strong><?= e($description[$k]) ?></a>
