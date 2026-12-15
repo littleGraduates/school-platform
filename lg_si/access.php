@@ -36,7 +36,7 @@ $key=$k==='base'?SI_BASE:si_key($k); ?>
 <?php endforeach; ?></div><button>Save permissions</button></form></details>
 <?php endforeach; ?>
 <details class="si-box"><summary>Recent changes</summary>
-<?php foreach(si_query("SELECT l.*,a.name actor_name,u.name target FROM lg_si_log l LEFT JOIN users a ON l.actor=a.id LEFT JOIN users u ON l.object_id=u.id WHERE l.action='permissions' ORDER BY l.id DESC LIMIT 50") as $log): ?>
+<?php foreach(si_query("SELECT l.*,IF(l.actor=0,'System',a.name) actor_name,u.name target FROM lg_si_log l LEFT JOIN users a ON l.actor=a.id LEFT JOIN users u ON l.object_id=u.id WHERE l.action='permissions' ORDER BY l.id DESC LIMIT 50") as $log): ?>
 <p><?= e($log['created_at'].' · '.$log['actor_name'].' · '.$log['target'].' · '.$log['detail']) ?></p>
 <?php endforeach; ?></details></div>
 <?php require __DIR__.'/../includes/footer.php'; ?>

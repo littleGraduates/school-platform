@@ -35,3 +35,25 @@ $kids=[1=>['id'=>1,'dob'=>'2020-02-29']];
 $events=si_occasions($kids,'2027-02-01','2027-03-01');
 si_test(count($events['2027-02-28'])===1 && isset($events['2027-02-28']['b1']['id']));
 echo "Staff assignment, withdrawal, duplicate birthdays and event isolation OK\n";
+
+require_once __DIR__.'/../../.github/scripts/rollout-lg-si.php';
+db()->exec("INSERT INTO users(id,name,pin_hash,role,active) VALUES
+ (2,'Second','disabled','admin',1),(3,'Inactive','disabled','admin',0),
+ (4,'Other','disabled','non_teaching',1),(5,'Teacher','disabled','teacher',1)");
+$roster=fn()=>si_query('SELECT id,role,active FROM users ORDER BY id')->fetchAll();
+$before=$roster();
+db()->exec("UPDATE lg_si_settings SET disabled='events' WHERE id=1");
+try {si_rollout_admins();si_test(false);} catch(DomainException $e) {}
+si_test(!si_query('SELECT 1 FROM lg_si_permissions')->fetchColumn());
+db()->exec("UPDATE lg_si_settings SET disabled='' WHERE id=1");
+si_rollout_admins();
+si_test($before===$roster());
+foreach ($before as $row) si_test(si_rights($row)===($row['id']<=2?SI_FEATURES:[]));
+si_test(!si_rights(['id'=>2,'role'=>'teacher','modules'=>['students']]));
+si_test(!si_rights(['active'=>0]+$u));
+si_grant($u,2,[]);
+db()->exec('UPDATE users SET active=1 WHERE id=3');
+si_rollout_admins();
+si_test(si_rights($u)===SI_FEATURES && !si_rights($before[1]) && !si_rights($roster()[2]));
+si_test((int)si_query("SELECT COUNT(*) FROM lg_si_log WHERE action='initial admin rollout'")->fetchColumn()===1);
+echo "Admin cohort, rollback, demotion, inactive staff and re-deploy after revocation OK\n";

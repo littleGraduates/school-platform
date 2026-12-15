@@ -16,9 +16,12 @@ function si_check(bool $ok,string $message): void {
 }
 function si_settings(): array { return si_query('SELECT * FROM lg_si_settings WHERE id=1')->fetch(); }
 function si_rights(array $user): array {
+    if (isset($user['active']) && !$user['active']) return [];
     try {
         $grants=si_query('SELECT permission FROM lg_si_permissions WHERE user_id=?',[$user['id']])->fetchAll(PDO::FETCH_COLUMN);
         if (!in_array(SI_BASE,$grants,true)) return [];
+        // A former administrator needs a fresh, staff-specific grant.
+        if ($user['role']!=='admin' && in_array(si_key('admin'),$grants,true)) return [];
         $off=explode(',',si_settings()['disabled']);
         $out=[];
         foreach (SI_FEATURES as $key=>$label) {

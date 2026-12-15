@@ -89,6 +89,13 @@ cd "$deploy_root"
       "latest_migration" => basename(end($files)), "started_at" => (int)$argv[4],
       "completed_at" => time()], JSON_UNESCAPED_SLASHES) . "\n";
 ' "$run_root/migrate.log" "$source_root" "$revision" "$started_at" >"$run_root/deploy-status.json"
+if [[ -z "${MTT_DEPLOY_ROOT:-}" ]]; then
+  # umask 077. Never copy credentials through the checkout or document root.
+  [[ ! -L "$HOME/.lg-si" ]] || exit 1
+  mkdir -p "$HOME/.lg-si"
+  "$php_bin" "$source_root/.github/scripts/rollout-lg-si.php" "$deploy_root" >"$run_root/lg-si.log"
+  grep -qx 'LG SI ready' "$run_root/lg-si.log" || exit 1
+fi
 # Install only after the production migration is verified. If cron is
 # unavailable, the planner stays manual until the first worker heartbeat.
 worker="$deploy_root/scripts/fee_invoice_worker.php"

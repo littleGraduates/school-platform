@@ -16,6 +16,9 @@ if ($post) {
 ?>
 <section class="si-box"><a href="/lg_si/access.php">Manage user access →</a>
 <p>OpenAI · <?= e(SI_OPENAI_MODEL) ?> · <?= si_config('OPENAI_KEY') && function_exists('curl_init')?'Configured · see request history for availability':'Offline · server key or cURL missing' ?></p>
+<?php if (!si_config('OPENAI_KEY') && si_private_key_path() && function_exists('curl_init')): ?>
+<p><a href="/lg_si/connect.php">Connect OpenAI securely →</a></p>
+<?php endif; ?>
 <form method="post"><?php si_csrf(); ?>
 <div class="si-grid">
 <?php foreach (SI_FEATURES as $key=>$title): if ($key==='admin') continue; ?>
@@ -43,5 +46,5 @@ if ($post) {
 <small>Estimated costs use the rates set on the server. Provider bills are authoritative.</small>
 <h2>Recent activity and errors</h2>
 <?php foreach(si_query('SELECT l.*,u.name FROM lg_si_log l LEFT JOIN users u ON u.id=l.actor ORDER BY l.id DESC LIMIT 50') as $r): ?>
-<p><?= e(implode(' · ',[$r['created_at'],$r['name'],$r['feature'],$r['action'],$r['detail']])) ?></p>
+<p><?= e(implode(' · ',[$r['created_at'],$r['name']??'System',$r['feature'],$r['action'],$r['detail']])) ?></p>
 <?php endforeach; ?></section>

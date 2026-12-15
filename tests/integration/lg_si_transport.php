@@ -26,7 +26,7 @@ if (!function_exists('curl_init')) {
         $body=json_decode($args[CURLOPT_POSTFIELDS],true,32,JSON_THROW_ON_ERROR);
         si_test($body['temperature']===0.2);
         si_test($body['model']==='gpt-4.1-mini' && $body['max_completion_tokens']===700);
-        si_test(in_array('Authorization: Bearer placeholder',$args[CURLOPT_HTTPHEADER],true));
+        si_test(in_array('Authorization: Bearer '.($GLOBALS['probeKey']??'placeholder'),$args[CURLOPT_HTTPHEADER],true));
         si_test(!str_contains($args[CURLOPT_POSTFIELDS],'placeholder'));
         si_test($args[CURLOPT_PROXY]==='http://proxy.test' && $args[CURLOPT_CAINFO]==='/example/ca.pem');
         si_test(!isset($args[CURLOPT_SSL_VERIFYPEER]) && !isset($args[CURLOPT_SSL_VERIFYHOST]));
@@ -56,3 +56,23 @@ foreach([[401,'','authentication'],[403,'','access'],[429,'insufficient_quota','
     catch(RuntimeException $e) {si_test($e->getMessage()===$label);}
 }
 echo "OpenAI request, four text contexts, three languages, field filtering and safe errors OK\n";
+
+require_once __DIR__.'/../../includes/lg_si/provision.php';
+$dir=sys_get_temp_dir().'/si-'.bin2hex(random_bytes(8));
+mkdir($dir,0700);
+$path=$dir.'/openai';
+$probeKey='sk-proj-'.str_repeat('x',65);
+try {
+    $status=401;
+    try {si_install_key($path,$probeKey);si_test(false);} catch(RuntimeException $e){si_test($e->getMessage()==='authentication');}
+    si_test(!file_exists($path));
+    $status=200;
+    si_install_key($path,$probeKey);
+    si_test((fileperms($path)&0777)===0600 && file_get_contents($path)===$probeKey);
+    try {si_install_key($path,$probeKey.'a');si_test(false);} catch(DomainException $e){}
+    si_test(file_get_contents($path)===$probeKey);
+} finally {
+    if (is_file($path)) unlink($path);
+    rmdir($dir);
+}
+echo "Private key test before save, file permissions and no overwrite OK\n";

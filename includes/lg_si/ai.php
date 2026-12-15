@@ -5,10 +5,21 @@ const SI_PROVIDER_ERRORS=['offline','rate','incomplete','authentication','access
 const SI_LANG=['English','Malayalam','Manglish'];
 const SI_TONES=['Polite and simple','Friendly and warm','Professional','Short and direct','Gentle and reassuring'];
 const SI_OPERATIONS=['Generate','Shorten','Expand','Translate','Regenerate'];
+// cPanel places this app two levels below the account home directory.
+// Only use the dedicated private directory on the known deployment layout.
+function si_private_key_path(): string {
+    $root=dirname(__DIR__,2);
+    if (!str_ends_with($root,'/thelittlegraduates.in/mtt')) return '';
+    $dir=dirname($root,2).'/.lg-si';
+    if (!is_dir($dir) || is_link($dir) || (fileperms($dir)&0077)) return '';
+    $path=$dir.'/openai';
+    return (is_link($path) || (file_exists($path) && (fileperms($path)&0077)))?'':$path;
+}
 function si_config(string $key): string {
     $value=getenv('LG_SI_'.$key) ?: (app_config()['lg_si'][strtolower($key)]??'');
     if ($key==='OPENAI_KEY' && !$value) {
         $path=getenv('LG_SI_OPENAI_KEY_FILE') ?: (app_config()['lg_si']['openai_key_file']??'');
+        if (!$path) $path=si_private_key_path();
         if ($path && is_file($path) && is_readable($path)) $value=file_get_contents($path);
     }
     return trim((string)$value);
@@ -48,8 +59,8 @@ function si_prompt(string $tool,array $in,?array $kid): array {
     }
     return [['role'=>'system','content'=>$rules],['role'=>'user','content'=>json_encode($brief,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]];
 }
-function si_provider(array $messages): array {
-    $key=si_config('OPENAI_KEY');
+function si_provider(array $messages, #[\SensitiveParameter] ?string $key=null): array {
+    $key??=si_config('OPENAI_KEY');
     if (!$key || !function_exists('curl_init')) throw new RuntimeException('offline');
     $ch=curl_init('https://api.openai.com/v1/chat/completions');
     // Optional server settings for environments with a managed outbound proxy.

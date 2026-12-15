@@ -57,3 +57,9 @@ The signed-in API keys tab was unavailable to the connected browser. A Cloud-onl
 - The shared desktop could not access Docker directly. A one-time local pipe connected its hidden prompt to the development installer. Verified private file mode 0600, readback, and real generation from the saved configuration. Recreating the container will require reprovisioning. Keep production credentials separate.
 - Tested only synthetic text. Early Manglish drafts changed a requested action and blurred a weekday. Tightened instructions for facts, tone and timing, kept English weekday names in Manglish, and reduced generation temperature to 0.2. Checked the water bottle reminder and a Friday restriction in English, Malayalam and Manglish. The final examples preserved the requested action and timing. Generation remains probabilistic. Require bilingual review before family use.
 - Repeated the local LG SI context, consent, permissions, isolated database, quota and mocked transport checks. No staff grants, family messages, deployment or production changes. The provider setup gate for development is complete. School privacy, quality and release approvals remain pending.
+
+### Approved first release · active school administrators
+
+- Added a production-only, one-time transaction for the current active administrators. The migration grants nothing. Independent checks cover all studios, settings, inactive accounts, demotion, rollback, and preservation of individual revocations and new account defaults.
+- Added HTTPS-only, CSRF-protected initial OpenAI setup for explicitly authorised school administrators. The private file is created exclusively after a synthetic provider check. Mocked tests verified failed probes leave no file, mode 0600, and refusal to overwrite.
+- Release scope excludes teachers, other staff, parents and external messaging. Design approval remains manual. Verify the deployed revision, authorised list and a synthetic OpenAI request in production.
