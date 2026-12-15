@@ -46,7 +46,7 @@ function si_consent(array $s): bool {
     return (int)$s['photo_consent']===1 && ($s['consent_given']===null || (int)$s['consent_given']===1);
 }
 function si_log(int $uid,string $feature,string $action,?int $id=null,?string $detail=null): int {
-    si_query('INSERT INTO lg_si_log(actor,feature,action,object_id,detail) VALUES(?,?,?,?,?)',[$uid,$feature,$action,$id,$detail]);
+    si_query('INSERT INTO lg_si_log(actor,feature,action,object_id,detail,created_at) VALUES(?,?,?,?,?,NOW())',[$uid,$feature,$action,$id,$detail]);
     return (int)db()->lastInsertId();
 }
 function si_grant(array $actor,int $id,array $chosen): void {

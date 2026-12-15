@@ -17,3 +17,5 @@ Release is on hold until the school owner approves it.
 Discovery found the automatic admin module bypass and broader legacy photo route. Use separate grants and a fresh photo consent check. Live AI credentials are absent. Next loop is default-deny permissions.
 
 Access loop · Migration 089 ran twice in lg_dev. Local HTTP tests passed for admin-only grant management, staff search, authorised filtering, CSRF, grant and revoke. Existing roles unchanged. Next verify gates on individual endpoints.
+
+Foundation · Session and HTTP checks passed for denied admins, cross-feature and foreign student access, revocation, CSRF and missing key. Fixed a callable default, admin view conditional, and the order of identifier redaction. The isolated test table produced zero timestamps. Explicit server timestamps fixed the quota check. Simulated provider success, failure sanitisation, daily quota and multilingual prompt tests pass. Live AI calls remain disabled pending configuration. Next loop is teacher writing.

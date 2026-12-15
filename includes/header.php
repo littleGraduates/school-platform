@@ -103,6 +103,9 @@ if ($user) {
         $more[] = ['All apps', '/index.php?all=1', 'box'];
         $navGroups = ['My day' => $daily, 'More' => $more];
     }
+    require_once __DIR__.'/lg_si/access.php';
+    $siNav=si_rights($user);
+    if ($siNav) $navGroups[$isNavAdmin?'Today':'My day'][]=['LG SI','/lg_si/index.php','write'];
     $phoneItems = [['Today', $navHome, 'home']];
     if ($isNavTeacher) {
         $phoneItems[] = $hasClass ? ['Class', $navClass, 'users'] : ['Duties', '/duties/index.php', 'check'];
@@ -166,6 +169,7 @@ if ($user) {
     <?php if (!empty($schoolHome)): ?>
     <link rel="stylesheet" href="/assets/css/school-home.css?v=<?= e($v) ?>">
     <?php endif; ?>
+    <?php if (str_starts_with($navPath,'/lg_si/')): ?><link rel="stylesheet" href="/assets/css/lg-si.css?v=<?= filemtime(__DIR__.'/../assets/css/lg-si.css') ?>"><?php endif; ?>
     <?php if ($user): ?><script src="/assets/js/navigation.js?v=<?= e($v) ?>" defer></script><?php endif; ?>
     <?php if (!empty($_SESSION['_app_workspace'])): ?>
     <link rel="stylesheet" href="/assets/css/app-workspace.css?v=<?= e($v) ?>">

@@ -1,0 +1,30 @@
+.si {max-width:1060px;margin:14px auto 60px;overflow-wrap:anywhere;line-height:1.55}
+.si * {box-sizing:border-box;min-width:0}
+.si [hidden] {display:none!important}
+.si a {color:var(--accent-dark);text-decoration:none;font-weight:700}
+.si-row,.si nav {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.si-head {justify-content:space-between}
+.si-head a:first-child {font-size:22px;font-weight:800;color:var(--accent)}
+.si nav a,.si button,.si .si-link {background:white;border:1px solid #e5dfe2;font:inherit;font-weight:700;font-size:14px;color:#563c49;cursor:pointer;border-radius:12px;padding:10px 14px}
+.si button[type=submit],.si button.primary,.si nav [aria-current] {background:var(--accent);color:white;border-color:var(--accent)}
+.si button:disabled {opacity:.55;cursor:default}
+.si .si-box,.si a.si-tile {background:white;border:1px solid #e9e3e6;border-radius:20px;padding:clamp(14px,2vw,24px);margin:14px 0;box-shadow:0 5px 14px #391a2e06}
+.si-cards,.si-grid,.si-split {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:14px;margin:16px 0}
+.si-split {grid-template-columns:1fr 1fr;align-items:start}
+.si a.si-tile {display:grid;gap:10px;margin:0;color:#534e51;font-weight:500;align-content:start}
+.si a.si-tile:hover {border-color:var(--accent)}
+.si-tile strong {font-size:18px;color:var(--accent-dark)}
+.si-tile img {width:100%;height:100px;object-fit:contain;background:#fff5f7;border-radius:12px}
+.si-tile:nth-child(even) img {background:#eff8f5}
+.si label,.si summary {font-size:14px;font-weight:700;display:block}
+.si summary {cursor:pointer;display:list-item}
+.si :is(textarea,select,input:not([type=checkbox])) {font:inherit;font-weight:500;color:#252127;display:block;border:1px solid #d5ced1;border-radius:10px;background:#fcfbfa;padding:10px;width:100%;margin:6px 0 12px;height:auto}
+.si input[type=checkbox] {width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
+.si textarea {resize:vertical;min-height:104px}
+.si small,.si .hint {color:#645d61;display:block;font-size:13px}
+.si [role=status],.si [role=alert] {color:#8a2b52;font-weight:700}
+.si .note {background:#ecf8f2;border-radius:14px;padding:12px;color:#115142}
+.si .draft {white-space:pre-wrap}
+.si .thumb {height:148px;width:100%;object-fit:contain;border-radius:12px;background:#faf6f4}
+.si canvas {display:block;max-width:100%;height:auto;border-radius:14px}
+@media(max-width:760px){.si-split{grid-template-columns:1fr}.si .si-box{margin:6px 0}.si nav{flex-wrap:nowrap;overflow:auto}.si nav a{white-space:nowrap;flex:none}.si input,.si select,.si textarea{font-size:16px!important}}
