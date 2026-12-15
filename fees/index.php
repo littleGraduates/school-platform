@@ -82,6 +82,21 @@ if ($student && !$active && !in_array($view,['today','children','plans'],true)) 
 
 $legacy=$student?fa_legacy($sid):null;
 $title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
+$cfLatest=null;
+$cfStudents=[];
+if ($admin && !in_array($view,['plans','collect','care'],true)) {
+    require_once __DIR__.'/../includes/cofee_sync.php';
+    try {
+        $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
+        $cfLatest=cf_previous(db(),$scope,cf_start($today));
+        if ($cfLatest) $cfStudents=array_intersect_key(cf_by_student($cfLatest),$children);
+    } catch (PDOException|JsonException $err) {
+        // Optional comparison data must not prevent access to the school ledger.
+        error_log('CoFee comparison unavailable in Fees: '.get_class($err));
+        $cfLatest=null;
+    }
+}
+$cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
 $section=isset($title[$view])?$view:'children';
 $pageTitle='Fees · '.($title[$view]??'Child account');
 $bodyClass='page-fee-accounts';
@@ -122,12 +137,18 @@ require __DIR__.'/../includes/header.php';
 <?php if ($admin && $active && $view!=='setup'): ?><a href="?view=setup&amp;student_id=<?= $sid ?>">Change fee plan</a><?php endif; ?>
 <a href="/students/view.php?id=<?= $sid ?>">Student profile</a>
 <a href="/students/fees.php?student_id=<?= $sid ?>">Invoice ledger</a>
-<?php if ($admin): ?><a href="/fees/cofee_sync.php?student_id=<?= $sid ?>">CoFee history</a><?php endif; ?>
+<?php if ($admin && !isset($cfStudents[$sid])): ?><a href="/fees/cofee_sync.php?student_id=<?= $sid ?>">CoFee history</a><?php endif; ?>
 <?php if ($active): ?><a href="/fees/guide.php?student_id=<?= $sid ?>">Parent guide / PDF</a><?php endif; ?>
 <?php if (user_has_module($user,'crm')):
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
     if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
 </div>
+<?php if (isset($cfStudents[$sid])): $cfChild=$cfStudents[$sid]; ?>
+<a class="fa-card fa-line" href="/fees/cofee_sync.php?run=<?= $cfLatest['id'] ?>&amp;student_id=<?= $sid ?>">
+<span>CoFee · <?= $cfChild['payments'] ?> payments through <?= fa_short($cfLatest['end']) ?>
+<small>Separate from school balances<?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small></span>
+<b><?= fa_rupees($cfChild['received']) ?> received →</b></a>
+<?php endif; ?>
 <?php if ($legacy['n']): ?>
 <p class="fa-note">This account excludes <?= (int)$legacy['n'] ?> separate invoice(s) with a balance of <?= fa_rupees((int)round(100*(float)$legacy['balance'])) ?>.
 <a href="/students/fees.php?student_id=<?= $sid ?>">Check for overlap</a> before billing.</p>

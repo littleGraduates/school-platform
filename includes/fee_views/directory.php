@@ -21,6 +21,20 @@ if (isset($bookings[$today])) {
     $arrivals=fa_query('SELECT student_id,check_in FROM attendance WHERE attendance_date=?',[$today])->fetchAll(PDO::FETCH_KEY_PAIR);
     foreach ($bookings[$today] as $childId=>$item) $bookings[$today][$childId][0]['here']=!empty($arrivals[$childId]);
 }
+if ($cfLatest): ?>
+<section class="fa-card">
+<div class="fa-head">
+<div><h2>CoFee · <?= count($cfStudents) ?> linked children</h2>
+<small><?= fa_short($cfLatest['start']) ?> – <?= fa_short($cfLatest['end']) ?> · Separate from school balances</small></div>
+<div class="fa-actions">
+<a class="fa-btn" href="/fees/cofee_sync.php?run=<?= $cfLatest['id'] ?>">Review import</a>
+<?php if ($cfOnly): ?><a class="fa-btn" href="?view=children">All school children</a>
+<?php else: ?><a class="fa-btn primary" href="?view=children&amp;source=cofee">View linked children →</a><?php endif; ?>
+</div></div>
+<?php fa_line('Linked payments',fa_rupees(array_sum(array_column($cfStudents,'received'))),
+    $cfLatest['stats']['review'].' names to check · '.fa_rupees($cfLatest['stats']['received']).' received in total including unlinked payments'); ?>
+</section>
+<?php endif;
 if ($view==='today'):
     $received=fa_collections($today,fa_day($today,'+1 day'))['collected'];
 ?>
@@ -53,25 +67,34 @@ if (!$recent) echo '<p>No receipts yet.</p>';
 foreach ($recent as $r): ?>
 <a class="fa-line" href="?view=payments&amp;student_id=<?= (int)$r['student_id'] ?>&amp;receipt=<?= (int)$r['id'] ?>"><span><?= e(fa_name($r)) ?><small><?= e($r['created_at']) ?></small></span><b><?= e($r['description']) ?></b></a>
 <?php endforeach; ?></details>
-<?php else: ?><div class="fa-head"><h1>Children</h1><a href="?view=care">Care register →</a></div><?php endif; ?>
+<?php else: ?><div class="fa-head"><h1><?= $cfOnly?'CoFee children':'Children' ?></h1><a href="?view=care">Care register →</a></div><?php endif; ?>
 <section class="fa-card">
 <div class="fa-head"><h2><?= $view==='today'?'Children by balance':'Find a child' ?></h2>
 <input type="search" placeholder="Name, parent, phone or admission no." aria-label="Search children" data-find>
-<select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select></div>
+<?php if ($cfOnly): ?>
+<select data-filter aria-label="Filter CoFee groups"><option value="">All linked children</option>
+<?php foreach (CF_GROUPS as $code=>$group): ?><option value="<?= e($code) ?>"><?= e($group) ?></option><?php endforeach; ?>
+</select>
+<?php else: ?><select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
 <?php
 if ($view==='today') uksort($children,static fn($l,$r)=>($balances[$r]??-1)<=>($balances[$l]??-1));
+if ($cfOnly) $children=array_intersect_key($children,$cfStudents);
 foreach ($children as $childId=>$child):
+    $cfChild=$cfStudents[$childId]??null;
     $ready=isset($sums[$childId]);
     $target=$ready && in_array($view,['collect','care'],true)?$view:'account';
     $owing=$balances[$childId]??0;
     $hasLegacy=!empty($positions[$childId]['legacy']);
     $destination=$hasLegacy && empty($sums[$childId]) && $view!=='care'?'/students/fees.php?student_id='.$childId:'?view='.$target.'&student_id='.$childId;
+    if ($cfOnly) $destination='/fees/cofee_sync.php?run='.$cfLatest['id'].'&student_id='.$childId;
     $info=implode(' · ',array_filter([$child['grade'],$child['admission_number'],$child['parent_name'],$child['parent_phone']]));
 ?>
-<a class="fa-child" data-filter-values="<?= e(implode(' ',[$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''])) ?>" href="<?= e($destination) ?>">
+<a class="fa-child" data-filter-values="<?= e(implode(' ',$cfOnly?array_keys(array_intersect(CF_GROUPS,array_keys($cfChild['groups']))):[$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''])) ?>" href="<?= e($destination) ?>">
 <span class="fa-avatar"><?= e(mb_substr($child['first_name'],0,1).mb_substr($child['last_name'],0,1)) ?></span>
-<span><?= e(fa_name($child)) ?><small><?= e($info) ?><?= $hasLegacy?' · '.fa_rupees($positions[$childId]['legacy']).' separate invoice balance':'' ?></small></span>
-<b class="<?= $owing?'amber':($ready?'green':'') ?>"><?= $owing?fa_rupees($owing).' due':($ready?'All clear':(isset($records[$childId])?'Draft':'Set up')) ?></b><span>›</span></a>
+<span><?= e(fa_name($child)) ?><small><?= e($info) ?><?= $hasLegacy?' · '.fa_rupees($positions[$childId]['legacy']).' separate invoice balance':'' ?></small>
+<?php if ($cfChild): ?><small>CoFee · <?= e(implode(' / ',$cfChild['labels'])) ?> · <?= $cfChild['payments'] ?> payments<?= $cfOnly?'':' · '.fa_rupees($cfChild['received']).' received' ?></small><?php endif; ?></span>
+<?php if ($cfOnly): ?><b class="green"><?= fa_rupees($cfChild['received']) ?> received</b>
+<?php else: ?><b class="<?= $owing?'amber':($ready?'green':'') ?>"><?= $owing?fa_rupees($owing).' due':($ready?'All clear':(isset($records[$childId])?'Draft':'Set up')) ?></b><?php endif; ?><span>›</span></a>
 <?php endforeach; ?>
 <p data-empty <?= $children?'hidden':'' ?>>No matching enrolled children.</p>
 </section>

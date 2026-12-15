@@ -72,3 +72,13 @@ Use **Import payments from one Collection Report** with one combined active rost
 Keep Group and Quick Collect payments with an explicit selected group. The report name must match exactly one roster name in that group after case and whitespace normalization. The separate school match still requires corroboration from the roster. Excluded identities do not enter the comparison. Use the full report when two members could share a name.
 
 The importer combines distinct fee heads for one transaction and retains each amount in paise. Identical lines count once. A shared UTR alone never merges transactions. Conflicting items or transaction details block the batch. Review repeated lines against the original invoices. A zero-value Not Paid request provides no balance information. The payments-only history is separate from full financial-year comparisons. Never add separate snapshots together.
+
+### Reviewed links for Collection Reports
+
+In the admin payment import, optionally add **Reviewed child** and **Match basis** to the roster. Repeat the same review for every active membership of that identity. Leave both cells blank for standard matching. Check **Apply reviewed student links** and preview before saving.
+
+* Use the exact enrolled school name and `phone` for a reviewed parent alias with a unique matching parent number.
+* Use `confirmed` only after independently checking a particular child, such as a sibling sharing a family number. Conflicting school identifiers and overlapping aliases in a group block the import.
+* Future Collection Reports revalidate saved reviews for unchanged identities in the same branch and financial year. The standard roster check and full reports remain independent.
+
+Fees → View linked children shows the latest saved Collection Report for the current financial year to admins. Search school or CoFee names and filter by group. Amounts on this page include all groups for each child. Open a child for the breakdown. These records do not update enrolment, billing, receipts, reminders or balances.

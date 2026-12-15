@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/cofee_collections.php';
+require_once __DIR__.'/cofee_links.php';
 
 function cf_json(array $data): string {
     return json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -57,7 +58,7 @@ function cf_person(array $row): array {
     return array_intersect_key($row,array_flip(['name','phone','admission']))+
         ['groups'=>[],'activity'=>[],'issues'=>[],'received'=>0,'due'=>0,'roster'=>false];
 }
-function cf_collect(array $sets,array $children,array $payments,string $start,string $end): array {
+function cf_collect(array $sets,array $children,array $payments,string $start,string $end,array $reviews=[]): array {
     $people=$rows=$transactions=$invoices=$roster=[];
     $counts=array_fill_keys(array_values(CF_GROUPS),0);
     $inactive=0;
@@ -134,7 +135,13 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
     $linked=[];
     foreach ($people as $key=>&$person) {
         [$id,$reason,$possible]=cf_match($person,$children);
-        if ($id && $person['phone']!=='' && $children[$id]['phones'] &&
+        if (isset($reviews[$key])) {
+            $link=$reviews[$key];
+            fa_check(!$id || $id===$link['student'],'An exact match conflicts with the review.');
+            $id=$link['student'];
+            $reason=$link['basis']==='phone'?'Reviewed parent phone':'Confirmed by administrator';
+        }
+        if (!isset($reviews[$key]) && $id && $person['phone']!=='' && $children[$id]['phones'] &&
             !in_array($person['phone'],$children[$id]['phones'],true)) $person['issues'][]='Check parent phone';
         if ($id===null) $person['issues'][]=$reason;
         else $linked[$id][]=$key;
@@ -142,7 +149,7 @@ function cf_collect(array $sets,array $children,array $payments,string $start,st
     }
     unset($person);
     foreach ($linked as $id=>$keys) {
-        if (count($keys)>1) foreach ($keys as $k) $people[$k]['issues'][]='Several CoFee identities for one child';
+        if (!cf_check_aliases($keys,$people,$reviews) && count($keys)>1) foreach ($keys as $k) $people[$k]['issues'][]='Several CoFee identities for one child';
         foreach ($keys as $k) if ($people[$k]['issues']) $people[$k]['student']=null;
     }
     $stats=['active_groups'=>$counts,'inactive'=>$inactive,'unassigned'=>array_sum(array_map('count',$unassigned)),
@@ -332,15 +339,19 @@ function cf_sync(PDO $db,array $paths,string $branch,string $end,bool $apply=fal
     try {
         $db->beginTransaction();
         [$children,$payments]=cf_local($db);
-        $result=cf_collect($sets,$children,$payments,$start,$end);
+        $before=cf_previous($db,$scope,$start);
+        $reviews=cf_reviews($sets['members'],$children,$before['reviews']??[],
+            $collections && $actor && !empty($checks['reviewed']));
+        $result=cf_collect($sets,$children,$payments,$start,$end,$reviews);
+        if ($reviews) $result['reviews']=$reviews;
         fa_check((bool)$result['rows'],'No collection records matched active members in the selected groups. Check the exports.');
         $result['branch']=trim($branch);
-        $before=cf_previous($db,$scope,$start);
         $json=cf_json($result);
         fa_check(strlen($json)<12000000,'Report exceeds the snapshot limit.');
         $digest=hash('sha256',$json);
         $result['blocks']=cf_coverage($result,$before,$sets['members']);
         unset($sets);
+        unset($checks['reviewed']);
         foreach ($checks as $field=>$expected) {
             $label=['members'=>'roster size','received'=>'paid date','by_link'=>'link generated date'][$field];
             if ($result['stats'][$field]!==$expected) $result['blocks'][]='Control total mismatch · '.$label;

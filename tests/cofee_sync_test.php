@@ -186,6 +186,50 @@ try {
     cf_test((bool)$shortSync(true)['blocks'] && $count()===4,'A missing component of a previous payment blocks replacement');
     cf_csv($short['collections'],$headers,[$part,$line]);
     cf_test((bool)$shortSync(true)['blocks'] && $count()===4,'Short report cannot silently drop earlier transactions');
+    $db->exec("INSERT INTO student_parents VALUES (5,1,'9000000003')");
+    $reviewHeaders=['Name','Group','Primary Number','Admission Number','Status','Reviewed child','Match basis'];
+    $roster=[
+        ['Parent A',$join,'9000000003','','Active','Asha Shah','phone'],
+        ['Care parent',$care,'9000000003','','Active','Asha Shah','phone'],
+        ['Older sibling',$year,'9000000001','','Active','Asha Shah','confirmed'],
+        ['Younger sibling',$year,'9000000001','','Active','Ravi Shah','confirmed'],
+        ['Unknown',$care,'9000000005','','Active','','']
+    ];
+    $lines=[];
+    foreach ($roster as $i=>$r) $lines[]=array_replace($line,[0=>$r[0],1=>$r[1],5=>'B'.$i,12=>'X'.$i]);
+    cf_csv($short['collections'],$headers,$lines);
+    cf_csv($short['members'],$reviewHeaders,$roster);
+    $reviewRun=static fn(bool $save=false)=>cf_sync($db,$short,'Reviewed','2025-04-05',$save,1,['reviewed'=>true]);
+    cf_reject(fn()=>$shortSync(true),'Reviewed links require explicit opt-in');
+    cf_reject(fn()=>cf_sync($db,$short,'Reviewed','2025-04-05',true,null,['reviewed'=>true]),'New reviews require an actor');
+    $preview=$reviewRun();
+    $linked=cf_by_student($preview);
+    cf_test(count($linked)===2 && $linked[1]['received']===180075 && $linked[2]['received']===60025 &&
+        $linked[1]['groups'][$care]===60025 && $linked[1]['latest']==='2025-04-03' && $linked[1]['payments']===3 &&
+        $preview['stats']['review']===1 && $count()===4,'Preview combines aliases, keeps siblings separate and leaves unknown members for review');
+    foreach ([
+        'Ambiguous phone'=>[2,[6=>'phone']],
+        'Wrong phone'=>[0,[5=>'Ravi Shah']],
+        'Duplicate membership'=>[1,[1=>$join]],
+        'Ambiguous school name'=>[0,[5=>'Alex Smith',6=>'confirmed']],
+        'Conflicting admission'=>[0,[3=>'002']],
+        'Inactive child'=>[0,[5=>'Reena Test',6=>'confirmed']]
+    ] as $why=>[$i,$change]) {
+        $bad=$roster;
+        $bad[$i]=array_replace($bad[$i],$change);
+        cf_csv($short['members'],$reviewHeaders,$bad);
+        cf_reject(fn()=>$reviewRun(true),$why);
+    }
+    cf_csv($short['members'],$reviewHeaders,$roster);
+    $saved=$reviewRun(true);
+    cf_test($saved['action']==='Saved' && $count()===5,'Reviewed comparison saved');
+    cf_csv($short['members'],array_slice($reviewHeaders,0,5),array_map(fn($r)=>array_slice($r,0,5),$roster));
+    $again=cf_sync($db,$short,'Reviewed','2025-04-05',true);
+    cf_test($again['action']==='Already synced' && cf_by_student($again)===$linked,'Daily rerun reuses verified links without duplicate receipts');
+    $db->exec("INSERT INTO student_parents VALUES (6,2,'9000000003')");
+    cf_reject(fn()=>$reviewRun(true),'Revalidate stored phone on future imports');
+    cf_test($count()===5 && cf_by_student(cf_previous($db,cf_collection_scope('Reviewed'),'2025-04-01'))===$linked &&
+        $db->query('SELECT COUNT(*) FROM fee_payments')->fetchColumn()===2,'Saved links and payments unchanged after failure');
 } finally {
     foreach (glob($dir.'/*') as $path) unlink($path);
     rmdir($dir);
