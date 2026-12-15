@@ -16,6 +16,7 @@ function si_anonymise(string $text, array $students): string {
     foreach ($students as $student) {
         foreach (['first_name','last_name'] as $k) {
             foreach (preg_split('/\s+/u',trim($student[$k]??''),-1,PREG_SPLIT_NO_EMPTY) as $word) {
+                if (mb_strlen($word)===1 && $k==='last_name') continue;
                 $text=preg_replace('/(?<![\p{L}\p{M}])'.preg_quote($word,'/').'(?![\p{L}\p{M}])/iu','[Child]',$text);
             }
         }

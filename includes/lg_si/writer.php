@@ -31,6 +31,11 @@ $edit=null;
 if (isset($_GET['edit'])) {
     $edit=$history[(int)$_GET['edit']]??null;
     si_require($edit && (int)$edit['student_id']===$sid);
+    if ($multi && $kid) {
+        // Restore the placeholder before reusing a private copy for another child.
+        $name=trim($kid['first_name']);
+        if ($name!=='') $edit['body']=preg_replace('/(?<![\p{L}\p{M}])'.preg_quote($name,'/').'(?![\p{L}\p{M}])/u','[Child]',$edit['body']);
+    }
 }
 $current=$edit['category']??($occasion?(str_starts_with($occasion['category'],'Birthday')?'Birthday':'Special day'):null)??($_GET['category']??'');
 ?>

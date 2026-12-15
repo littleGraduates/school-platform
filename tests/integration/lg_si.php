@@ -57,3 +57,17 @@ si_rollout_admins();
 si_test(si_rights($u)===SI_FEATURES && !si_rights($before[1]) && !si_rights($roster()[2]));
 si_test((int)si_query("SELECT COUNT(*) FROM lg_si_log WHERE action='initial admin rollout'")->fetchColumn()===1);
 echo "Admin cohort, rollback, demotion, inactive staff and re-deploy after revocation OK\n";
+
+db()->exec("CREATE TEMPORARY TABLE lg_si_drafts AS SELECT * FROM lg_si_drafts orig WHERE 0");
+db()->exec("ALTER TABLE lg_si_drafts MODIFY id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, MODIFY created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP");
+si_save_copies(1,'message','Appreciation',[1=>'First copy',2=>'Second copy'],false);
+si_test(si_query('SELECT student_id,body FROM lg_si_drafts ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR)===[1=>'First copy',2=>'Second copy']);
+si_test((int)si_query("SELECT COUNT(*) FROM lg_si_log WHERE action='draft' AND actor=1")->fetchColumn()===2);
+db()->exec("ALTER TABLE lg_si_drafts ADD UNIQUE KEY one_per_child (student_id)");
+try {
+    si_save_copies(1,'message','Appreciation',[3=>'Must roll back',1=>'Duplicate'],true);
+    si_test(false);
+} catch(PDOException $e) {si_test($e->getCode()==='23000');}
+si_test((int)si_query('SELECT COUNT(*) FROM lg_si_drafts')->fetchColumn()===2);
+si_test(!si_query("SELECT 1 FROM lg_si_log WHERE action='approved'")->fetchColumn());
+echo "Separate draft records and rollback on partial failure OK\n";

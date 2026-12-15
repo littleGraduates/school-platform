@@ -244,3 +244,16 @@ for (const form of document.querySelectorAll('[data-upload]')) {
     };
 }
 for (const b of document.querySelectorAll('[data-confirm-event]')) b.onclick=()=>confirm('Delete this occasion?');
+
+for (const example of document.querySelectorAll('[data-example]')) {
+    example.onclick = () => {
+        const fields = document.querySelector('[data-writer=message]').elements;
+        if ((fields.facts.value || fields.draft.value) && !confirm('Replace your notes and draft with this example?')) return;
+        fields.category.value = example.dataset.topic;
+        fields.tone.value = 'Friendly and warm';
+        fields.draft.value = '';
+        fields.draft.dispatchEvent(new Event('input',{bubbles:true}));
+        fields.facts.value = example.dataset.example;
+        fields.facts.focus();
+    };
+}
