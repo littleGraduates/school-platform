@@ -91,6 +91,7 @@ if ($yearList) $term=fa_school_start($cfStudents);
 <option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
 <?php
 if ($yearList): ?>
+<small>Choose a child to open their fee calendar.</small>
 <div class="fa-year-row fa-year-head"><span>Child</span><span>Fee pattern</span><span>CoFee received</span><span>Upcoming</span></div>
 <?php endif;
 if ($view==='today') uksort($children,static fn($l,$r)=>

@@ -1,0 +1,121 @@
+<?php
+declare(strict_types=1);
+
+// A named service month in a care note is useful even when the money came
+// in a different month. Leave mixed periods, day visits and adjustments alone.
+function fa_care_note_month(string $note,string $fy): ?string {
+    $note=cf_normal($note);
+    if (!preg_match('/^(?:(?:lg |full )?(?:after ?care|day ?care|afrercare)(?: payment)?[ -]+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|ocober|nov(?:ember)?|dec(?:ember)?) *(\d{2}|\d{4})?(?: (?:after ?care|noon care|daycare))?$/D',$note,$m)) return null;
+    $index=array_search($m[1]==='ocober'?'oct':substr($m[1],0,3),explode(' ','jan feb mar apr may jun jul aug sep oct nov dec'),true);
+    $year=(int)substr($fy,0,4)+($index<3?1:0);
+    if (isset($m[2]) && $m[2]!==substr((string)$year,-strlen($m[2]))) return null;
+    return sprintf('%04d-%02d',$year,$index+1);
+}
+
+function fa_service_events(array $report,array $rows,array $child,string $today): array {
+    $events=[];
+    $add=static function(string $kind,string $from,string $to,string $state,string $detail,?string $tx=null) use (&$events) {
+        $events[]=['kind'=>$kind,'start'=>substr($from,0,7),'end'=>substr($to,0,7),
+            'state'=>$state,'detail'=>$detail,'tx'=>$tx];
+    };
+    foreach ($rows as $r) {
+        $note=$r['notes']??'';
+        $kind=match($r['group']) {
+            CF_GROUPS['joining']=>'Joining',
+            CF_GROUPS['aftercare']=>preg_match('/\bsat(?:urday)?\b/i',$note)?'Saturday':'Care',
+            default=>'School fee'
+        };
+        $paid='Received '.fa_rupees($r['amount']).' on '.fa_short($r['paid']);
+        $period=$r['period']??null;
+        if ($kind==='Joining') {
+            $add($kind,$r['paid'],$r['paid'],'paid',$paid.' · Joining group receipt',$r['tx']);
+            if (!$period) continue;
+            $kind='School fee';
+        }
+        if (!empty($period['from'])) {
+            $range=fa_short($period['from']).' – '.fa_short($period['through']);
+            $add($kind,$period['from'],$period['through'],'paid',$range.' · '.$paid,$r['tx']);
+        } elseif (!$period && $kind==='Care' && ($month=fa_care_note_month($note,$report['start']))) {
+            $add($kind,$month,$month,'paid',$paid.' · '.$note,$r['tx']);
+        } elseif ($r['group']!==CF_GROUPS['joining']) {
+            $add($kind,$r['paid'],$r['paid'],'check',$paid.' · Confirm service dates',$r['tx']);
+        }
+    }
+    foreach ($child['schedules']??[] as $group=>$s) {
+        if ($s['asOf']!==$report['end']) continue;
+        $kind=$group===CF_GROUPS['aftercare']?'Care':($group===CF_GROUPS['joining']?'Joining':'School fee');
+        if ($s['next'] && $s['request']>=$today) {
+            $add($kind,$s['request'],$s['request'],'next','CoFee request on '.fa_short($s['request']).' · '.fa_rupees($s['next']));
+        } elseif (!$s['next'] && $s['review']) {
+            $date=$s['review'];
+            if ($s['estimate'] && substr($date,0,7)>=substr($today,0,7)) {
+                $end=fa_day(substr($date,0,7).'-01',match($s['cycle']) {
+                    'quarterly'=>'+3 months -1 day','annual'=>'+12 months -1 day',default=>'+1 month -1 day'
+                });
+                $add($kind,$date,$end,'estimate',fa_short($date).' – '.fa_short($end).' · '.fa_rupees($s['estimate']).' estimated · No invoice');
+            } else {
+                $add($kind,$date,$date,'check','Review the next period for '.fa_date($date)->format('M Y'));
+            }
+        }
+    }
+    return $events;
+}
+
+function fa_service_calendar(array $report,array $children,int $sid,array $child,string $today): void {
+    $rows=cf_fee_activity($report,$children,$sid)['rows'];
+    $events=fa_service_events($report,$rows,$child,$today);
+    $start=$report['start'];
+    $last=fa_day($start,'+11 months');
+    $current=max($start,fa_day(substr($today,0,7).'-01','-1 month'));
+    $window=$_GET['window']??'';
+    $first=is_string($window) && preg_match('/^\d{4}-(0[1-9]|1[012])$/D',$window)
+        ?max($start,min($last,$window.'-01')):$current;
+    $url='?view=account&amp;student_id='.$sid.'&amp;window=';
+    $months=[];
+    for ($i=0;$i<6;$i++) $months[]=fa_date($first)->modify("+$i months");
+    $labels=['paid'=>'Paid','next'=>'Upcoming','estimate'=>'Estimate','check'=>'Check'];
+    $marks=['paid'=>'✓','next'=>'→','estimate'=>'≈','check'=>'?'];
+?>
+<section class="fa-card fc" id="fee-calendar">
+<div class="fa-head">
+<div><h2>Fee calendar</h2><small><?= $months[0]->format('M Y') ?> – <?= $months[5]->format('M Y') ?></small></div>
+<nav aria-label="Fee months">
+<?php foreach (['FY start'=>$start,'‹'=>max($start,fa_day($first,'-3 months')),'Today'=>$current,'›'=>min($last,fa_day($first,'+3 months'))] as $text=>$target): ?>
+<a class="fa-btn" href="<?= $url.substr($target,0,7) ?>#fee-calendar" aria-label="<?= ['‹'=>'Earlier months','›'=>'Later months'][$text]??$text ?>" <?= $first===$target?'aria-disabled="true" tabindex="-1"':'' ?>><?= $text ?></a>
+<?php endforeach; ?>
+</nav></div>
+<div class="fc-grid">
+<span></span>
+<?php foreach ($months as $month): ?><b <?= $month->format('Y-m')===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?></b><?php endforeach; ?>
+<?php foreach (['School fee','Care','Saturday','Joining'] as $kind):
+    $cells=[];
+    foreach ($months as $month) {
+        $key=$month->format('Y-m');
+        $cells[]=array_keys(array_filter($events,static fn($event)=>$event['kind']===$kind && $event['start']<=$key && $event['end']>=$key));
+    }
+?>
+<strong><?= $kind ?></strong>
+<?php for ($i=0;$i<6;$i+=$span):
+    $span=1;
+    $ids=$cells[$i];
+    if (!$ids): ?><span class="fc-empty" aria-hidden="true">·</span><?php continue; endif;
+    while ($i+$span<6 && $cells[$i+$span]===$ids) $span++;
+    $title=$kind.' · '.$months[$i]->format('M Y').($span>1?' – '.$months[$i+$span-1]->format('M Y'):'');
+    $states=array_unique(array_map(static fn($id)=>$events[$id]['state'],$ids));
+?>
+<button type="button" style="grid-column:span <?= $span ?>" data-fee-cell="<?= e($title) ?>" aria-pressed="false" aria-label="<?= e($title.' · '.implode(', ',array_map(static fn($state)=>$labels[$state],$states))) ?>">
+<?php foreach ($states as $state): ?>
+<span class="fc-<?= $state ?>"><?= $marks[$state] ?><?php if ($span>1): ?> <em><?= $labels[$state] ?></em><?php endif; ?></span>
+<?php endforeach; ?>
+</button>
+<template><?php foreach ($ids as $id): $event=$events[$id]; ?>
+<div><?= e($event['detail']) ?>
+<?php if ($event['tx']!==null): ?><a href="?view=payments&amp;student_id=<?= $sid ?>#receipt-<?= hash('sha256',$event['tx']) ?>">Open receipt →</a><?php endif; ?></div>
+<?php endforeach; ?></template>
+<?php endfor; endforeach; ?>
+</div>
+<div class="fc-key"><?php foreach ($labels as $state=>$label): ?><span><b class="fc-<?= $state ?>"><?= $marks[$state] ?></b> <?= $label ?></span><?php endforeach; ?></div>
+<div class="fc-detail" aria-live="polite" hidden></div>
+<small>Select a coloured period for details. Orange marks a review or a receipt with unknown dates. Blank months don’t imply dues.</small>
+</section>
+<?php }

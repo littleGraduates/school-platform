@@ -280,3 +280,35 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
  .fa .fa-child.fa-year-row {grid-template-columns:1fr 1fr;gap:5px 12px}
  .fa .fa-mobile-label {display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 }
+
+/* Child fee calendar */
+.fa .fc {container-type:inline-size}
+.fc nav,.fc-key {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.fa .fc nav .fa-btn {padding:5px 10px;min-height:34px;font-size:13px}
+.fc nav [aria-disabled] {pointer-events:none;opacity:.55}
+.fc-grid {display:grid;grid-template-columns:94px repeat(6,minmax(0,1fr));gap:6px 4px;text-align:center;align-items:center;margin:10px 0 14px}
+.fc-grid>b {font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:5px 0}
+.fc-grid>b[aria-current] {background:#eef3ff;border-radius:7px;color:var(--blue)}
+.fc-grid strong {font-size:13px;text-align:left}
+.fc-empty {border-radius:7px;background:#f5f7f6;color:#869590;line-height:35px}
+.fa .fc-grid button {display:flex;align-items:stretch;gap:2px;padding:0;border:0;min-height:35px;background:none}
+.fc-grid button[aria-pressed=true] {outline:2px solid #2d4741;outline-offset:1px}
+.fc-grid button>span,.fc-key b {display:flex;justify-content:center;align-items:center;border-radius:7px;font-size:15px;font-weight:750;flex:1}
+.fc-grid em {font-style:normal;font-size:12px;margin-left:6px}
+.fc-paid {background:#cdf3e3;color:#056348}
+.fc-check {background:#ffebcd;color:#8c4600}
+.fc-next {background:#d7e8ff;color:#124eac}
+.fc-estimate {background:#eef6ff;color:#164fa5;border:1px dashed #5589d5}
+.fc-key {gap:6px 15px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.fc-key b {width:19px;height:19px;display:inline-flex;border-radius:5px;font-size:13px}
+.fc-detail {font-size:13px;padding:11px 14px;border-radius:9px;background:#f4f7f8;margin:9px 0}
+.fc-detail div {margin-top:4px}
+.fa-paid-row:target {background:#f2f8ff;border-radius:10px;scroll-margin:80px;padding:12px}
+@container (max-width:480px) {
+ .fc-grid {grid-template-columns:65px repeat(6,minmax(0,1fr));column-gap:2px}
+ .fc-grid strong {font-size:11px}
+ .fc-grid>b {font-size:10px;letter-spacing:0}
+ .fc-grid button>span {font-size:12px}
+ .fc-grid em {display:none}
+ .fc-key {gap:5px 9px;font-size:11px}
+}

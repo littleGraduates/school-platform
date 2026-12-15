@@ -86,7 +86,7 @@ function fa_linked_history(array $report,array $children,?int $id=null,bool $com
     $childId=$r['childId'];
     $name=$childId?fa_name($children[$childId]):$r['payer'];
 ?>
-<details class="fa-paid-row">
+<details class="fa-paid-row" id="receipt-<?= hash('sha256',$r['tx']) ?>">
 <summary><span><?= $id?e($r['group']):e($name) ?><?= $childId?'':' · Awaiting a match' ?>
 <small><?= fa_short($r['paid']) ?> · <?= e($id?$r['method']:$r['group']) ?></small>
 <?php if (!empty($r['period']['from'])): ?><small>For <?= fa_short($r['period']['from']) ?> – <?= fa_short($r['period']['through']) ?></small>
