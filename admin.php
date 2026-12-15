@@ -225,7 +225,7 @@ require __DIR__ . '/includes/header.php';
     <p class="muted">Manage who can sign in and which modules they see.
         Module-specific admin lives inside each module
         (<a href="/assessment/admin.php">Assessment admin</a> ·
-         <a href="/tasks/admin.php">Tasks admin</a>).</p>
+         <a href="/tasks/admin.php">Tasks admin</a> · <a href="/lg_si/access.php">LG SI access</a>).</p>
 </div>
 
 <ul class="admin-tiles" role="list">
