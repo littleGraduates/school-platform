@@ -30,19 +30,26 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         $paid='Received '.fa_rupees($r['amount']).' on '.fa_short($r['paid']);
         $period=$r['period']??null;
         if ($kind==='Joining') {
-            if (isset($r['validity'])) {
-                $v=$r['validity'];
-                foreach ($v['labels'] as $label) $add($label,$v['from'],$v['through'],empty($v['suggested'])?'paid':'suggested',
-                    fa_validity_label($v).' · '.$paid,$r['tx']);
-            } else $add($kind,$r['paid'],$r['paid'],'paid',$paid.' · Joining group receipt',$r['tx']);
-            if (!$period || isset($annual['annualReceipts'][$r['tx']]) || ($r['serviceKind']??'')==='One-time fee') continue;
+            $portions=!empty($r['joiningParts'])?$r['joiningParts']:['Joining'=>$r['amount']];
+            foreach ($portions as $label=>$portion) {
+                if ($label==='School fee' || !$portion) continue;
+                $amount='Received '.fa_rupees($portion).' on '.fa_short($r['paid']);
+                if ($label!=='Other' && isset($r['validity'])) {
+                    $v=$r['validity'];
+                    $v['labels']=[$label];
+                    $add($label,$v['from'],$v['through'],empty($v['suggested'])?'paid':'suggested',
+                        fa_validity_label($v).' · '.$amount,$r['tx']);
+                } else $add($label,$r['paid'],$r['paid'],'paid',$amount.' · Joining receipt',$r['tx']);
+            }
+            if (isset($annual['annualReceipts'][$r['tx']]) || empty($r['joiningParts']['School fee'])) continue;
             $kind='School fee';
+            $paid=fa_joining_label($r).' on '.fa_short($r['paid']);
         }
         if (($r['serviceKind']??'')==='One-time fee') {
             $add('Other',$r['paid'],$r['paid'],'paid',$paid.' · One-time fee',$r['tx']);
         } elseif (!empty($period['from'])) {
             $suggested=!empty($period['suggested']);
-            $detail=fa_service_label($r).' · '.$paid.($suggested?' · '.$period['reason']:'');
+            $detail=fa_service_label($r,'Tuition').' · '.$paid.($suggested?' · '.$period['reason']:'');
             $add($kind,$period['from'],$period['through'],$suggested?'suggested':'paid',$detail,$r['tx']);
         } elseif (!$period && $kind==='Care' && ($month=fa_care_note_month($note,$report['start']))) {
             $add($kind,$month,$month,'paid',$paid.' · '.$note,$r['tx']);
@@ -58,9 +65,13 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         } elseif (!$s['next'] && $s['review']) {
             $date=$s['review'];
             if ($s['estimate'] && substr($date,0,7)>=substr($today,0,7)) {
-                $end=fa_day(substr($date,0,7).'-01',match($s['cycle']) {
-                    'quarterly'=>'+3 months -1 day','annual'=>'+12 months -1 day',default=>'+1 month -1 day'
-                });
+                if ($kind==='School fee' && $s['cycle']==='annual') {
+                    ['from'=>$date,'through'=>$end]=fa_annual_tuition_dates($date);
+                } else {
+                    $end=fa_day(substr($date,0,7).'-01',match($s['cycle']) {
+                        'quarterly'=>'+3 months -1 day','annual'=>'+12 months -1 day',default=>'+1 month -1 day'
+                    });
+                }
                 $add($kind,$date,$end,'estimate',fa_short($date).' – '.fa_short($end).' · '.fa_rupees($s['estimate']).' estimated · No invoice');
             } else {
                 $add($kind,$date,$date,'check','Review the next period for '.fa_date($date)->format('M Y'));
@@ -99,7 +110,7 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
 </nav></div>
 <?php $annual=$child['schedules'][CF_GROUPS['yearly']]??null;
 if (isset($annual['annualReceipts'])): ?>
-<small class="green"><strong>Annual tuition paid in full</strong> · <?= fa_short($annual['from']) ?> – <?= fa_short($annual['through']) ?></small>
+<small class="green"><strong>Annual tuition paid in full</strong> · <?= fa_short($annual['from']) ?> – <?= fa_short($annual['through']) ?> · April and May excluded</small>
 <?php endif; if (isset($child['prepaid'])): ?>
 <small class="green">Prepaid last financial year · Tuition covered through <?= fa_short($child['prepaid']['through']) ?></small>
 <?php endif; ?>

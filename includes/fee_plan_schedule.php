@@ -67,13 +67,12 @@ function fp_schedule(array $a,string $end): array {
             if ($annual) $detail='Yearly on joining anniversary';
             $last=$m->modify("+$step months -1 day");
             if ($annualTuition) {
-                $next=$m->modify('+1 year');
-                $nextStart=$next->format('Y-m-').sprintf('%02d',min((int)substr($anniversary,-2),(int)$next->format('t')));
-                $last=fa_date($nextStart)->modify('-1 day');
-                $detail='Annual tuition';
+                $term=fa_annual_tuition_dates($on);
+                $last=fa_date($term['through']);
+                $detail='Annual tuition · '.fa_short($term['from']).' – '.fa_short($term['through']);
             }
             $label=$item['label'].' · '.$m->format('M Y').($step===3?' – '.$last->format('M Y'):'');
-            $serviceFrom=$annual?$on:max($start,$ym.'-01');
+            $serviceFrom=$annualTuition?$term['from']:($annual?$on:max($start,$ym.'-01'));
             $serviceThrough=$annual && !$annualTuition?fa_day($on,'+1 year -1 day'):$last->format('Y-m-d');
             $rows[$prefix.'-'.$ym]=fa_charge($label,$on,$amount,$detail,$grace,$prefix==='school'?$last->format('Y-m-d'):'')
                 +compact('serviceFrom','serviceThrough')+['recurring'=>true,'periodEnd'=>$annual?'':$last->format('Y-m-d')];

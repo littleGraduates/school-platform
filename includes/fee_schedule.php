@@ -38,6 +38,17 @@ function fa_date(string $s): DateTimeImmutable {
 function fa_day(string $date, string $change): string {
     return fa_date($date)->modify($change)->format('Y-m-d');
 }
+// Annual tuition ends with the teaching term. An April or May advance
+// can pay for June. Joining validity and annual resource renewals are separate.
+function fa_annual_tuition_dates(string $start): array {
+    $year=(int)substr($start,0,4);
+    $month=(int)substr($start,5,2);
+    if ($month<=3) $year--;
+    $from=max($start,$year.'-06-01');
+    $through=($year+1).'-03-31';
+    $renewal=($year+1).'-06-01';
+    return compact('from','through','renewal');
+}
 function fa_short(string $s): string { return fa_date($s)->format('j M Y'); }
 function fa_amount(string $s): int {
     fa_check((bool)preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $s), 'Enter an amount with up to two decimal places.');

@@ -44,7 +44,11 @@ function fa_year_account(array $report,array $child,string $today): void {
         $s['pending']?'Pending as of '.fa_short($s['asOf']).' · '.fa_rupees($s['pending']).' · May include future instalments.':'');
 endforeach;
 if (!$schedules): ?><p>Fee and next payment unconfirmed.</p><?php endif; ?>
-<?php fa_line('Received through '.fa_short($report['end']),fa_rupees($child['received']),$child['payments'].' payments');
+<?php foreach ($child['joiningTuition']??[] as $months=>$amount) {
+    fa_line([1=>'Monthly',3=>'Quarterly',12=>'Annual'][$months].' tuition at joining',fa_rupees($amount),
+        'Already included in payments received','green');
+}
+fa_line('Received through '.fa_short($report['end']),fa_rupees($child['received']),$child['payments'].' payments');
 foreach ($child['methods']??[] as $method=>$amount) fa_line(fa_payment_method((string)$method),fa_rupees($amount)); ?>
 <small>Requests show when payment is expected. Estimates and reviews do not create charges.</small>
 </section>

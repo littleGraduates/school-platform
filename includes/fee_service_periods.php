@@ -13,16 +13,41 @@ function fa_care_note_month(string $note,string $fy): ?string {
     return sprintf('%04d-%02d',$year,$index+1);
 }
 
-// Only the tuition portion of a combined receipt can establish a school period.
+// The fee head identifies the service, even when the payer is a guardian,
+// the charge was prorated, or the child subsequently changed billing cycle.
+function fa_tuition_months(string $label): int {
+    $head=cf_normal($label);
+    if (preg_match('/^(?:quarterly fees?|term fees? *\( *3 months? *\))$/D',$head)) return 3;
+    return in_array($head,['one month fee','monthly fee'],true)?1:0;
+}
+
 function fa_joining_tuition(array $row): ?array {
+    if ($row['group']!==CF_GROUPS['joining'] || empty($row['items'])
+        || array_sum(array_column($row['items'],'amount'))!==$row['amount']) return null;
     $parts=[];
-    foreach ($row['items']??[] as $item) {
-        $months=match(cf_normal($item['label'])) {
-            'one month fee'=>1,'term fees(3 months)'=>3,default=>0
-        };
-        if ($months) $parts[]=[$months,$item['amount']];
+    foreach ($row['items'] as $item) {
+        $months=fa_tuition_months($item['label']);
+        if ($months && $item['amount']>0) $parts[]=[$months,$item['amount']];
     }
     return count($parts)===1?$parts[0]:null;
+}
+
+// The receipt still contributes to collections once. Calendar rows show
+// their own portion, including instalments paid under the same fee head.
+function fa_joining_parts(array $row,bool $annual): array {
+    $items=$row['items']??[];
+    if (!$items || array_sum(array_column($items,'amount'))!==$row['amount']) return [];
+    $parts=[];
+    foreach ($items as $item) {
+        $kind=match(cf_normal($item['label'])) {
+            'admission charge','yearly starter kit','registration'=>'Joining',
+            'annual resource renewal'=>'Renewal',
+            'annual fee'=>$annual?'School fee':'Other',
+            default=>fa_tuition_months($item['label'])?'School fee':'Other'
+        };
+        $parts[$kind]=($parts[$kind]??0)+$item['amount'];
+    }
+    return $parts;
 }
 
 // An older joining rate can differ from the current rate. Look for independent
@@ -88,8 +113,12 @@ function fa_project_periods(array &$rows,array $report,array $students): void {
         $s=$students[$id]['schedules'][$group]??[];
         $part=$joining?fa_joining_tuition($r):null;
         $annual=isset($s['annualReceipts'][$r['tx']]);
-        $oneOff=($joining && !$part && !$annual && !cf_annual_item($r))
-            || preg_match('/\b(?:late (?:fine|fee)|uniform)\b/i',$r['notes']??'');
+        if ($joining) {
+            $r['joiningParts']=fa_joining_parts($r,$annual);
+            if ($part || $annual) $r['tuitionMonths']=$annual?12:$part[0];
+        }
+        $oneOff=$joining?(!$part && !$annual && !cf_annual_item($r)):
+            preg_match('/\b(?:late (?:fine|fee)|uniform)\b/i',$r['notes']??'');
         $r['serviceKind']=$oneOff?'One-time fee':($care?'Care':($joining?'Tuition':'School fee'));
         if ($annual) $r['period']??=['from'=>$s['from'],'through'=>$s['through']];
         if (!$r['period'] && !$oneOff && ($note=fa_service_note($r,$report['start']))) {
@@ -157,15 +186,7 @@ function fa_project_periods(array &$rows,array $report,array $students): void {
 // determines a new payment request, entitlement to tuition or re-enrolment.
 function fa_joining_validity(array &$r): void {
     if ($r['group']!==CF_GROUPS['joining'] || !$r['childId']) return;
-    $labels=[];
-    foreach ($r['items']??[] as $item) {
-        $label=match(cf_normal($item['label'])) {
-            'admission charge','yearly starter kit','registration'=>'Joining',
-            'annual resource renewal'=>'Renewal',
-            default=>null
-        };
-        if ($label) $labels[$label]=true;
-    }
+    $labels=array_intersect_key($r['joiningParts']??[],['Joining'=>true,'Renewal'=>true]);
     if (!$labels || ($r['period']!==null && empty($r['period']['from']))) return;
     $standalone=$r['serviceKind']==='One-time fee';
     $from=$r['period']['from']??$r['paid'];
@@ -179,9 +200,27 @@ function fa_validity_label(array $v): string {
     return (!empty($v['suggested'])?'Suggested · ':'').implode(' and ',$v['labels']).' valid from '.fa_short($v['from']).' through '.fa_short($v['through']);
 }
 
-function fa_service_label(array $row): string {
+function fa_joining_label(array $row): string {
+    $cycle=match($row['tuitionMonths']??0) {1=>'Monthly',3=>'Quarterly',12=>'Annual',default=>null};
+    return $cycle?$cycle.' tuition at joining · '.fa_rupees($row['joiningParts']['School fee']).' received':'';
+}
+
+function fa_service_label(array $row,?string $category=null): string {
     $p=$row['period']??null;
     $validity=isset($row['validity'])?fa_validity_label($row['validity']):'';
+    if (isset($row['joiningParts'])) {
+        if (in_array($category,['Joining','Resources'],true)) {
+            $v=$row['validity']??null;
+            if (!$v) return 'Validity dates needed';
+            $v['labels']=[$category==='Resources'?'Renewal':'Joining'];
+            return fa_validity_label($v);
+        }
+        if ($category==='Tuition') $validity='';
+        elseif ($category!==null) return '';
+        if ($category===null && ($description=fa_joining_label($row))) {
+            return $description.' · '.fa_service_label($row,'Tuition').($validity?' · '.$validity:'');
+        }
+    }
     if (($row['serviceKind']??'')==='One-time fee' && $validity) return $validity;
     if (empty($p['from'])) return (($row['serviceKind']??'')==='One-time fee'?'One-time fee · No service period':'Service dates needed').($validity?' · '.$validity:'');
     $prefix=($row['serviceKind']??'')==='Tuition'?'Tuition':'Service';

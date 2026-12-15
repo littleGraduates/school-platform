@@ -38,8 +38,19 @@ $yearly['items'][]=['id'=>'year','type'=>'tuition','binding'=>'','cycle'=>'annua
     'amount'=>65000,'base'=>null,'prorate'=>false,'optional'=>false];
 $annual=fp_agreement(['definition'=>fa_json($yearly)]+$version,['start'=>'2027-06-15','frequency'=>'annual'],$today);
 $years=fb_charges($annual,[],'2027-06-01','2028-07-15');
-fb_assert($years['school-2027-06']['from']==='2027-06-15' && $years['school-2027-06']['through']==='2028-06-14'
+fb_assert($years['school-2027-06']['from']==='2027-06-15' && $years['school-2027-06']['through']==='2028-03-31'
     && $years['school-2028-06']['from']==='2028-06-15' && !isset($years['item-admission-join']),'Annual tuition independent of joining');
 fb_assert(fb_match($templates,['cycle'=>'quarterly','fee'=>2370000],[])['options']['frequency']==='quarter'
     && fb_match($templates,['cycle'=>'monthly','fee'=>738000],[])===null,'No silent substitution of an individual rate');
 echo "Annual tuition and exact plan matching OK\n";
+
+$annualRange=fa_annual_tuition_dates('2026-06-01');
+$termCoverage=[CF_GROUPS['yearly']=>[$annualRange]];
+fb_assert(fb_overlaps('school-2027-03',['from'=>'2027-03-01','through'=>'2027-03-31'],$termCoverage)
+    && !fb_overlaps('school-2027-04',['from'=>'2027-04-01','through'=>'2027-05-31'],$termCoverage),
+    'Annual coverage excludes summer');
+$reviews=[['period'=>null],['period'=>['from'=>'2026-10-01','through'=>'2026-12-31']],
+    ['period'=>['from'=>'2026-12-01','through'=>'2027-02-28']]];
+fb_assert(count(fb_joining_warnings('school-2027-01',$jan,$reviews))===2
+    && !fb_joining_warnings('care-2027-01',$jan,$reviews),'Check only potentially conflicting tuition');
+echo "Joining overlap warnings and March cutoff OK\n";
