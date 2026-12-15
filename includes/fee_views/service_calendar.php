@@ -18,6 +18,18 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         $events[]=['kind'=>$kind,'start'=>substr($from,0,7),'end'=>substr($to,0,7),
             'state'=>$state,'detail'=>$detail,'tx'=>$tx];
     };
+    $annual=$child['schedules'][CF_GROUPS['yearly']]??null;
+    if (isset($annual['annualReceipts'])) {
+        $add('School fee',$annual['from'],$annual['through'],'paid',
+            'Annual tuition · '.fa_rupees($annual['fee']).' paid in full · '.fa_short($annual['from']).' – '.fa_short($annual['through']));
+        $events[0]['parts']=$annual['annualReceipts'];
+        $add('School fee',$annual['renewal'],$annual['renewal'],'next','Annual renewal review · No invoice or amount set');
+    }
+    if (isset($child['prepaid'])) {
+        $term=$child['prepaid'];
+        $add('School fee',$term['from'],$term['through'],'paid','Annual tuition · '.fa_rupees($term['fee']).' received in the previous financial year');
+        if (!$annual) $add('School fee',$term['renewal'],$term['renewal'],'next','Annual renewal review · No invoice or amount set');
+    }
     foreach ($rows as $r) {
         $note=$r['notes']??'';
         $kind=match($r['group']) {
@@ -84,6 +96,12 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
 <a class="fa-btn" href="<?= $url.substr($target,0,7) ?>#fee-calendar" aria-label="<?= ['‹'=>'Earlier months','›'=>'Later months'][$text]??$text ?>" <?= $first===$target?'aria-disabled="true" tabindex="-1"':'' ?>><?= $text ?></a>
 <?php endforeach; ?>
 </nav></div>
+<?php $annual=$child['schedules'][CF_GROUPS['yearly']]??null;
+if (isset($annual['annualReceipts'])): ?>
+<small class="green"><strong>Annual tuition paid in full</strong> · <?= fa_short($annual['from']) ?> – <?= fa_short($annual['through']) ?></small>
+<?php endif; if (isset($child['prepaid'])): ?>
+<small class="green">Prepaid last financial year · Tuition covered through <?= fa_short($child['prepaid']['through']) ?></small>
+<?php endif; ?>
 <div class="fc-grid">
 <span></span>
 <?php foreach ($months as $month): ?><b <?= $month->format('Y-m')===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?></b><?php endforeach; ?>
@@ -116,6 +134,9 @@ function fa_service_calendar(array $report,array $children,int $sid,array $child
 </button>
 <template><?php foreach ($ids as $id): $event=$events[$id]; ?>
 <div><?= e($event['detail']) ?>
+<?php foreach ($event['parts']??[] as $tx=>$portion): ?>
+<a href="?view=payments&amp;student_id=<?= $sid ?>#receipt-<?= hash('sha256',(string)$tx) ?>"><?= fa_rupees($portion) ?> tuition · Receipt →</a>
+<?php endforeach; ?>
 <?php if ($event['tx']!==null): ?><a href="?view=payments&amp;student_id=<?= $sid ?>#receipt-<?= hash('sha256',$event['tx']) ?>">Open receipt →</a><?php endif; ?></div>
 <?php endforeach; ?></template>
 <?php endfor; endforeach; ?>

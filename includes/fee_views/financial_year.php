@@ -15,12 +15,14 @@ function fa_year_label(array $report,?string $term): string {
 }
 
 function fa_rate_label(array $s): string {
+    if (isset($s['annualReceipts'])) return 'Annual · '.fa_rupees($s['fee']).' paid in full';
     $rate=trim(ucfirst($s['cycle']).($s['fee']?' · '.fa_rupees($s['fee']):''));
     if (!$rate) return 'Rate unconfirmed';
     return $rate.($s['basis']==='observed'?' (observed)':'');
 }
 
 function fa_request_label(array $s,string $today,string $asOf): string {
+    if (isset($s['renewal'])) return 'Renewal review · '.fa_date($s['renewal'])->format('M Y');
     if ($s['asOf']!==$asOf) return 'Refresh schedule · '.fa_short($s['asOf']);
     if ($s['next']) return ($s['request']<$today?'Past request · ':'Request · ').fa_short($s['request']).' · '.fa_rupees($s['next']);
     if ($s['review']) return ($s['estimate']?'Estimate · ':'Review · ').fa_date($s['review'])->format('M Y').
@@ -48,7 +50,7 @@ foreach ($child['methods']??[] as $method=>$amount) fa_line((string)$method,fa_r
 </section>
 <?php }
 
-function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null): void {
+function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null,?array $prepaid=null): void {
     $schedules=$linked['schedules']??[];
     $methods=array_map(static fn($m)=>str_replace('Offline via ','',$m),array_keys($linked['methods']??[]));
     $grades=[$student['grade'],$student['admission_number']];
@@ -60,6 +62,7 @@ function fa_year_row(array $student,?array $linked,array $report,array $position
 ?>
 <a class="fa-child fa-year-row" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',$search)) ?>" href="<?= e($destination) ?>">
 <span><?= e(fa_name($student)) ?><small><?= e(implode(' · ',array_filter($grades))) ?></small>
+<?php if ($prepaid): ?><small class="green">Tuition prepaid through <?= fa_short($prepaid['through']) ?></small><?php endif; ?>
 <?php if ($familyName): ?><small class="amber">Shared with <?= e($familyName) ?> · awaiting allocation</small><?php endif; ?>
 <?php if ($position['account']??false): ?><small>School plan · <?= fa_rupees($position['soon']) ?> upcoming</small><?php endif; ?>
 <?php if (!empty($position['due'])): ?><small class="amber">School due · <?= fa_rupees($position['due']) ?></small><?php endif; ?></span>

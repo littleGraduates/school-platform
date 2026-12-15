@@ -20,7 +20,7 @@ uasort($children,static fn($l,$r)=>($positions[$r['id']]['due']??0)<=>($position
 ?>
 <a data-desk class="fa-child" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',[$child['parent_phone'],$child['admission_number'],$child['parent_name'],...($linkedChild['labels']??[])])) ?>" href="?view=<?= $to ?>&amp;student_id=<?= $id ?>" <?= $sid===$id?'aria-current="true"':'' ?>>
 <span><?= e(fa_name($child)) ?><small><?= e($child['grade']) ?><?= isset($readyIds[$id]) && !$isActive?' · Draft':'' ?></small></span>
-<b class="<?= $due?'amber':($isActive?'green':'') ?>"><?= $due?fa_rupees($due):($isActive?'Clear':($linkedChild?fa_rupees($linkedChild['received']).' paid':(isset($cfFamily[$id])?'Shared':'Set up'))) ?></b></a>
+<b class="<?= $due?'amber':($isActive?'green':'') ?>"><?= $due?fa_rupees($due):($isActive?'Clear':($linkedChild?fa_rupees($linkedChild['received']).' paid':(isset($cfCarried[$id])?'Prepaid':(isset($cfFamily[$id])?'Shared':'Set up')))) ?></b></a>
 <?php endforeach; ?>
 <p data-empty hidden>No matches</p>
 </div></details>

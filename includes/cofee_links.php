@@ -64,10 +64,20 @@ function cf_check_aliases(array $keys,array $people,array $reviews): bool {
     return true;
 }
 
+// Annual tuition can be collected in instalments under a different payer
+// label in Joining. A resource renewal or the whole receipt is not tuition.
+function cf_annual_item(array $row): int {
+    if ($row['group']!==CF_GROUPS['joining']) return 0;
+    foreach ($row['items']??[] as $item) {
+        if (cf_normal($item['label'])==='annual fee') return $item['amount'];
+    }
+    return 0;
+}
+
 // Aggregate labels within one snapshot only. Never add the same receipts
 // across imports, or combine these amounts with the school ledger.
 function cf_by_student(array $report): array {
-    $out=[];
+    $out=$annual=[];
     foreach ($report['people'] as $key=>$p) {
         $id=$p['student'];
         if (!$id) continue;
@@ -89,13 +99,41 @@ function cf_by_student(array $report): array {
     foreach (cf_payment_rows($report) as $row) {
         $id=$report['people'][$row['person']]['student'];
         if (!$id) continue;
+        $portion=cf_annual_item($row);
+        if ($portion>0) $annual[$id][$row['tx']]=$portion;
         $out[$id]['payments']++;
         $method=trim($row['method']??'')?:'Unspecified';
         $out[$id]['methods'][$method]=($out[$id]['methods'][$method]??0)+$row['amount'];
         $out[$id]['latest']=max($out[$id]['latest'],$row['paid']);
         $out[$id]['groups'][$row['group']]=($out[$id]['groups'][$row['group']]??0)+$row['amount'];
     }
+    $year=CF_GROUPS['yearly'];
+    foreach ($annual as $id=>$receipts) {
+        $s=$out[$id]['schedules'][$year]??null;
+        if (!$s || $s['cycle']!=='annual' || !$s['term'] || !$s['fee'] || $s['fee']!==array_sum($receipts)
+            || $s['pending']!==0 || $s['next'] || $s['review'] || $s['from'] || $s['tx']
+            || array_intersect_key($receipts,$report['periods']??[])) continue;
+        // School-year coverage is independent of both receipt dates and the April FY boundary.
+        $s['from']=$s['term'];
+        $s['through']=fa_day($s['from'],'+1 year -1 day');
+        $s['renewal']=fa_day($s['through'],'+1 day');
+        $s['annualReceipts']=$receipts;
+        $out[$id]['schedules'][$year]=$s;
+    }
     return $out;
+}
+
+// April resets collection totals. Only the overlapping service dates and
+// tuition amount follow an enrolled child into the next financial year.
+function cf_prepaid_terms(array $previous,array $children,string $today): array {
+    $terms=[];
+    foreach (cf_by_student($previous) as $id=>$child) {
+        $s=$child['schedules'][CF_GROUPS['yearly']]??null;
+        if (!isset($children[$id],$s['annualReceipts']) || $s['from']>=cf_start($today) ||
+            $s['through']<cf_start($today) || substr($s['renewal'],0,7)<substr($today,0,7)) continue;
+        $terms[$id]=array_intersect_key($s,array_flip(['from','through','renewal','fee']));
+    }
+    return $terms;
 }
 
 // Only verified paid transactions from the selected snapshot belong in Fees.
@@ -149,9 +187,8 @@ function cf_payment_patterns(array $activity,array $students): array {
         $id=$row['childId'];
         if (!$id) continue;
         if ($row['group']===CF_GROUPS['joining']) {
-            foreach ($row['items'] as $item) if (cf_normal($item['label'])==='annual fee') {
-                $annual[$id]=($annual[$id]??0)+$item['amount'];
-            }
+            $portion=cf_annual_item($row);
+            if ($portion>0) $annual[$id]=($annual[$id]??0)+$portion;
             continue;
         }
         $history[$row['group']][$id][$row['amount']][$row['paid']]=true;

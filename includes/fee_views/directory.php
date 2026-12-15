@@ -104,12 +104,13 @@ foreach ($children as $childId=>$child):
     $owing=$balances[$childId]??0;
     $hasLegacy=!empty($positions[$childId]['legacy']);
     $destination=$hasLegacy && empty($sums[$childId]) && $view!=='care'?'/students/fees.php?student_id='.$childId:'?view='.$target.'&student_id='.$childId;
-    if ($cfOnly || ($cfChild && !$ready && $view!=='care')) $destination='?view=account&student_id='.$childId;
+    $prepaid=$cfCarried[$childId]??null;
+    if ($cfOnly || (($cfChild || $prepaid) && !$ready && $view!=='care')) $destination='?view=account&student_id='.$childId;
     if ($yearList) {
         $flags=$cfOnly?array_keys(array_intersect(CF_GROUPS,array_keys($cfChild['groups']))):
             [$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''];
         $familyName=isset($cfFamily[$childId])?fa_name($children[$cfFamily[$childId]['other']]):null;
-        fa_year_row($child,$cfChild,$cfLatest,$positions[$childId]??[],$today,$destination,implode(' ',$flags),$familyName);
+        fa_year_row($child,$cfChild,$cfLatest,$positions[$childId]??[],$today,$destination,implode(' ',$flags),$familyName,$prepaid);
         continue;
     }
     $showReceived=$cfOnly || ($cfChild && !$ready && !$owing);
@@ -119,7 +120,8 @@ foreach ($children as $childId=>$child):
 <span class="fa-avatar"><?= e(mb_substr($child['first_name'],0,1).mb_substr($child['last_name'],0,1)) ?></span>
 <span><?= e(fa_name($child)) ?><small><?= e($info) ?><?= $hasLegacy?' · '.fa_rupees($positions[$childId]['legacy']).' separate invoice balance':'' ?></small>
 <?php if ($cfChild): ?><small>CoFee · <?= e(implode(' / ',$cfChild['labels'])) ?> · <?= $cfChild['payments'] ?> payments<?= $showReceived?'':' · '.fa_rupees($cfChild['received']).' received' ?><?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small><?php endif; ?></span>
-<?php if ($showReceived): ?><b class="green"><?= fa_rupees($cfChild['received']) ?> received</b>
+<?php if ($prepaid && !$owing): ?><b class="green">Tuition paid through <?= fa_short($prepaid['through']) ?></b>
+<?php elseif ($showReceived): ?><b class="green"><?= fa_rupees($cfChild['received']) ?> received</b>
 <?php else: ?><b class="<?= $owing?'amber':($ready?'green':'') ?>"><?= $owing?fa_rupees($owing).' due':($ready?'All clear':(isset($records[$childId])?'Draft':'Set up')) ?></b><?php endif; ?><span>›</span></a>
 <?php endforeach; ?>
 <p data-empty <?= $children?'hidden':'' ?>>No matching enrolled children.</p>
