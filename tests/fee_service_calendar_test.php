@@ -44,3 +44,47 @@ foreach (['Nov 2026 – Apr 2027','grid-column:span 3','grid-column:span 2','31 
     if (!str_contains($html,$text)) throw new RuntimeException($text);
 }
 echo "Early, late, mixed care, joining and cross-year calendar OK\n";
+
+// The Yearly membership and Joining receipts can have different payer identities.
+$plan=cf_schedule_row(['fee cycle'=>'Annual','reference fee'=>'67150','school start'=>'2026-06-01',
+    'total pending'=>'0'],$year,$report['start'],$report['end']);
+$person=['student'=>1,'name'=>'Child','groups'=>[$year],'received'=>0,'schedules'=>[$year=>$plan]];
+$family=['student'=>1,'name'=>'Guardian','groups'=>[CF_GROUPS['joining']],'received'=>7865000];
+$annual=['start'=>$report['start'],'end'=>$report['end'],'people'=>['a'=>$person,'b'=>$family]];
+foreach (['2026-05-10'=>3312676,'2026-06-10'=>2561348,'2026-07-15'=>840976] as $date=>$amount) {
+    $other=$date==='2026-05-10'?1150000:0;
+    $annual['rows'][]=['tx'=>$date,'paid'=>$date,'amount'=>$amount+$other,'person'=>'b','group'=>CF_GROUPS['joining'],
+        'items'=>[['label'=>'Annual Fee','amount'=>$amount],['label'=>'Annual Resource Renewal','amount'=>$other]]]+$payment;
+}
+$account=cf_by_student($annual)[1];
+$paidYear=$account['schedules'][$year];
+$calendar=fa_service_events($annual,$annual['rows'],$account,$annual['end']);
+if ($paidYear['from']!=='2026-06-01' || $paidYear['through']!=='2027-05-31' || $paidYear['renewal']!=='2027-06-01'
+    || $account['payments']!==3 || $account['received']!==7865000 || count($calendar[0]['parts'])!==3
+    || array_sum($calendar[0]['parts'])!==6715000 || $calendar[0]['end']!=='2027-05' || $calendar[1]['start']!=='2027-06'
+    || cf_next_requests([$account],$annual['end'],$annual['end'])) throw new RuntimeException('Annual coverage');
+foreach (['partial','separate child','manual','quarterly','unverified','pending'] as $case) {
+    $changed=$annual;
+    switch ($case) {
+        case 'partial': array_pop($changed['rows']); break;
+        case 'separate child': $changed['people']['b']['student']=2; break;
+        case 'manual': $changed['periods']['2026-05-10']=['from'=>null,'through'=>null]; break;
+        case 'quarterly': $changed['people']['a']['schedules'][$year]['cycle']='quarterly'; break;
+        case 'unverified': $changed['rows'][0]['sources']=[]; break;
+        case 'pending': $changed['people']['a']['schedules'][$year]['pending']=100; break;
+    }
+    if (cf_by_student($changed)[1]['schedules'][$year]['through']) throw new RuntimeException($case);
+}
+echo "Split annual tuition, item separation, school-year boundary and manual precedence OK\n";
+$terms=cf_prepaid_terms($annual,[1=>true],'2027-04-01');
+if (array_keys($terms)!==[1] || isset($terms[1]['annualReceipts']) ||
+    cf_prepaid_terms($annual,[],'2027-05-01') || cf_prepaid_terms($annual,[1=>true],'2027-07-01')) {
+    throw new RuntimeException('Previous FY scope');
+}
+$newFY=['start'=>'2027-04-01','end'=>'2027-04-10','rows'=>[]];
+ob_start();
+fa_service_calendar($newFY,[1=>true],1,['prepaid'=>$terms[1]],$newFY['end']);
+$carried=ob_get_clean();
+if (!str_contains($carried,'31 May 2027') || str_contains($carried,'Open receipt') ||
+    cf_fee_activity($newFY,[1=>true])['received']!==0) throw new RuntimeException('April double count');
+echo "April rollover preserves coverage with zero current-year collections OK\n";

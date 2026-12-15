@@ -89,22 +89,27 @@ if (!$student && in_array($view,['setup','change','account','payments','history'
 $legacy=$student?fa_legacy($sid):null;
 $title=['today'=>'Overview','children'=>'Children','collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
 $cfLatest=null;
-$cfStudents=[];
+$cfStudents=$cfCarried=[];
 if ($admin && $view!=='plans') {
     require_once __DIR__.'/../includes/cofee_sync.php';
     try {
         $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
-        $cfLatest=cf_previous(db(),$scope,cf_start($today));
+        $fy=cf_start($today);
+        $cfLatest=cf_previous(db(),$scope,$fy);
         if ($cfLatest) $cfStudents=array_intersect_key(cf_by_student($cfLatest),$children);
+        $previous=cf_previous(db(),$scope,fa_day($fy,'-1 year'));
+        if ($previous) $cfCarried=cf_prepaid_terms($previous,$children,$today);
+        unset($previous);
     } catch (PDOException|JsonException $err) {
         // Optional comparison data must not prevent access to the school ledger.
         error_log('CoFee comparison unavailable in Fees: '.get_class($err));
         $cfLatest=null;
+        $cfStudents=$cfCarried=[];
     }
 }
 $cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
 $cfFamily=$cfLatest?cf_family_review($cfLatest,$children):[];
-$cfAccount=$student && (isset($cfStudents[$sid]) || isset($cfFamily[$sid]));
+$cfAccount=$student && (isset($cfStudents[$sid]) || isset($cfFamily[$sid]) || isset($cfCarried[$sid]));
 $cfHistory=$cfAccount && in_array($view,['account','payments','history'],true);
 if ($student && !$active && !$cfHistory && !in_array($view,['today','children','plans'],true)) $view='setup';
 if ($cfLatest) {
@@ -177,9 +182,12 @@ Allocation pending. Receipts are shown once under <?= e(fa_name($children[$relat
 <?php if ($active && $view!=='care') fa_metrics($bill); ?>
 <?php if ($cfHistory) {
     require_once __DIR__.'/../includes/fee_views/service_calendar.php';
-    fa_service_calendar($cfLatest,$children,$sid,$cfStudents[$sid]??[],$today);
+    $calendarChild=$cfStudents[$sid]??[];
+    if (isset($cfCarried[$sid])) $calendarChild['prepaid']=$cfCarried[$sid];
+    $calendarSource=$cfLatest??['start'=>cf_start($today),'end'=>$today,'rows'=>[]];
+    fa_service_calendar($calendarSource,$children,$sid,$calendarChild,$today);
 }
-if ($cfHistory && !isset($cfStudents[$sid])): ?>
+if ($cfHistory && !isset($cfStudents[$sid]) && isset($cfFamily[$sid])): ?>
 <section class="fa-card"><h2>Daycare · Awaiting allocation</h2>
 <small><?= e(fa_year_label($cfLatest,fa_school_start($cfStudents))) ?></small>
 <p>Individual fee, payment share and next request are unconfirmed.</p></section>
