@@ -132,6 +132,7 @@ require __DIR__.'/../includes/header.php';
 </div>
 <label><input type="checkbox" name="reviewed" value="1"> Apply reviewed student links</label>
 <small>Optional roster columns · Reviewed child (exact school name) and Match basis (phone or confirmed). Use confirmed only for individually verified identities. Leave both blank for automatic matching.</small>
+<small>Group schedules may include Next installment amount, Next request date, Total pending, Fee cycle, Reference fee, Fee basis, School start and Coverage from / through. These are for review only.</small>
 <div class="fa-actions"><button name="op" value="preview">Preview payments</button>
 <button class="primary" name="op" value="save">Save payment comparison</button></div>
 <small>Preview saves nothing. Supply the same inputs again to save. This comparison cannot determine balances or due dates.</small>
@@ -178,6 +179,7 @@ foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
 <?php if ($short):
     $linked=cf_by_student($data);
     $paidLinked=array_sum(array_column($linked,'received'));
+    $requests=cf_next_requests($linked,$today,$data['end']);
     if (!$focus): ?>
 <section class="fa-card">
 <div class="fa-head"><h2><?= count($linked) ?> linked children · <?= $s['matched'] ?> CoFee names</h2>
@@ -185,7 +187,8 @@ foreach ($data['rows'] as $r) $byPerson[$r['person']][]=$r;
 <a href="/fees/?view=children&amp;source=cofee">View linked children →</a>
 <?php endif; ?></div>
 <?php fa_line('Linked payments',fa_rupees($paidLinked));
-fa_line($s['review'].' names awaiting review',fa_rupees($s['received']-$paidLinked)); ?>
+fa_line($s['review'].' names awaiting review',fa_rupees($s['received']-$paidLinked));
+foreach ($requests as $date=>$amounts) fa_line('CoFee request · '.fa_short($date),fa_rupees(array_sum($amounts)),count($amounts).' children · no new invoices'); ?>
 </section>
 <?php elseif (isset($linked[$focus])): $summary=$linked[$focus]; ?>
 <section class="fa-card">

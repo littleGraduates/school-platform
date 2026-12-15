@@ -73,15 +73,26 @@ foreach ($recent as $r): ?>
 <?php endif; ?>
 <a href="?view=care">Care register →</a></div></div>
 <?php endif; ?>
+<?php
+$yearList=$cfLatest && in_array($view,['today','children'],true);
+$upcomingOnly=$yearList && !$cfOnly && ($_GET['filter']??'')==='upcoming';
+if ($yearList) $term=fa_school_start($cfStudents);
+ ?>
 <section class="fa-card">
+<?php if ($yearList): ?><small><?= e(fa_year_label($cfLatest,$term)) ?> · Report through <?= fa_short($cfLatest['end']) ?></small><?php endif; ?>
 <div class="fa-head"><h2><?= $view==='today'?($cfLatest?'Child accounts':'Children by balance'):'Find a child' ?></h2>
 <input type="search" placeholder="Name, parent, phone or admission no." aria-label="Search children" data-find>
 <?php if ($cfOnly): ?>
 <select data-filter aria-label="Filter CoFee groups"><option value="">All linked children</option>
 <?php foreach (CF_GROUPS as $code=>$group): ?><option value="<?= e($code) ?>"><?= e($group) ?></option><?php endforeach; ?>
 </select>
-<?php else: ?><select data-filter aria-label="Filter children"><option value="">All children</option><option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
+<?php else: ?><select data-filter aria-label="Filter children"><option value="">All children</option>
+<?php if ($yearList): ?><option value="upcoming" <?= $upcomingOnly?'selected':'' ?>>Upcoming CoFee requests</option><option value="quarterly">Quarterly</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="occasional">Occasional care</option><?php endif; ?>
+<option value="due">Due now</option><option value="late">Overdue</option><option value="setup">Needs setup</option><option value="credit">Credit available</option></select><?php endif; ?></div>
 <?php
+if ($yearList): ?>
+<div class="fa-year-row fa-year-head"><span>Child</span><span>Fee pattern</span><span>CoFee received</span><span>Upcoming</span></div>
+<?php endif;
 if ($view==='today') uksort($children,static fn($l,$r)=>
     [$balances[$r]??0,isset($cfStudents[$r])]<=>[$balances[$l]??0,isset($cfStudents[$l])]);
 if ($cfOnly) $children=array_intersect_key($children,$cfStudents);
@@ -93,6 +104,13 @@ foreach ($children as $childId=>$child):
     $hasLegacy=!empty($positions[$childId]['legacy']);
     $destination=$hasLegacy && empty($sums[$childId]) && $view!=='care'?'/students/fees.php?student_id='.$childId:'?view='.$target.'&student_id='.$childId;
     if ($cfOnly || ($cfChild && !$ready && $view!=='care')) $destination='?view=account&student_id='.$childId;
+    if ($yearList) {
+        $flags=$cfOnly?array_keys(array_intersect(CF_GROUPS,array_keys($cfChild['groups']))):
+            [$owing?'due':'',!empty($positions[$childId]['overdue'])?'late':'',$ready?'':'setup',!empty($positions[$childId]['credit'])?'credit':''];
+        $familyName=isset($cfFamily[$childId])?fa_name($children[$cfFamily[$childId]['other']]):null;
+        fa_year_row($child,$cfChild,$cfLatest,$positions[$childId]??[],$today,$destination,implode(' ',$flags),$familyName);
+        continue;
+    }
     $showReceived=$cfOnly || ($cfChild && !$ready && !$owing);
     $info=implode(' · ',array_filter([$child['grade'],$child['admission_number'],$child['parent_name'],$child['parent_phone']]));
 ?>

@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+function fa_school_start(array $students): ?string {
+    foreach ($students as $entry) foreach ($entry['schedules']??[] as $schedule) {
+        if ($schedule['term']) return $schedule['term'];
+    }
+    return null;
+}
+
+function fa_year_label(array $report,?string $term): string {
+    $end=fa_day($report['start'],'+1 year -1 day');
+    return 'Financial year · '.fa_short($report['start']).' – '.fa_short($end).
+        ($term?' · School starts '.fa_date($term)->format('F Y'):'');
+}
+
+function fa_rate_label(array $s): string {
+    $rate=trim(ucfirst($s['cycle']).($s['fee']?' · '.fa_rupees($s['fee']):''));
+    if (!$rate) return 'Rate unconfirmed';
+    return $rate.($s['basis']==='observed'?' (observed)':'');
+}
+
+function fa_request_label(array $s,string $today,string $asOf): string {
+    if ($s['asOf']!==$asOf) return 'Refresh schedule · '.fa_short($s['asOf']);
+    if ($s['next']) return ($s['request']<$today?'Past request · ':'Request · ').fa_short($s['request']).' · '.fa_rupees($s['next']);
+    if ($s['review']) return ($s['estimate']?'Estimate · ':'Review · ').fa_date($s['review'])->format('M Y').
+        ($s['estimate']?' · '.fa_rupees($s['estimate']):'');
+    return $s['cycle']==='occasional'?'As used':'No next request listed';
+}
+
+function fa_year_account(array $report,array $child,string $today): void {
+    $schedules=$child['schedules']??[];
+    $term=$schedules[CF_GROUPS['yearly']]['term']??$schedules[CF_GROUPS['aftercare']]['term']??null;
+?>
+<section class="fa-card">
+<h2>Fees and upcoming payments</h2>
+<small><?= e(fa_year_label($report,$term)) ?></small>
+<?php foreach ($schedules as $group=>$s):
+    $coverage=$s['through']?'Paid period · '.fa_short($s['from']).' – '.fa_short($s['through']):'';
+    fa_line($group,fa_rate_label($s),$coverage);
+    fa_line('Next payment',fa_request_label($s,$today,$report['end']),
+        $s['pending']?'CoFee pending as of '.fa_short($s['asOf']).' · '.fa_rupees($s['pending']).' · May include future instalments.':'');
+endforeach;
+if (!$schedules): ?><p>Fee and next payment unconfirmed.</p><?php endif; ?>
+<?php fa_line('Received through '.fa_short($report['end']),fa_rupees($child['received']),$child['payments'].' payments');
+foreach ($child['methods']??[] as $method=>$amount) fa_line((string)$method,fa_rupees($amount)); ?>
+<small>Request dates are when CoFee asks for payment. Estimates and reviews do not create charges.</small>
+</section>
+<?php }
+
+function fa_year_row(array $student,?array $linked,array $report,array $position,string $today,string $destination,string $filters,?string $familyName=null): void {
+    $schedules=$linked['schedules']??[];
+    $methods=array_map(static fn($m)=>str_replace('Offline via ','',$m),array_keys($linked['methods']??[]));
+    $grades=[$student['grade'],$student['admission_number']];
+    $search=[$student['parent_phone'],$student['parent_name'],...($linked['labels']??[])];
+    foreach ($schedules as $s) {
+        if ($s['asOf']===$report['end'] && $s['request']>=$today && $s['next']) $filters.=' upcoming';
+        if ($s['cycle']) $filters.=' '.$s['cycle'];
+    }
+?>
+<a class="fa-child fa-year-row" data-filter-values="<?= e($filters) ?>" data-search="<?= e(implode(' ',$search)) ?>" href="<?= e($destination) ?>">
+<span><?= e(fa_name($student)) ?><small><?= e(implode(' · ',array_filter($grades))) ?></small>
+<?php if ($familyName): ?><small class="amber">Shared with <?= e($familyName) ?> · awaiting allocation</small><?php endif; ?>
+<?php if ($position['account']??false): ?><small>School plan · <?= fa_rupees($position['soon']) ?> upcoming</small><?php endif; ?>
+<?php if (!empty($position['due'])): ?><small class="amber">School due · <?= fa_rupees($position['due']) ?></small><?php endif; ?></span>
+<span><small class="fa-mobile-label">Fee</small>
+<?php if (!$schedules): ?>Unconfirmed<?php endif; ?>
+<?php foreach ($schedules as $group=>$s): ?>
+<span><?= $group===CF_GROUPS['aftercare']?'Care · ':'' ?><?= e(fa_rate_label($s)) ?></span>
+<?php if ($s['through']): ?><small>Covered <?= fa_date($s['from'])->format('M Y') ?> – <?= fa_date($s['through'])->format('M Y') ?></small><?php endif; ?>
+<?php endforeach; ?></span>
+<span><small class="fa-mobile-label">Received</small>
+<?= $linked?fa_rupees($linked['received']):($familyName?'Share unallocated':'No CoFee match') ?>
+<?php if ($linked): ?><small><?= $linked['payments'] ?> payments · <?= e(implode(' / ',$methods)) ?></small><?php endif; ?></span>
+<span><small class="fa-mobile-label">Upcoming</small>
+<?php if (!$schedules): ?>Unconfirmed<?php endif; ?>
+<?php foreach ($schedules as $group=>$s): ?>
+<span><?= $group===CF_GROUPS['aftercare']?'Care · ':'' ?><?= e(fa_request_label($s,$today,$report['end'])) ?></span>
+<?php if ($s['pending'] && $group===CF_GROUPS['aftercare']): ?><small>Reported pending · <?= fa_rupees($s['pending']) ?></small><?php endif; ?>
+<?php endforeach; ?></span>
+</a>
+<?php }

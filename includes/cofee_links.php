@@ -74,6 +74,15 @@ function cf_by_student(array $report): array {
         $out[$id]??=['received'=>0,'labels'=>[],'groups'=>[],'payments'=>0,'latest'=>null,'reviewed'=>false];
         $out[$id]['received']+=$p['received'];
         $out[$id]['labels'][]=$p['name'];
+        foreach ($p['schedules']??[] as $group=>$schedule) {
+            $period=$report['periods'][$schedule['tx']??'']??null;
+            if ($period && ($schedule['from']!==$period['from'] || $schedule['through']!==$period['through'])) {
+                $schedule['from']=$period['from'];
+                $schedule['through']=$period['through'];
+                $schedule['estimate']=$schedule['review']=null;
+            }
+            $out[$id]['schedules'][$group]=$schedule;
+        }
         $out[$id]['reviewed']=$out[$id]['reviewed'] || isset($report['reviews'][$key]);
         foreach ($p['groups'] as $g) $out[$id]['groups'][$g]=0;
     }
@@ -81,6 +90,8 @@ function cf_by_student(array $report): array {
         $id=$report['people'][$row['person']]['student'];
         if (!$id) continue;
         $out[$id]['payments']++;
+        $method=trim($row['method']??'')?:'Unspecified';
+        $out[$id]['methods'][$method]=($out[$id]['methods'][$method]??0)+$row['amount'];
         $out[$id]['latest']=max($out[$id]['latest'],$row['paid']);
         $out[$id]['groups'][$row['group']]=($out[$id]['groups'][$row['group']]??0)+$row['amount'];
     }
@@ -108,6 +119,8 @@ function cf_fee_activity(array $report,array $enrolled,?int $studentId=null): ar
         if ($studentId!==null && $id!==$studentId) continue;
         $row['childId']=$id;
         $row['payer']=$person['name'];
+        $schedule=$person['schedules'][$row['group']]??null;
+        $row['period']=$report['periods'][$row['tx']]??(($schedule['tx']??null)===$row['tx']?$schedule:null);
         $rows[]=$row;
         $date=$row['paid'];
         $month=substr($date,0,7);

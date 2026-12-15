@@ -30,6 +30,13 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (($_POST['op']??'')==='arrive' && !$canArrive) { http_response_code(403); exit('Daycare access required.'); }
     try {
         $process=$_POST['process']??'';
+        if ($process==='cofee_period') {
+            fa_check($admin && $student && $sid===(int)($_POST['student_id']??0),'Check the child and permissions.');
+            require_once __DIR__.'/../includes/cofee_sync.php';
+            cf_set_payment_period(db(),app_setting('cofee_branch_name','The Little Graduates'),$today,(int)$user['id'],$sid,$_POST);
+            flash_set('ok','Coverage saved. Receipt and billing dates are unchanged.');
+            redirect('?view=payments&student_id='.$sid);
+        }
         if ($process==='import') {
             fa_check($admin && isset($_POST['confirm']),'Confirm the import as an administrator.');
             db()->beginTransaction();
@@ -96,7 +103,8 @@ if ($admin && $view!=='plans') {
     }
 }
 $cfOnly=$cfLatest && $view==='children' && ($_GET['source']??'')==='cofee';
-$cfAccount=$student && isset($cfStudents[$sid]);
+$cfFamily=$cfLatest?cf_family_review($cfLatest,$children):[];
+$cfAccount=$student && (isset($cfStudents[$sid]) || isset($cfFamily[$sid]));
 $cfHistory=$cfAccount && in_array($view,['account','payments','history'],true);
 if ($student && !$active && !$cfHistory && !in_array($view,['today','children','plans'],true)) $view='setup';
 if ($cfLatest) {
@@ -152,7 +160,11 @@ require __DIR__.'/../includes/header.php';
     $family=fa_query('SELECT family_id FROM inquiry_children WHERE promoted_student_id=? LIMIT 1',[$sid])->fetchColumn();
     if ($family): ?><a href="/crm/view.php?id=<?= (int)$family ?>">Admission</a><?php endif; endif; ?>
 </div>
-<?php if ($cfAccount && !$cfHistory): $cfChild=$cfStudents[$sid]; ?>
+<?php if (isset($cfFamily[$sid])): $relative=$cfFamily[$sid]; ?>
+<p class="fa-note">Shared family payment with <a href="?view=account&amp;student_id=<?= (int)$relative['other'] ?>"><?= e(fa_name($children[$relative['other']])) ?></a>.
+Allocation pending. Receipts are shown once under <?= e(fa_name($children[$relative['owner']])) ?>.</p>
+<?php endif; ?>
+<?php if (isset($cfStudents[$sid]) && !$cfHistory): $cfChild=$cfStudents[$sid]; ?>
 <a class="fa-card fa-line" href="?view=payments&amp;student_id=<?= $sid ?>">
 <span>CoFee · <?= $cfChild['payments'] ?> payments through <?= fa_short($cfLatest['end']) ?>
 <small>Separate from school balances<?= $cfChild['latest']?' · Last paid '.fa_short($cfChild['latest']):'' ?></small></span>
@@ -163,8 +175,14 @@ require __DIR__.'/../includes/header.php';
 <a href="/students/fees.php?student_id=<?= $sid ?>">Check for overlap</a> before billing.</p>
 <?php endif; ?>
 <?php if ($active && $view!=='care') fa_metrics($bill); ?>
-<?php if ($cfHistory) {
-    fa_linked_history($cfLatest,$children,$sid,$active && $view==='account');
+<?php if ($cfHistory && !isset($cfStudents[$sid])): ?>
+<section class="fa-card"><h2>Daycare · Awaiting allocation</h2>
+<small><?= e(fa_year_label($cfLatest,fa_school_start($cfStudents))) ?></small>
+<p>Individual fee, payment share and next request are unconfirmed.</p></section>
+<?php endif; ?>
+<?php if ($cfHistory && isset($cfStudents[$sid])) {
+    fa_year_account($cfLatest,$cfStudents[$sid],$today);
+    fa_linked_history($cfLatest,$children,$sid,$active && $view==='account',$cfStudents[$sid]['schedules'][CF_GROUPS['yearly']]['term']??null,$admin);
 }
 if ($active || $view==='setup') require __DIR__.'/../includes/fee_views/'.match($view) {
     'setup'=>'assignment.php', 'change'=>'arrangement.php', 'collect'=>'collect.php', 'care'=>'care.php', default=>'account.php'

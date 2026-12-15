@@ -34,8 +34,8 @@
         }
         search?.addEventListener('input', findChildren);
         filter?.addEventListener('change', findChildren);
+        if (search && filter) findChildren();
         if (picker) {
-            findChildren();
             const selected = $('.fa-child[aria-current]');
             if (selected && !selected.hidden) selected.parentElement.scrollTop = selected.offsetTop - 70;
         }
