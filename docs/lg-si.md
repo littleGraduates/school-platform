@@ -1,0 +1,28 @@
+# LG SI · Little Graduates Smart Intelligence
+
+## Discovery and technical plan
+
+### Existing application
+
+The school platform serves PHP pages on cPanel with MySQL or MariaDB through PDO. The shared header, footer, app drawer, Plus Jakarta Sans, pink accent, local logo and plain JS support mobile and desktop. The separate Flutter app uses bearer tokens under api/v1 and an allowlisted session bridge. LG SI will use staff web sessions. The public parent form and assessment links stay separate.
+
+includes/auth.php refreshes active users, roles and modules on each request. The ordinary module gate admits admins automatically. A separate positive grant is essential here. admin.php manages users. students/view.php, includes/class_attendance.php and includes/student_overview.php use students.teacher_id, grade, active enrolment and module access. student_parents holds family contacts. LG SI has no need to query those contacts. The admissions form captures photo_consent with yes, no and unknown states. General consent_given can also record a refusal.
+
+Weekly plans already use ISO weeks. Assessment, observations and skill indicators remain the source of academic records. No general child occasion table was found. Existing fee events belong to the ledger. Existing staff notifications may send email. WACRM, Postiz, Drive, task attachments, survey and materials uploads have different purposes and audiences. No AI generation client was found. The student photo endpoint permits broader staff access and caches responses. The local PHP container has cURL, mbstring and fileinfo but lacks GD.
+
+### Dependencies and implementation sequence
+
+1. Add isolated tables through migration 089. Default deny all users. Admins manage grants through Users & access. Only explicitly granted school admins manage LG SI settings. Require active enrolment and a student or Montessori module for student context. Restrict staff to assigned students across views, writes, history and binary responses. Check again on each request. Audit changes without saving prompts in logs.
+2. Add a staff workspace to the existing navigation. Use session authentication, CSRF, no-store, escaped HTML and local JS. Handle disabled modules and offline generation without affecting the school shell.
+3. Build a text-only backend adapter. Use an environment key, fixed HTTPS provider, short timeout, no tools, structured instructions per task, delimited untrusted data and no automatic attachments. Exclude student records and names from provider inputs. Require teacher review of free text, redact identifiers, use placeholders, limit length and reserve quota under lock. Track counts, token use, estimated costs and safe error labels. Test the contract locally. Live quality needs approved provider credentials and a privacy review.
+4. Add Message Studio, languages, templates, revision actions and editable private drafts. Require approval before copy. No send action. Keep history scoped to its author and recheck the student.
+5. Compose posters in the browser with the local school logo and approved layouts. No external image service or photo analysis. Use authenticated profile photos only with explicit consent. Save approved output privately. Support editing, preview and controlled download.
+6. Add weekly multi-photo upload with explicit consent and approval, date and grade filters, missing counts and activity-based writing. Validate image format and size. Keep bounded binary objects in a private database table, outside public URLs. Enforce expiry on read and provide deletion and cleanup. Recheck consent even for prior photos. Storage needs monitoring as the collection grows.
+7. Attach student events to profiles. Derive birthdays each year from DOB. Deduplicate dated occasions. Use local in-app reminders so email preferences cannot trigger accidental sharing. Link approved messages and media by the same student.
+8. Add independent academic writing tasks with explicit teacher evidence. Never diagnose, update assessment scores or infer from photos. Run final cross-role, privacy, AI failure, migration, regression and responsive checks.
+
+### Release and recovery
+
+Work on a local branch. No release without explicit approval. Test against development data only. Use a database backup before production migration. Add tables with indexed student, owner, date and status lookups. Keep original student and staff data unchanged. Disable features or revoke access immediately to stop new use. Roll back code first. Export LG SI records privately before any table removal. Keep rollback scripts outside automatic migrations.
+
+Potential risks include unverified consent, hand-entered identifiers, mistaken translations, image storage growth, concurrent quota use, stale approvals and unwanted publication. Require manual review. Do not enable a provider until the school has confirmed acceptable data handling, pricing and retention.
