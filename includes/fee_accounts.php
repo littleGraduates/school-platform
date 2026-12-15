@@ -149,6 +149,9 @@ function fa_split(array $input,array $bill): array {
 function fa_charge_service(string $key,array $row): array {
     if (preg_match('/^day-(\d{4}-\d{2}-\d{2})$/D',$key,$m)) return ['from'=>$m[1],'through'=>$m[1]];
     if (isset($row['serviceFrom'],$row['serviceThrough'])) return ['from'=>$row['serviceFrom'],'through'=>$row['serviceThrough']];
+    if (in_array($key,['admission','registration','kit'],true) || str_starts_with($key,'renewal-') || str_ends_with($key,'-join')) {
+        return ['from'=>$row['on'],'through'=>fa_day($row['on'],'+1 year -1 day')];
+    }
     if ($row['through']) return ['from'=>$row['on'],'through'=>$row['through']];
     if (preg_match('/^(care|ukg)-\d{4}-\d{2}$/D',$key)) return ['from'=>$row['on'],'through'=>fa_day($row['on'],'last day of this month')];
     return [];

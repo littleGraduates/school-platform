@@ -177,7 +177,7 @@ foreach (['part1','part2'] as $key) {
 if ($sample!==$original || $activity['received']!==array_sum(array_column($sample['rows'],'amount'))
     || $byTx['early']['period']['through']!=='2027-02-28' || isset($byTx['early']['period']['suggested'])
     || $byTx['care']['period']['from']!=='2026-11-01' || $byTx['visit']['period']['through']!=='2026-08-07'
-    || $byTx['kit']['period'] || $byTx['kit']['serviceKind']!=='One-time fee') throw new RuntimeException('Projection isolation');
+    || $byTx['kit']['period']['through']!=='2027-11-26' || $byTx['kit']['serviceKind']!=='One-time fee') throw new RuntimeException('Projection isolation');
 $sample['periods']=['care'=>['from'=>null,'through'=>null],'part2'=>['from'=>'2026-07-01','through'=>'2026-07-31']];
 $byTx=array_column(cf_fee_activity($sample,[1=>true])['rows'],null,'tx');
 if ($byTx['care']['period']['from'] || $byTx['part2']['period']['from']!=='2026-07-01' || $byTx['part1']['period']) throw new RuntimeException('Manual precedence');

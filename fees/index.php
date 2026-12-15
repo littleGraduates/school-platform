@@ -14,8 +14,12 @@ $admin=$user['role']==='admin';
 $canArrive=user_has_module($user,'daycare');
 $today=date('Y-m-d');
 $view=$_GET['view']??'today';
-$insights=in_array($view,['families','breakdown'],true);
+$insights=in_array($view,['families','breakdown','invoices'],true);
 if ($insights && !$admin) { http_response_code(403); exit('Administrator access required.'); }
+if ($view==='invoices') {
+    require_once __DIR__.'/../includes/fee_batches.php';
+    $_SESSION['invoice_review']??=bin2hex(random_bytes(32));
+}
 $sid=$insights?0:(int)($_GET['student_id']??0);
 $children=array_column(fee_student_options(),null,'id');
 $student=$children[$sid]??null;
@@ -32,6 +36,15 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (($_POST['op']??'')==='arrive' && !$canArrive) { http_response_code(403); exit('Daycare access required.'); }
     try {
         $process=$_POST['process']??'';
+        if ($process==='invoices') {
+            fa_check($admin && $view==='invoices','Administrator access required.');
+            db()->beginTransaction();
+            $n=fb_apply($_POST,$user,$today,$_SESSION['invoice_review']);
+            db()->commit();
+            $done=['generate'=>'drafts generated','cancel'=>'drafts cancelled','issue'=>'invoices issued'][$_POST['batch_action']];
+            flash_set('ok',"$n $done. No payments collected or messages sent.");
+            redirect('?view=invoices&mode=saved');
+        }
         if ($process==='family') {
             fa_check($admin && $view==='families','Administrator access required.');
             require_once __DIR__.'/../includes/fee_families.php';
@@ -93,17 +106,17 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         redirect('?'.http_build_query(['view'=>$view,'student_id'=>$sid]));
     }
 }
-if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments','families','breakdown'],true)) $view='today';
+if (!in_array($view,['today','children','collect','plans','care','account','setup','change','history','payments','families','breakdown','invoices'],true)) $view='today';
 if (($view==='change' || ($view==='setup' && $active)) && !$admin) $view='account';
 if (!$student && in_array($view,['setup','change','account','payments','history'],true)) $view='children';
 
 $legacy=$student?fa_legacy($sid):null;
 $title=['today'=>'Overview','children'=>'Children']
-    +($admin?['families'=>'Families','breakdown'=>'Fee breakdown']:[])
+    +($admin?['invoices'=>'Invoices','families'=>'Families','breakdown'=>'Fee breakdown']:[])
     +['collect'=>'Collections','care'=>'Calendar','plans'=>'Fee settings'];
 $cfLatest=null;
 $cfStudents=$cfCarried=[];
-if ($admin && $view!=='plans') {
+if ($admin && !in_array($view,['plans','invoices'],true)) {
     require_once __DIR__.'/../includes/cofee_sync.php';
     try {
         $scope=cf_collection_scope(app_setting('cofee_branch_name','The Little Graduates'));
@@ -156,7 +169,9 @@ require __DIR__.'/../includes/header.php';
 <a href="<?= $key==='reports'?'/students/fees_report.php':'?view='.$key ?>" <?= $section===$key?'aria-current="page"':'' ?> <?= $key==='plans'?'class="fa-settings"':'' ?>><?php if ($key==='plans'): ?><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3.5 2-2v-2L2 9l2-3.5L7 6l2-1z"/></svg><?php endif; ?><?= $label ?></a>
 <?php endforeach; ?>
 </nav>
-<?php if ($admin && $view==='families'): ?>
+<?php if ($admin && $view==='invoices'): ?>
+    <?php require __DIR__.'/../includes/fee_views/invoices.php'; ?>
+<?php elseif ($admin && $view==='families'): ?>
     <?php if ($familyState) require __DIR__.'/../includes/fee_views/families.php';
         else echo '<p class="fa-note">Family reporting is unavailable. Please reload after the database update.</p>'; ?>
 <?php elseif ($admin && $view==='breakdown'): ?>
@@ -173,7 +188,7 @@ require __DIR__.'/../includes/header.php';
     <div><h1><?= e(fa_name($student)) ?></h1>
     <small><?= e(implode(' · ',array_filter([$student['grade'],$student['admission_number'],$student['parent_name'],$student['parent_phone']]))) ?></small></div></div>
     <div class="fa-actions">
-    <?php if ($admin): ?><a class="fa-btn" href="?view=families&amp;family=<?= $sid ?>">Family statement</a><?php endif; ?>
+    <?php if ($admin): ?><a class="fa-btn" href="?view=families&amp;family=<?= $sid ?>">Family statement</a><a class="fa-btn" href="?view=invoices&amp;child=<?= $sid ?>">Plan invoices</a><?php endif; ?>
     <?php if ($cfAccount && !$active): ?>
     <?php if ($view==='setup'): ?><a data-desk class="fa-btn" href="?view=account&amp;student_id=<?= $sid ?>">Payment history</a>
     <?php else: ?><a data-desk class="fa-btn" href="?view=setup&amp;student_id=<?= $sid ?>"><?= $record?'Review draft':'Set up billing' ?></a><?php endif; ?>

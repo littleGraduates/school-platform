@@ -180,6 +180,8 @@ function cf_fee_activity(array $report,array $enrolled,?int $studentId=null): ar
     ksort($groups);
     usort($rows,static fn($a,$b)=>[$b['paid'],$b['tx']]<=>[$a['paid'],$a['tx']]);
     if ($rows) fa_project_periods($rows,$report,cf_by_student($report));
+    foreach ($rows as &$receipt) fa_joining_validity($receipt);
+    unset($receipt);
     return compact('received','linked','count','rows','days','months','groups');
 }
 

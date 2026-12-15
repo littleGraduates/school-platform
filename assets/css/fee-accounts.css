@@ -395,3 +395,40 @@ body.page-fee-accounts, body.fa-paper {background:#f4f5f2}
 }
 @media(max-width:420px) {.fi-months {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print {.fa .fi-edit {display:none}.fi-members .fa-card,.fa .fa-line {break-inside:avoid}}
+
+/* Invoice planner */
+.fa .fb-options .fa-fields {grid-template-columns:1fr 1fr 2fr auto}
+.fa .fb label {margin:5px 0}
+.fa .fb-options .fa-actions {margin-bottom:0}
+.fa .fb-options [data-horizon] {font-size:12px;min-height:32px;padding:5px 9px}
+.fa .fb-summary {background:#123f3c;color:#f8fffc}
+.fa .fb-summary h2,.fa .fb-summary small {color:#e3f8ef}
+.fb-summary strong {font-size:28px}
+.fb-months {display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:7px;margin:16px 0}
+.fa .fb-months button {display:grid;justify-content:stretch;text-align:left;gap:5px;padding:10px;font-size:13px;background:#22514d;color:white;border:1px solid #56807b}
+.fa .fb-months [aria-pressed=true],.fa .fb-months [aria-pressed=mixed] {background:#d7fae9;color:#08433b;border-color:#87d2bf}
+.fa .fb-months small {color:inherit;margin:0;font-size:11px}
+.fb-months i {height:5px;border-radius:4px;background:linear-gradient(to right,#4bbe99 var(--bar),#88b5aa55 var(--bar))}
+.fb article {padding:14px 0;border-top:1px solid var(--line)}
+.fb article .fa-head {margin-bottom:0}
+.fb article .fa-head small {padding-left:26px}
+.fa .fb article summary {font-size:13px;color:var(--blue);padding:4px 0 4px 26px}
+.fa .fb .fb-line {display:grid;grid-template-columns:22px 2fr 1.1fr 1fr auto;align-items:center;gap:9px;padding:10px;border-radius:10px;background:#f6f8f7;cursor:pointer}
+.fa .fb-line:has(:checked) {background:#edf5ff}
+.fa .fb-line:has(:disabled) {cursor:default}
+.fb-footer {display:flex;align-items:center;gap:10px;justify-content:space-between;position:sticky;bottom:12px;z-index:3;background:#fff;padding:14px;border-radius:14px;box-shadow:0 3px 20px #17372a26;font-weight:700}
+.fa .fb dialog {border:none;border-radius:16px;color:var(--ink);width:min(640px,96vw);padding:22px}
+.fb dialog::backdrop {background:#0b2826a3}
+.fb [data-review-lines] {max-height:40vh;overflow:auto}
+.fb-review {padding:10px 0;font-size:14px;border-bottom:1px solid var(--line)}
+@media(max-width:820px) {
+ .fa .fb-options .fa-fields {grid-template-columns:1fr 1fr}
+ .fb-options label:nth-child(3),.fb-options button.primary {grid-column:1/-1}
+ .fa .fb .fb-line {grid-template-columns:22px 1fr auto;font-size:13px}
+ .fb-line input {grid-row:1/3}
+ .fb-line b {grid-area:1/3}
+ .fb-line .fb-tag {font-size:12px}
+ .fb-footer {flex-wrap:wrap;font-size:13px;bottom:4px}
+ .fb-months {grid-template-columns:repeat(3,1fr)}
+ .fa .fb-months button {font-size:12px;padding:7px}
+}

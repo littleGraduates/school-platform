@@ -153,9 +153,37 @@ function fa_project_periods(array &$rows,array $report,array $students): void {
     }
 }
 
+// Joining validity is separate from tuition on a mixed receipt. It never
+// determines a new payment request, entitlement to tuition or re-enrolment.
+function fa_joining_validity(array &$r): void {
+    if ($r['group']!==CF_GROUPS['joining'] || !$r['childId']) return;
+    $labels=[];
+    foreach ($r['items']??[] as $item) {
+        $label=match(cf_normal($item['label'])) {
+            'admission charge','yearly starter kit','registration'=>'Joining',
+            'annual resource renewal'=>'Renewal',
+            default=>null
+        };
+        if ($label) $labels[$label]=true;
+    }
+    if (!$labels || ($r['period']!==null && empty($r['period']['from']))) return;
+    $standalone=$r['serviceKind']==='One-time fee';
+    $from=$r['period']['from']??$r['paid'];
+    $validity=['from'=>$from,'through'=>fa_day($from,'+1 year -1 day'),
+        'suggested'=>true,'reason'=>isset($r['period']['from'])?'Tuition start':'Receipt date · check service start'];
+    if ($standalone) $r['period']??=$validity;
+    $r['validity']=['labels'=>array_keys($labels)]+($standalone?$r['period']:$validity);
+}
+
+function fa_validity_label(array $v): string {
+    return (!empty($v['suggested'])?'Suggested · ':'').implode(' and ',$v['labels']).' valid from '.fa_short($v['from']).' through '.fa_short($v['through']);
+}
+
 function fa_service_label(array $row): string {
     $p=$row['period']??null;
-    if (empty($p['from'])) return ($row['serviceKind']??'')==='One-time fee'?'One-time fee · No service period':'Service dates needed';
+    $validity=isset($row['validity'])?fa_validity_label($row['validity']):'';
+    if (($row['serviceKind']??'')==='One-time fee' && $validity) return $validity;
+    if (empty($p['from'])) return (($row['serviceKind']??'')==='One-time fee'?'One-time fee · No service period':'Service dates needed').($validity?' · '.$validity:'');
     $prefix=($row['serviceKind']??'')==='Tuition'?'Tuition':'Service';
-    return (!empty($p['suggested'])?'Suggested · ':'').$prefix.' from '.fa_short($p['from']).' through '.fa_short($p['through']);
+    return (!empty($p['suggested'])?'Suggested · ':'').$prefix.' from '.fa_short($p['from']).' through '.fa_short($p['through']).($validity?' · '.$validity:'');
 }

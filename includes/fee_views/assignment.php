@@ -42,6 +42,10 @@ if ($copy) $reuse=false;
 $copyCurrent=$active && $v && $v['pack']===$a['pack'];
 $selectedCare=$reuse?$a['care']:($copyCurrent?fa_care_at($a,$start):'none');
 $selectedFrequency=($reuse || $copyCurrent)?$a['frequency']:'';
+if (!$active && !$reuse && isset($_GET['invoice']) && $v && $pid===$v['plan_id']) {
+    $selectedFrequency=$_GET['frequency']??'';
+    $selectedCare=$_GET['care']??'none';
+}
 if ($copy) {
     $selectedCare=fa_care_at($copy,$start);
     $selectedFrequency=$copy['frequency'];
@@ -72,7 +76,7 @@ $rates=$v['items'];
 $tuition=array_filter($rates,fn($r)=>$r['type']==='tuition');
 $days=array_filter($rates,fn($r)=>in_array($r['binding'],FP_DAYS,true));
 $slots=array_filter($rates,fn($r)=>in_array($r['binding'],FP_SLOTS,true));
-$joining=$reuse?$a['joining']:(empty($cfAccount) && !$legacy['n'] && $start>=$today);
+$joining=$reuse?$a['joining']:(!isset($_GET['invoice']) && empty($cfAccount) && !$legacy['n'] && $start>=$today);
 ?>
 <form id="fp-assignment" method="post" data-assignment>
 <?php fa_hidden($sid,$revision); ?>
@@ -95,7 +99,7 @@ foreach ($rates as $i):
     if ($i['type']==='tuition' || $i['binding'] || !$i['optional'] || ($active && $i['cycle']==='once')) continue; ?>
 <label><input type="checkbox" name="selected[]" value="<?= $i['id'] ?>" <?= ($reuse || $copyCurrent || $copy) && in_array($i['id'],$copy['selected']??$a['selected']??[],true)?'checked':'' ?>><?= e($i['label']).' · '.fp_price($i).' · '.FP_CYCLES[$i['cycle']] ?></label>
 <?php endforeach; if (!$active): ?>
-<label><input type="checkbox" name="joining" <?= $joining?'checked':'' ?>>Include one-time joining items and first annual charge</label>
+<label><input type="checkbox" name="joining" <?= $joining?'checked':'' ?>>Include one-time joining items and first resource renewal</label>
 <?php if ($admin && $admission): ?>
 <label><input type="checkbox" name="exception" <?= $reuse && $a['reason']?'checked':'' ?>>Individual admission concession</label>
 <div data-concession><label>Agreed amount (₹)<input type="number" name="admission" min="0" step=".01" value="<?= $reuse && $a['reason']?fa_decimal($a['admission']):$admission['amount'] ?>"></label>

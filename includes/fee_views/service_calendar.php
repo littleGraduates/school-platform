@@ -30,7 +30,11 @@ function fa_service_events(array $report,array $rows,array $child,string $today)
         $paid='Received '.fa_rupees($r['amount']).' on '.fa_short($r['paid']);
         $period=$r['period']??null;
         if ($kind==='Joining') {
-            $add($kind,$r['paid'],$r['paid'],'paid',$paid.' · Joining group receipt',$r['tx']);
+            if (isset($r['validity'])) {
+                $v=$r['validity'];
+                foreach ($v['labels'] as $label) $add($label,$v['from'],$v['through'],empty($v['suggested'])?'paid':'suggested',
+                    fa_validity_label($v).' · '.$paid,$r['tx']);
+            } else $add($kind,$r['paid'],$r['paid'],'paid',$paid.' · Joining group receipt',$r['tx']);
             if (!$period || isset($annual['annualReceipts'][$r['tx']]) || ($r['serviceKind']??'')==='One-time fee') continue;
             $kind='School fee';
         }
@@ -107,8 +111,8 @@ if (isset($annual['annualReceipts'])): ?>
 ?>
 <a href="<?= $base ?>&amp;cal_month=<?= $key ?>#collections-calendar" aria-label="<?= $month->format('F Y').($renewal?' · Renewal':'') ?>" <?= $renewal?'class="fc-renewal"':'' ?> <?= $key===substr($today,0,7)?'aria-current="date"':'' ?>><?= $month->format('M') ?><?php if ($renewal): ?><small><?= $month->format('Y') ?></small><?php endif; ?></a>
 <?php endforeach; ?>
-<?php foreach (['School fee','Care','Saturday','Joining','Other'] as $kind):
-    if ($kind==='Other' && !in_array($kind,array_column($events,'kind'),true)) continue;
+<?php foreach (['School fee','Care','Saturday','Joining','Renewal','Other'] as $kind):
+    if (in_array($kind,['Other','Renewal'],true) && !in_array($kind,array_column($events,'kind'),true)) continue;
     $cells=[];
     foreach ($months as $month) {
         $key=$month->format('Y-m');
