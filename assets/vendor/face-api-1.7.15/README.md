@@ -17,3 +17,7 @@ photos to a provider. No recognition or attribute model is installed.
 
 npm tarball integrity
 `sha512-WDMmK3CfNLo8jylWqMoQgf4nIst3M0fzx1dnac96wv/dvMTN4DxC/Pq1DGtduDk1lktCamQ3MIDXFnvrdHTXDw==`
+
+The optional student polo preview also uses the same verified package's
+`model/face_landmark_68_tiny_model.bin` and matching weights manifest.
+Jaw points constrain the collar below the face and are discarded after drawing.

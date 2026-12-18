@@ -82,6 +82,11 @@ function id_card_enhance_button(bool $all = false): void { ?>
             </form>
         <?php endif; ?>
     </div>
+    <label class="id-uniform-option">
+        <input type="checkbox" id="id-uniform">
+        <span><strong>Include student uniforms</strong>
+        <small>When enhancing, add the red school polo where missing. Teacher clothing stays unchanged.</small></span>
+    </label>
     <noscript><p>Enable JavaScript to select, enhance and print cards.</p></noscript>
     <div class="id-tools">
         <div class="id-kinds" role="group" aria-label="Card type">
@@ -104,6 +109,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
             <option value="">All photos</option><option value="ready">With photo</option>
             <option value="missing">Missing photo</option><option value="enhanced">Enhanced</option>
             <option value="review">To review</option>
+            <option value="uniform">Polo added</option>
             <option value="survey">Survey photos</option>
             <option value="profile">Profile photos</option>
             <option value="pending">Profile updates</option>
@@ -184,8 +190,12 @@ function id_card_enhance_button(bool $all = false): void { ?>
     <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>
     <div id="id-focus"></div>
     <div class="id-comparison"></div>
+    <button hidden type="button" class="id-link" id="id-polo-toggle">Add polo to this card</button>
     <p id="id-dialog-count"></p>
-    <p class="id-description">On-device AI finds one face for framing, lighting and detail adjustments. Features and expressions stay intact. Review before printing. Your original photos stay unchanged.</p>
+    <p class="id-description">On-device AI adjusts framing, lighting and detail. Review each portrait before printing. Originals stay unchanged.</p>
+    <label class="id-uniform-option" id="id-dialog-option">
+        <input type="checkbox" id="id-dialog-uniform"> Include student uniforms when enhancing
+    </label>
     <p id="id-dialog-notice" role="status"></p>
     <div class="id-actions">
         <button hidden class="id-link" type="button" data-stop>Stop</button>

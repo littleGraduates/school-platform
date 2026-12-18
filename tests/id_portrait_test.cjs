@@ -37,4 +37,35 @@ const path = require('node:path');
         if (base === 191) assert(data[centre] < before[centre]);
     }
     console.log('PASS face detail, lighting bounds, colour differences and untouched background');
+
+    const uniform = fs.readFileSync(path.join(__dirname, '../assets/js/id-uniform.js'));
+    const {fitPolo, looksUniform} = await import('data:text/javascript;base64,' + uniform.toString('base64'));
+    const jaw = Array.from({length:17}, (_, i) => ({
+        x:160 + i * 10, y:240 + 90 * Math.sin(i * Math.PI / 16)
+    }));
+    const fit = fitPolo(jaw, 480, 600);
+    assert.equal(fit.cx, 240);
+    assert.equal(fit.chin, 330);
+    assert(fit.h + fit.y >= 600);
+    assert.equal(fitPolo([], 480, 600), null);
+    for (const [index, changes] of [[0, {x:NaN}], [8, {x:190}], [16, {y:282}], [8, {y:480}]]) {
+        const invalid = jaw.map((p, i) => i === index ? {...p, ...changes} : p);
+        assert.equal(fitPolo(invalid, 480, 600), null);
+    }
+    const colourCheck = (top, collar) => looksUniform({
+        canvas:{height:600},
+        getImageData(x, y, w, h) {
+            const data = new Uint8ClampedArray(w * h * 4);
+            for (let i = 0; i < w * h; i++) {
+                const nearNeck = i < 0.3 * w * h && Math.abs(i % w - w / 2) < w * 0.2;
+                data.set(nearNeck ? collar : top, i * 4);
+            }
+            return {data};
+        }
+    }, fit.cx, fit.chin, fit.span);
+    const red = [180, 15, 33], green = [11, 40, 29], blue = [35, 60, 135];
+    assert(colourCheck(red, green));
+    assert(!colourCheck(red, blue));
+    assert(!colourCheck(blue, green));
+    console.log('PASS polo placement, uncertain jaw rejection and uniform colour checks');
 })().catch(error => { console.error(error.message); process.exitCode = 1; });
