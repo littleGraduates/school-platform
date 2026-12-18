@@ -13,6 +13,12 @@
 .id-head, .id-caption, .id-dialog-head { justify-content: space-between; }
 .id-head, .id-tools, .id-actions, .id-batch { flex-wrap: wrap; }
 .id-head { margin: 5px 0 22px; }
+.id-survey { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; margin: 0 0 16px; }
+.id-survey a { color: var(--info-ink); font-weight: 800; }
+.id-survey small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.id-survey span, .id-source a.id-check { color: var(--warn-ink); }
+.id-source:has(.id-check) { flex-wrap: wrap; row-gap: 0; }
+.id-source img { flex-shrink: 0; }
 .id-head h1 { margin: 0 0 4px; font: 800 30px/1.15 'School Nunito', sans-serif; letter-spacing: -.04em; }
 .id-head p, .id-description, .id-instructions, #id-count { margin: 0; color: var(--muted); font-size: 14px; }
 .id-studio button, #id-dialog button, .id-tools :is(select,input) { font-family: 'School Nunito', sans-serif; }

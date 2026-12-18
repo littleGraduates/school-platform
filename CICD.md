@@ -43,6 +43,31 @@ The release owner merges the reviewed PR into `main`; that push starts
    workflow. `smoke-inventory.sh` is a compatibility entry point for these
    read-only checks; `SMOKE_TEST_*` credentials are no longer used.
 
+## ID card survey photo import
+
+The first production release with migration 090 takes a snapshot of the last
+response ID before copying eligible ID card photos from survey 6
+(`id_card_photos_2026`). The rollout uses the newest usable JPEG, PNG or
+WebP for each active enrolled student or active teacher. It never matches by
+name. Unsupported or broken uploads appear under **To review** in ID cards.
+No survey file is moved or edited.
+
+The private release log `id-photos.log` records aggregate results. Check the
+first release's `id_photo_import` outcome in the deployment marker. A
+`verified` result covers both rosters. Review flagged uploads for
+`verified_with_skips`, and check roster coverage for `verified_one_roster`.
+`survey_unavailable` and `no_matches` leave the original cutoff in place
+without marking the update complete. Inspect the survey and the private log
+before retrying. Later releases skip the completed import. Later submissions
+appear on ID cards immediately and need **Update profiles** to change records.
+
+Code rollback does not undo profile changes. For recovery, use the private
+backup and `id_card_photo_imports` history. Check that the current student
+filename or latest staff document still matches the recorded import before
+restoring an earlier file. Preserve subsequent manual changes. Student
+photos retain the original file under `previous_photo`. Teacher photos
+append a new document and leave the preceding document intact.
+
 ## What cPanel runs
 
 `.cpanel.yml` invokes the script by its absolute private-checkout path; it does
