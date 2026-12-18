@@ -9,7 +9,13 @@ async function loadDetector() {
     await face.tf.ready();
     await face.nets.tinyFaceDetector.loadFromUri(vendor);
     const options = new face.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 });
-    return image => face.detectAllFaces(image, options);
+    const detailed = new face.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+    return async image => {
+        const faces = await face.detectAllFaces(image, options);
+        // Retry a missed portrait at higher resolution without relaxing
+        // confidence or overriding a multiple-face result.
+        return faces.length ? faces : face.detectAllFaces(image, detailed);
+    };
 }
 
 export async function prepareDetector() {
