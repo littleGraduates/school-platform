@@ -18,6 +18,12 @@
     const uniform = byId('uniform');
     const dialogUniform = byId('dialog-uniform');
     const poloToggle = byId('polo-toggle');
+    const fitButton = byId('fit');
+    const fitting = byId('fitting');
+    const fitCanvas = fitting.querySelector('canvas');
+    const fitInputs = [...fitting.querySelectorAll('input')];
+    let drawFit = null;
+    const portraitTools = () => import('./id-portrait.js?v=6');
     const poloLabels = {
         added: 'Polo added', existing: 'Uniform detected', review: 'Check uniform fit',
         unavailable: 'Polo unavailable'
@@ -80,6 +86,7 @@
         byId('focus').replaceChildren(stock);
         const comparison = dialog.querySelector('.id-comparison');
         comparison.replaceChildren();
+        fitButton.hidden = !student(active) || !available(active);
         poloToggle.hidden = !student(active) || !active.url || active.uniform === 'review';
         poloToggle.textContent = active.uniform === 'added' ? 'Remove polo from this card' : 'Add polo to this card';
         if (available(active)) {
@@ -138,7 +145,7 @@
         print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
         byId('batch-actions').hidden = !batch.length;
         enhanceAll.disabled = busy || !items.some(available);
-        uniform.disabled = dialogUniform.disabled = poloToggle.disabled = busy;
+        uniform.disabled = dialogUniform.disabled = poloToggle.disabled = fitButton.disabled = busy;
         byId('dialog-option').hidden = !batch.some(student);
         restoreAll.hidden = busy || !items.some(item => item.url || item.review);
         const pending = items.filter(item => item.pending).length;
@@ -170,11 +177,17 @@
     }
 
     function showSaved(item, review = '') {
-        const added = item.saved && new URL(item.saved, location.href).searchParams.get('polo') === '1';
+        const params = item.saved && new URL(item.saved, location.href).searchParams;
+        const added = params && params.get('polo') === '1';
+        item.fit = null;
+        if (params && params.has('fit')) {
+            const [x, y, size, angle] = params.get('fit').split(',').map(Number);
+            item.fit = {x, y, scale: 100 + size, angle};
+        }
         setPortrait(item, item.saved || null, review, added ? 'added' : null);
     }
 
-    async function storePortrait(item, blob = null, polo = null) {
+    async function storePortrait(item, blob = null, polo = null, settings = null) {
         const data = item.el.dataset;
         if (!data.fingerprint) throw new Error('Reload the updated source');
         const form = new FormData();
@@ -184,8 +197,10 @@
         form.set('source', data.fingerprint);
         form.set('action', blob ? 'save' : 'restore');
         if (blob) {
+            form.set('previous', item.saved || '');
             form.set('photo', blob, 'portrait.png');
             form.set('polo', polo === 'added' ? '1' : '0');
+            if (settings) form.set('fit', [settings.x, settings.y, settings.scale - 100, settings.angle].join(','));
         }
         const response = await fetch('/id_cards/portrait.php', { method: 'POST', body: form, redirect: 'error' });
         const result = await response.json();
@@ -193,6 +208,7 @@
             throw new Error('Could not update ID photo');
         }
         item.saved = result.url;
+        item.fit = settings;
         setPortrait(item, item.saved || null, '', polo);
     }
 
@@ -254,7 +270,11 @@
         });
     }
     dialog.querySelector('.id-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', () => { active = null; byId('focus').replaceChildren(); });
+    dialog.addEventListener('close', () => {
+        active = null;
+        endFit();
+        byId('focus').replaceChildren();
+    });
     master.addEventListener('change', () => {
         items.filter(item => !item.el.hidden).forEach(item => item.pick.checked = master.checked);
         notice();
@@ -326,20 +346,22 @@
     async function enhance(batch, mode = uniform.checked ? 'auto' : null, previewOnly = false) {
         if (busy) return;
         let done = 0, skipped = 0, review = 0, saved = 0;
-        let added = 0, check = 0, existing = 0;
+        let added = 0, check = 0, existing = 0, fitted = 0;
         busy = true;
         stopRequested = false;
         stopButtons.forEach(btn => btn.hidden = false);
         update();
         notice('Loading the on-device AI model…');
         try {
-            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=5');
+            const { prepareDetector, enhancePortrait } = await portraitTools();
             const detect = await prepareDetector();
             for (const [index, item] of batch.entries()) {
                 if (stopRequested) break;
                 if (!available(item)) { skipped++; continue; }
-                notice('Enhancing ' + (index + 1) + ' of ' + batch.length + '…');
-                await new Promise(resolve => requestAnimationFrame(resolve));
+                // A batch must never undo a fit a staff member saved by hand.
+                if (item.fit && (mode === 'auto' || batch.length > 1 || previewOnly)) { fitted++; continue; }
+                notice('Enhancing ' + (index + 1) + ' of ' + batch.length + '… Keep this tab open.');
+                await new Promise(resolve => setTimeout(resolve, 32));
                 if (stopRequested) break;
                 try {
                     // Always work from the database original, even on a second pass.
@@ -370,13 +392,17 @@
                 }
             }
             notice([stopRequested && 'Stopped', done + ' enhanced', saved && savedMessage(saved),
+                batch.length === 1 && batch[0].review,
                 done > saved && (done - saved) + (previewOnly ? ' previews ready to save' : ' not saved. Retry or reload if photos changed'),
                 review && review + ' to review (previous photos kept)',
                 added && added + ' with polo added', existing && existing + ' already in uniform',
+                fitted && fitted + (fitted === 1 ? ' manual fit kept' : ' manual fits kept'),
                 check && check + ' to check (polo skipped)', added && 'Check fit before printing',
                 skipped && skipped + (skipped === 1 ? ' missing photo' : ' missing photos')].filter(Boolean).join(' · '));
+            return {state: stopRequested ? 'stopped' : 'finished', saved, review, skipped, check, existing, fitted, unsaved: done - saved};
         } catch {
             notice('The AI model could not load. Check your connection and try again. Your photos are unchanged.');
+            return {state: 'failed', saved, review, skipped, check, existing, fitted, unsaved: done - saved};
         } finally {
             stopButtons.forEach(btn => btn.hidden = true);
             busy = false;
@@ -389,6 +415,90 @@
     dialogUniform.addEventListener('change', () => { uniform.checked = dialogUniform.checked; });
     poloToggle.addEventListener('click', () => {
         if (active && student(active)) enhance([active], active.uniform === 'added' ? null : 'force');
+    });
+
+    function endFit() {
+        drawFit = null;
+        fitCanvas.getContext('2d').clearRect(0, 0, fitCanvas.width, fitCanvas.height);
+        fitting.hidden = true;
+        byId('preview-body').hidden = false;
+        byId('dialog-title').textContent = 'Card preview';
+    }
+
+    function renderFit() {
+        if (!drawFit) return;
+        const adjustments = {};
+        for (const field of fitInputs) {
+            const value = field.valueAsNumber;
+            const unit = field.name === 'scale' ? '%' : field.name === 'angle' ? '°' : ' px';
+            field.nextElementSibling.value = value + unit;
+            adjustments[field.name] = field.name === 'scale' ? value / 100 : value;
+        }
+        drawFit(fitCanvas.getContext('2d'), adjustments);
+    }
+
+    fitButton.addEventListener('click', async () => {
+        if (busy || !active || !student(active) || !available(active)) return;
+        const item = active;
+        busy = true;
+        update();
+        notice('Finding the neckline…');
+        try {
+            const { prepareDetector, enhancePortrait } = await portraitTools();
+            item.original.loading = 'eager';
+            let draw;
+            const result = await enhancePortrait(item.original, await prepareDetector(), 'force', fn => { draw = fn; });
+            if (!dialog.open || active !== item) return;
+            if (!draw || result.uniform !== 'added') {
+                notice((result.review || poloLabels[result.uniform] || 'Check photo')
+                    + '. Use a front-facing photo with both shoulders visible.');
+                return;
+            }
+            drawFit = draw;
+            fitting.reset();
+            for (const field of fitInputs) {
+                if (item.fit) field.value = item.fit[field.name];
+            }
+            renderFit();
+            notice();
+            byId('preview-body').hidden = true;
+            byId('dialog-title').textContent = 'Adjust uniform fit';
+            fitting.hidden = false;
+            dialog.scrollTop = 0;
+            fitInputs[0].focus({ preventScroll: true });
+        } catch {
+            notice('Could not prepare the fit preview. Reload the card and try again.');
+        } finally {
+            busy = false;
+            update();
+        }
+    });
+    fitting.addEventListener('input', renderFit);
+    byId('fit-reset').addEventListener('click', () => { fitting.reset(); renderFit(); });
+    byId('fit-cancel').addEventListener('click', () => { endFit(); notice(); fitButton.focus(); });
+    fitting.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy || !drawFit || !active) return;
+        const item = active;
+        const settings = Object.fromEntries(new FormData(fitting));
+        busy = true;
+        update();
+        for (const control of fitting.elements) control.disabled = true;
+        notice('Saving this ID photo…');
+        try {
+            const blob = await new Promise(resolve => fitCanvas.toBlob(resolve, 'image/png'));
+            if (!blob) throw new Error('No image');
+            await storePortrait(item, blob, 'added', settings);
+            endFit();
+            notice('ID photo saved. The original is unchanged.');
+            dialog.scrollTop = 0;
+        } catch {
+            notice('Fit not saved. Retry or reload if the source photo changed.');
+        } finally {
+            for (const control of fitting.elements) control.disabled = false;
+            busy = false;
+            update();
+        }
     });
 
     // Compose only the chosen cards, including any hidden by the current filter.
@@ -466,7 +576,34 @@
     update();
     // An explicit shortcut can start an all-card preview. Consume it once
     // so a refresh never restarts a stopped or restored session.
-    if (location.hash === '#enhance-all' || location.hash === '#uniform-all') {
+    async function runAuthorizedBatch(key) {
+        const post = async (action, report = {}) => {
+            const body = new URLSearchParams({_csrf: csrf, batch: key, action, report: JSON.stringify(report)});
+            const response = await fetch('/id_cards/portrait.php', {method: 'POST', body, redirect: 'error'});
+            if (!response.ok || !(await response.json()).ok) throw new Error('Batch unavailable');
+        };
+        busy = true;
+        update();
+        notice('Checking the administrator’s ID photo request…');
+        try {
+            await post('claim');
+        } catch {
+            notice('This batch is unavailable or the roster changed. No photos were changed.');
+            return;
+        } finally {
+            busy = false;
+            update();
+        }
+        uniform.checked = dialogUniform.checked = true;
+        const report = await enhance(items, 'auto');
+        try { await post('finish', report); }
+        catch { notice(byId('notice').textContent + ' · Could not report batch totals to MCP.'); }
+    }
+    const job = location.hash.match(/^#id-batch-([a-f0-9]{64})$/);
+    if (job) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        runAuthorizedBatch(job[1]);
+    } else if (location.hash === '#enhance-all' || location.hash === '#uniform-all') {
         uniform.checked = dialogUniform.checked = location.hash === '#uniform-all';
         history.replaceState(history.state, '', location.pathname + location.search);
         // Opening a link must never change stored photos.

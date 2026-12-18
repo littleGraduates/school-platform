@@ -30,6 +30,22 @@ try {
     }
     // Release the session before parallel image reads and database queries.
     session_write_close();
+    if ($post && in_array($data['action'] ?? '', ['claim', 'finish'], true)) {
+        require_once __DIR__ . '/../includes/id_portrait_batch.php';
+        $key = $data['batch'] ?? '';
+        if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D', $key)) portrait_error(400, 'Invalid batch.');
+        $report = is_string($data['report'] ?? null) ? json_decode($data['report'], true) : [];
+        if (!is_array($report)) portrait_error(400, 'Invalid report.');
+        $snapshot = id_portrait_snapshot(id_card_roster(db(), $user));
+        try {
+            id_portrait_job((int)$user['id'], $data['action'], $snapshot, $key, $report);
+        } catch (InvalidArgumentException $e) {
+            portrait_error(409, 'Request expired, already handled or the roster changed.');
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true]);
+        exit;
+    }
     $kind = $data['kind'] ?? '';
     $id = filter_var($data['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $source = $data['source'] ?? '';
@@ -53,9 +69,10 @@ try {
         if (!$bytes || !hash_equals(substr($bytes, 1, 32), $version)) {
             portrait_error(404, 'Portrait unavailable.');
         }
+        $offset = ID_PORTRAIT_HEADER + ($bytes[0] === '2' ? ID_PORTRAIT_FIT_BYTES : 0);
         header('Content-Type: image/png');
-        header('Content-Length: ' . (strlen($bytes) - ID_PORTRAIT_HEADER));
-        echo substr($bytes, ID_PORTRAIT_HEADER);
+        header('Content-Length: ' . (strlen($bytes) - $offset));
+        echo substr($bytes, $offset);
         exit;
     }
 
@@ -68,7 +85,12 @@ try {
             || !is_uploaded_file($photo['tmp_name'])) {
             portrait_error(400, 'Upload a PNG portrait up to 2 MB.');
         }
-        id_portrait_save($card, (string)file_get_contents($photo['tmp_name']), ($data['polo'] ?? '0') === '1');
+        $fit = $data['fit'] ?? '';
+        if (!is_string($fit)) portrait_error(400, 'Invalid polo fit.');
+        if (isset($data['previous']) && $data['previous'] !== id_portrait_url($card)) {
+            portrait_error(409, 'Another tab changed this ID photo.');
+        }
+        id_portrait_save($card, (string)file_get_contents($photo['tmp_name']), ($data['polo'] ?? '0') === '1', fit: $fit);
     } else {
         portrait_error(400, 'Unknown portrait action.');
     }

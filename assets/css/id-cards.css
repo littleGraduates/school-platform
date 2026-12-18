@@ -77,7 +77,14 @@
 .id-comparison img { border-radius: 8px; width: 52px; height: 65px; object-fit: contain; background: var(--bg-soft); }
 #id-dialog-count { font-weight: 800; margin: 10px 0 3px; }
 #id-dialog .id-actions { justify-content: flex-end; margin-top: 18px; }
-#id-dialog-notice { margin: 12px 0 0; }
+#id-dialog-notice { margin: 12px 0 0; position: sticky; bottom: 0; }
+#id-fit { margin-right: 10px; font-size: 14px; min-height: 44px; }
+#id-fitting canvas { display: block; margin: 0 auto 12px; width: min(68vw, 31dvh, 252px); height: auto; border-radius: 12px; }
+#id-fitting label { display: grid; align-items: center; grid-template-columns: 75px 1fr 47px; gap: 8px; min-height: 42px; font-size: 14px; font-weight: 700; }
+#id-fitting input { accent-color: var(--accent); min-width: 0; width: 100%; margin: 0; }
+#id-fitting output { text-align: right; font-variant-numeric: tabular-nums; }
+#id-fit-reset { margin-right: auto; }
+#id-fitting .id-actions { gap: 6px; margin-top: 9px; }
 @media screen {
     #id-sheets { position: fixed; left: -100vw; top: 0; visibility: hidden; pointer-events: none; }
     .id-sheet .id-stock { width: 85.60mm; height: 53.98mm; border-width: .15mm; }

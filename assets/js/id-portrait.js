@@ -10,11 +10,14 @@ async function loadDetector() {
     await face.nets.tinyFaceDetector.loadFromUri(vendor);
     const options = new face.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 });
     const detailed = new face.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+    const distant = new face.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
     return async image => {
         const faces = await face.detectAllFaces(image, options);
         // Retry a missed portrait at higher resolution without relaxing
         // confidence or overriding a multiple-face result.
-        return faces.length ? faces : face.detectAllFaces(image, detailed);
+        if (faces.length) return faces;
+        const retry = await face.detectAllFaces(image, detailed);
+        return retry.length ? retry : face.detectAllFaces(image, distant);
     };
 }
 
@@ -161,7 +164,7 @@ export function balance(ctx, face, crop) {
     ctx.putImageData(pixels, 0, 0);
 }
 
-export async function enhancePortrait(image, detect, uniformMode = null) {
+export async function enhancePortrait(image, detect, uniformMode = null, onFit = null) {
     await image.decode();
     const width = image.naturalWidth, height = image.naturalHeight;
     const sample = document.createElement('canvas');
@@ -174,9 +177,11 @@ export async function enhancePortrait(image, detect, uniformMode = null) {
     const box = results[0].box;
     const face = { x: box.x / ratio, y: box.y / ratio, width: box.width / ratio, height: box.height / ratio };
     const jaw = await jawOutline(sample, box, ratio).catch(() => null);
-    const crop = frame(width, height, face, jaw);
-    if (face.x < crop.x || face.y < crop.y || face.x + face.width > crop.x + crop.w
-        || face.y + face.height > crop.y + crop.h) return { review: 'Check framing' };
+    let crop = frame(width, height, face, jaw);
+    const outside = () => face.x < crop.x || face.y < crop.y || face.x + face.width > crop.x + crop.w
+        || face.y + face.height > crop.y + crop.h;
+    if (outside()) crop = frame(width, height, face, null);
+    if (outside()) return { review: 'Check framing' };
     const canvas = document.createElement('canvas');
     canvas.width = 480;
     canvas.height = 600;
@@ -194,8 +199,15 @@ export async function enhancePortrait(image, detect, uniformMode = null) {
     let uniform = null;
     if (uniformMode) {
         try {
-            const { applyUniform } = await import('./id-uniform.js?v=2');
-            uniform = jaw ? await applyUniform(ctx, jaw, crop, uniformMode === 'force') : 'unavailable';
+            const { applyUniform, drawUniform } = await import('./id-uniform.js?v=3');
+            const ready = onFit && (({ shirt, jaw, fit }) => {
+                const base = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                onFit((target, adjustments) => {
+                    target.putImageData(base, 0, 0);
+                    drawUniform(target, shirt, jaw, fit, adjustments);
+                });
+            });
+            uniform = jaw ? await applyUniform(ctx, jaw, crop, uniformMode === 'force', ready) : 'unavailable';
         } catch {
             uniform = 'unavailable';
         }

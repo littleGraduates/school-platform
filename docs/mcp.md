@@ -118,6 +118,15 @@ https, a literal loopback address, or a reverse-DNS private scheme.
 | `staff_duty_template_upsert` | Create/update a duty and who it is for. |
 | `staff_duty_template_delete` | Remove a duty from future lists. |
 | `staff_duty_status` | Who ticked done / not done for a period. |
+| `id_portrait_status` | OAuth admin only. Counts the current sources and saved ID copies by role and reports the latest batch for that administrator. |
+| `id_portrait_enhance` | OAuth admin only. With explicit approval and `save_all: true`, queues a single run for the whole roster. |
+
+Open the returned path in the same administrator’s signed-in school browser within ten minutes.
+Keep the tab open while the browser processes the images. A new request replaces the previous queue entry.
+The browser claims the job once by POST after checking the roster and photo versions.
+The batch preserves manual fits and profile originals. Only students receive a polo.
+Check `id_portrait_status` for server counts and the browser’s final report.
+MCP receives no photo bytes. Regular page visits and the preview shortcuts never save photos.
 
 Generic tools cover ~68 tables. Survey **creation** must use the `survey_*`
 domain tools — inserting into `surveys` alone does not register questions, and
