@@ -7,12 +7,38 @@ require_once __DIR__ . '/../includes/id_cards.php';
 $user = require_admin();
 header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $batch = $_POST['batch'] ?? null;
+    if (!is_string($batch) || !preg_match('/^[a-f0-9]{64}$/D', $batch)) {
+        http_response_code(400);
+        exit('Invalid photo batch.');
+    }
+    try {
+        $updated = id_sync_profiles(db(), $user, __DIR__ . '/../uploads', null, $batch);
+        flash_set($updated['failed'] ? 'error' : 'success', sprintf(
+            'Updated %d student %s and %d teacher %s. %sPrevious files were kept.',
+            $updated['student'], $updated['student'] === 1 ? 'photo' : 'photos',
+            $updated['teacher'], $updated['teacher'] === 1 ? 'photo' : 'photos',
+            $updated['failed'] ? $updated['failed'] . ' failed. ' : ''
+        ));
+    } catch (Throwable $e) {
+        error_log('ID card update: ' . $e->getMessage());
+        flash_set('error', 'Could not confirm the photo batch. Review the current list before trying again.');
+    }
+    redirect('/id_cards/index.php');
+}
 $cards = id_card_roster(db(), $user);
 $school = app_name();
 $classes = $years = [];
 $counts = ['student' => 0, 'teacher' => 0];
+$fromSurvey = $counts;
+$pending = $review = 0;
 foreach ($cards as $card) {
     $counts[$card['kind']]++;
+    if ($card['survey_id']) $fromSurvey[$card['kind']]++;
+    if ($card['pending']) $pending++;
+    if ($card['review_upload']) $review++;
     foreach ($card['classes'] as $class) $classes[$class] = $class;
     if ($card['year'] !== '') $years[$card['year']] = $card['year'];
 }
@@ -40,6 +66,21 @@ function id_card_enhance_button(): void { ?>
             </button>
         </div>
     </header>
+    <div class="id-survey">
+        <div><a href="/surveys/responses.php?id=<?= ID_PHOTO_SURVEY ?>">Survey photos</a>
+            · <?= $fromSurvey['student'] ?> <?= $fromSurvey['student'] === 1 ? 'student' : 'students' ?>
+            · <?= $fromSurvey['teacher'] ?> <?= $fromSurvey['teacher'] === 1 ? 'teacher' : 'teachers' ?>
+            <?php if ($review): ?><span> · <?= $review ?> <?= $review === 1 ? 'upload' : 'uploads' ?> to review</span><?php endif; ?>
+            <small>Cards use the latest usable survey photo, then the admission or staff photo.</small>
+        </div>
+        <?php if ($pending): ?>
+            <form id="id-sync" method="post" data-count="<?= $pending ?>">
+                <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                <input type="hidden" name="batch" value="<?= e(id_photo_batch_hash($cards)) ?>">
+                <button class="btn" type="submit">Update profiles (<?= $pending ?>)</button>
+            </form>
+        <?php endif; ?>
+    </div>
     <noscript><p>Enable JavaScript to select, enhance and print cards.</p></noscript>
     <div class="id-tools">
         <div class="id-kinds" role="group" aria-label="Card type">
@@ -62,6 +103,9 @@ function id_card_enhance_button(): void { ?>
             <option value="">All photos</option><option value="ready">With photo</option>
             <option value="missing">Missing photo</option><option value="enhanced">Enhanced</option>
             <option value="review">To review</option>
+            <option value="survey">Survey photos</option>
+            <option value="profile">Profile photos</option>
+            <option value="pending">Profile updates</option>
         </select>
     </div>
     <div class="id-batch">
@@ -79,9 +123,14 @@ function id_card_enhance_button(): void { ?>
             $name = $card['name'];
             $role = ucfirst($card['kind']);
             $photo = $card['photo'];
+            $fallbackLabel = $card['kind'] === 'student' ? 'Admission photo' : 'Staff photo';
+            $source = $card['survey_id'] ? 'Survey photo' : $fallbackLabel;
             $classText = implode(' · ', $card['classes']);
         ?>
-        <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>">
+        <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>"
+            data-source="<?= $card['survey_id'] ? 'survey' : 'profile' ?>" data-label="<?= e($source) ?>"
+            data-fallback="<?= $card['survey_id'] ? e($card['fallback']) : '' ?>" data-profile-label="<?= e($fallbackLabel) ?>"
+            data-pending="<?= (int)$card['pending'] ?>" data-review="<?= (int)$card['review_upload'] ?>">
             <button type="button" class="id-preview" aria-label="Preview <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>" aria-haspopup="dialog">
                 <span class="id-stock id-<?= $card['kind'] ?>">
                     <span class="id-brand">
@@ -114,7 +163,8 @@ function id_card_enhance_button(): void { ?>
             <div class="id-caption">
                 <div class="id-source">
                     <?php if ($photo): ?><img loading="lazy" src="<?= e($photo) ?>" alt="Original photo of <?= e($name) ?>"><?php endif; ?>
-                    <span class="id-source-label" <?= !$photo ? 'hidden' : '' ?>>Original photo</span>
+                    <span class="id-source-label" <?= !$photo ? 'hidden' : '' ?>><?= e($source) ?></span>
+                    <?php if ($card['review_upload']): ?><a class="id-check" href="/surveys/responses.php?id=<?= ID_PHOTO_SURVEY ?>">Review upload</a><?php endif; ?>
                     <a class="id-fix" href="<?= e($card['profile']) ?>" <?= $photo ? 'hidden' : '' ?>><?= $photo ? 'Check photo' : 'Add photo' ?></a>
                 </div>
                 <label class="id-select"><input type="checkbox" class="id-pick" aria-label="Select <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>">Select</label>

@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/id_survey_photos.php';
 
 /** Internal school IDs use the same roster photos as Students and Staff.
  * Only administrators can issue cards across both rosters. Never fetch
  * family contacts, payroll, identity documents or credentials here.
  */
-function id_card_roster(PDO $pdo, array $viewer): array
+function id_card_roster(PDO $pdo, array $viewer, ?int $cutoff = null): array
 {
     if (($viewer['role'] ?? '') !== 'admin') return [];
 
@@ -48,5 +49,15 @@ function id_card_roster(PDO $pdo, array $viewer): array
             'profile' => '/staff/view.php?id=' . $id,
         ];
     }
+    $survey = id_survey_latest($pdo, $cutoff);
+    foreach ($cards as &$card) {
+        $entry = $survey[id_survey_person($card)] ?? [];
+        $card['fallback'] = $card['photo'];
+        $card['survey_id'] = $entry['id'] ?? null;
+        $card['pending'] = $entry['pending'] ?? false;
+        $card['review_upload'] = $entry['review'] ?? false;
+        if ($card['survey_id']) $card['photo'] = survey_photo_staff_url($card['survey_id'], 'photo');
+    }
+    unset($card);
     return $cards;
 }

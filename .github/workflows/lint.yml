@@ -51,6 +51,8 @@ jobs:
           php tests/search_test.php
           php tests/student_overview_test.php
           php tests/id_cards_test.php
+          php tests/survey_photo_test.php
+          php tests/id_survey_photos_test.php
           php tests/cofee_sync_test.php
           php tests/fee_service_calendar_test.php
           php tests/fee_insights_test.php

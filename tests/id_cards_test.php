@@ -17,6 +17,9 @@ function card_check(bool $pass, string $description): void
 }
 
 $pdo = db();
+$pdo->exec("CREATE TABLE surveys (id INT, spec_key TEXT);
+    CREATE TABLE survey_responses (id INT, survey_id INT, answers TEXT, submitted_at TEXT);
+    CREATE TABLE id_card_photo_imports (response_id INT, submitted_at TEXT, kind TEXT, subject_id INT);");
 $pdo->exec("CREATE TABLE grade_levels (name TEXT, label TEXT, sort_order INT, promotes_to TEXT, is_active INT);
     INSERT INTO grade_levels VALUES ('K1', 'Kindergarten', 1, NULL, 1);
     CREATE TABLE students (id INT, first_name TEXT, last_name TEXT, admission_number TEXT, grade TEXT,

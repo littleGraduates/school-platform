@@ -95,6 +95,8 @@ if [[ -z "${MTT_DEPLOY_ROOT:-}" ]]; then
   mkdir -p "$HOME/.lg-si"
   "$php_bin" "$source_root/.github/scripts/rollout-lg-si.php" "$deploy_root" >"$run_root/lg-si.log"
   grep -qx 'LG SI ready' "$run_root/lg-si.log" || exit 1
+  "$php_bin" "$source_root/.github/scripts/rollout-id-photos.php" "$deploy_root" "$run_root" >"$run_root/id-photos.log"
+  grep -Eq '^(ID photos ready|Already applied)$' "$run_root/id-photos.log" || exit 1
 fi
 # Install only after the production migration is verified. If cron is
 # unavailable, the planner stays manual until the first worker heartbeat.

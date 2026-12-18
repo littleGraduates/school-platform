@@ -8,6 +8,7 @@
     const group = byId('class');
     const year = byId('year');
     const photos = byId('photos');
+    const sync = byId('sync');
     const kinds = [...document.querySelectorAll('[data-kind-filter]')];
     const enhanceButtons = document.querySelectorAll('[data-enhance]');
     const restoreButtons = document.querySelectorAll('[data-restore]');
@@ -65,7 +66,7 @@
         if (available(active)) {
             const image = active.original.cloneNode(true);
             image.loading = 'eager';
-            comparison.append(image, active.review ? 'Original · ' + active.review : 'Original photo');
+            comparison.append(image, active.el.dataset.label + (active.review ? ' · ' + active.review : ''));
         } else {
             comparison.append(active.el.querySelector('.id-fix').cloneNode(true));
         }
@@ -80,7 +81,9 @@
                 && (!group.value || item.classes.includes(group.value))
                 && (!year?.value || item.el.dataset.year === year.value)
                 && (!photos.value || photos.value === status || (photos.value === 'enhanced' && item.url)
-                    || (photos.value === 'review' && item.review))
+                    || (photos.value === 'review' && (item.review || item.el.dataset.review === '1'))
+                    || (photos.value === 'pending' && item.el.dataset.pending === '1')
+                    || (available(item) && photos.value === item.el.dataset.source))
                 && (item.name + ' ' + item.number).toLocaleLowerCase().includes(query);
             item.el.hidden = !show;
             if (show) { visible++; if (item.pick.checked) checked++; }
@@ -96,6 +99,7 @@
             + (batch.length > checked ? ' (' + (batch.length - checked) + ' hidden)' : '');
         byId('clear').hidden = !batch.length;
         byId('clear').disabled = byId('new').disabled = busy;
+        if (sync) sync.querySelector('button').disabled = busy;
         print.disabled = busy || !batch.some(available);
         print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
         byId('batch-actions').hidden = !batch.length;
@@ -115,12 +119,25 @@
         if (available(item)) item.portrait.src = url || item.original.src;
         item.el.classList.toggle('is-enhanced', !!url);
         item.el.classList.toggle('needs-review', !!review);
-        item.el.querySelector('.id-source-label').textContent = url ? 'Original · AI applied' : review || 'Original photo';
+        item.el.querySelector('.id-source-label').textContent = item.el.dataset.label
+            + (url ? ' · AI applied' : review ? ' · ' + review : '');
         if (active === item) preview();
     }
 
     function missing(item) {
         if (!available(item)) return;
+        // A file can disappear between the roster query and a lazy image request.
+        const data = item.el.dataset;
+        if (data.fallback) {
+            data.source = 'profile';
+            data.label = data.profileLabel;
+            data.review = '1';
+            item.original.src = data.fallback;
+            data.fallback = '';
+            setPortrait(item, null, 'Check survey');
+            update();
+            return;
+        }
         item.original.hidden = item.portrait.hidden = true;
         item.el.querySelector('.id-placeholder').hidden = false;
         item.el.querySelector('.id-source-label').hidden = true;
@@ -129,6 +146,12 @@
         update();
     }
 
+    sync?.addEventListener('submit', event => {
+        const message = 'Update all ' + sync.dataset.count + ' pending profiles with original survey photos, including hidden cards? '
+            + 'Previous files will be kept. This reloads the page and clears temporary AI edits and selections.';
+        if (busy || !confirm(message)) event.preventDefault();
+        else sync.querySelector('button').disabled = true;
+    });
     for (const item of items) {
         if (item.original) {
             item.original.addEventListener('error', () => missing(item));
