@@ -1,0 +1,303 @@
+(() => {
+    'use strict';
+    const byId = id => document.getElementById('id-' + id);
+    const dialog = byId('dialog');
+    const master = byId('all');
+    const print = byId('print');
+    const search = byId('search');
+    const group = byId('class');
+    const year = byId('year');
+    const photos = byId('photos');
+    const kinds = [...document.querySelectorAll('[data-kind-filter]')];
+    const enhanceButtons = document.querySelectorAll('[data-enhance]');
+    const restoreButtons = document.querySelectorAll('[data-restore]');
+    const items = [...document.querySelectorAll('.id-item')].map(el => ({
+        el, pick: el.querySelector('.id-pick'), stock: el.querySelector('.id-stock'),
+        original: el.querySelector('.id-source img'), portrait: el.querySelector('.id-photo'),
+        name: el.querySelector('.id-name').textContent,
+        number: el.querySelector('.id-number').textContent,
+        classes: JSON.parse(el.dataset.classes), url: null, review: ''
+    }));
+    let active = null, busy = false, kind = 'all';
+    const selected = () => items.filter(item => item.pick.checked);
+    const available = item => item.original && !item.original.hidden;
+    const plural = count => count === 1 ? 'card' : 'cards';
+
+    function notice(message = '') {
+        byId('notice').textContent = message;
+        byId('dialog-notice').textContent = message;
+    }
+
+    // Fit actual glyphs, including long unbroken names and admission numbers.
+    // Group measurements by size to avoid a layout pass for every student.
+    function fitCards(cards) {
+        const headings = cards.map(card => card.querySelector('.id-brand strong'));
+        const details = cards.map(card => card.querySelector('.id-details'));
+        for (const el of [...headings, ...details]) el.style.fontSize = '';
+        const widths = headings.map(el => el.clientWidth / el.scrollWidth);
+        headings.forEach((el, i) => {
+            if (widths[i] < 1) el.style.fontSize = Math.max(3.3, 6 * widths[i]) + 'cqw';
+        });
+        const tooTall = el => el.scrollHeight > el.clientHeight + 1;
+        let overflow = details.filter(tooTall);
+        for (const size of [0.9, 0.8, 0.7, 0.62]) {
+            if (!overflow.length) break;
+            for (const el of overflow) el.style.fontSize = size + 'cqw';
+            overflow = overflow.filter(tooTall);
+        }
+        return [...overflow, ...headings.filter(el => el.scrollWidth > el.clientWidth + 1)];
+    }
+
+    document.fonts.ready.then(() => {
+        const observer = new ResizeObserver(entries => {
+            fitCards(entries.filter(entry => entry.contentRect.width > 0).map(entry => entry.target));
+        });
+        items.forEach(item => observer.observe(item.stock));
+    });
+
+    function preview() {
+        if (!active) return;
+        const stock = active.stock.cloneNode(true);
+        stock.querySelectorAll('img').forEach(img => img.loading = 'eager');
+        byId('focus').replaceChildren(stock);
+        const comparison = dialog.querySelector('.id-comparison');
+        comparison.replaceChildren();
+        if (available(active)) {
+            const image = active.original.cloneNode(true);
+            image.loading = 'eager';
+            comparison.append(image, active.review ? 'Original · ' + active.review : 'Original photo');
+        } else {
+            comparison.append(active.el.querySelector('.id-fix').cloneNode(true));
+        }
+    }
+
+    function update() {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0, checked = 0;
+        for (const item of items) {
+            const status = available(item) ? 'ready' : 'missing';
+            const show = (kind === 'all' || item.el.dataset.kind === kind)
+                && (!group.value || item.classes.includes(group.value))
+                && (!year?.value || item.el.dataset.year === year.value)
+                && (!photos.value || photos.value === status || (photos.value === 'enhanced' && item.url)
+                    || (photos.value === 'review' && item.review))
+                && (item.name + ' ' + item.number).toLocaleLowerCase().includes(query);
+            item.el.hidden = !show;
+            if (show) { visible++; if (item.pick.checked) checked++; }
+            item.el.classList.toggle('is-picked', item.pick.checked);
+            item.pick.disabled = busy;
+        }
+        const batch = selected();
+        master.checked = visible > 0 && visible === checked;
+        master.indeterminate = checked > 0 && checked < visible;
+        master.disabled = busy || !visible;
+        byId('empty').hidden = visible > 0;
+        byId('count').textContent = visible + ' shown · ' + batch.length + ' selected'
+            + (batch.length > checked ? ' (' + (batch.length - checked) + ' hidden)' : '');
+        byId('clear').hidden = !batch.length;
+        byId('clear').disabled = byId('new').disabled = busy;
+        print.disabled = busy || !batch.some(available);
+        print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
+        byId('batch-actions').hidden = !batch.length;
+        for (const btn of enhanceButtons) btn.disabled = busy || !batch.some(available);
+        for (const btn of restoreButtons) {
+            btn.hidden = !batch.some(item => item.url || item.review);
+            btn.disabled = busy;
+        }
+        byId('dialog-count').textContent = 'Apply to ' + batch.length + ' selected ' + plural(batch.length);
+        kinds.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.kindFilter === kind)));
+    }
+
+    function setPortrait(item, url, review = '') {
+        if (item.url) URL.revokeObjectURL(item.url);
+        item.url = url;
+        item.review = review;
+        if (available(item)) item.portrait.src = url || item.original.src;
+        item.el.classList.toggle('is-enhanced', !!url);
+        item.el.classList.toggle('needs-review', !!review);
+        item.el.querySelector('.id-source-label').textContent = url ? 'Original · AI applied' : review || 'Original photo';
+        if (active === item) preview();
+    }
+
+    function missing(item) {
+        if (!available(item)) return;
+        item.original.hidden = item.portrait.hidden = true;
+        item.el.querySelector('.id-placeholder').hidden = false;
+        item.el.querySelector('.id-source-label').hidden = true;
+        item.el.querySelector('.id-fix').hidden = false;
+        if (item === active) preview();
+        update();
+    }
+
+    for (const item of items) {
+        if (item.original) {
+            item.original.addEventListener('error', () => missing(item));
+            if (item.original.complete && !item.original.naturalWidth) missing(item);
+        }
+        item.pick.addEventListener('change', () => { notice(); update(); });
+        item.el.querySelector('.id-preview').addEventListener('click', () => {
+            if (busy) return;
+            item.pick.checked = true;
+            active = item;
+            notice();
+            update();
+            preview();
+            dialog.showModal();
+            fitCards([byId('focus').firstElementChild]);
+        });
+    }
+    dialog.querySelector('.id-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => { active = null; byId('focus').replaceChildren(); });
+    master.addEventListener('change', () => {
+        items.filter(item => !item.el.hidden).forEach(item => item.pick.checked = master.checked);
+        notice();
+        update();
+    });
+    kinds.forEach(btn => btn.addEventListener('click', () => {
+        kind = btn.dataset.kindFilter;
+        if (year && kind === 'teacher') year.value = '';
+        if (year) year.hidden = kind === 'teacher';
+        update();
+    }));
+    [search, group, year, photos].filter(Boolean).forEach(el => el.addEventListener('input', update));
+    function resetFilters() {
+        kind = 'all';
+        search.value = group.value = photos.value = '';
+        if (year) { year.value = ''; year.hidden = false; }
+        update();
+    }
+    byId('reset').addEventListener('click', resetFilters);
+    byId('clear').addEventListener('click', () => {
+        items.forEach(item => item.pick.checked = false);
+        notice();
+        update();
+    });
+    byId('new').addEventListener('click', () => {
+        if (items.some(item => item.url || item.pick.checked || item.review)
+            && !confirm('Start a new session? This clears the selection and all temporary photo edits.')) return;
+        for (const item of items) {
+            item.pick.checked = false;
+            if (item.url || item.review) setPortrait(item, null);
+        }
+        notice('New session started.');
+        resetFilters();
+    });
+    restoreButtons.forEach(btn => btn.addEventListener('click', () => {
+        selected().forEach(item => { if (item.url || item.review) setPortrait(item, null); });
+        notice('Selected cards now use their original photos.');
+        update();
+    }));
+
+    async function enhance() {
+        if (busy) return;
+        const batch = selected();
+        let done = 0, skipped = 0, review = 0;
+        busy = true;
+        update();
+        notice('Loading the on-device AI model…');
+        try {
+            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js');
+            const detect = await prepareDetector();
+            for (const [index, item] of batch.entries()) {
+                if (!available(item)) { skipped++; continue; }
+                notice('Enhancing ' + (index + 1) + ' of ' + batch.length + '…');
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                try {
+                    // Always work from the database original, even on a second pass.
+                    item.original.loading = 'eager';
+                    const result = await enhancePortrait(item.original, detect);
+                    if (result.review) {
+                        setPortrait(item, null, result.review);
+                        review++;
+                    } else {
+                        setPortrait(item, URL.createObjectURL(result.blob));
+                        done++;
+                    }
+                } catch {
+                    setPortrait(item, null, 'Check photo');
+                    review++;
+                }
+            }
+            notice([done + ' enhanced', review && review + ' to review (originals kept)',
+                skipped && skipped + (skipped === 1 ? ' missing photo' : ' missing photos')].filter(Boolean).join(' · '));
+        } catch {
+            notice('The AI model could not load. Check your connection and try again. Your photos are unchanged.');
+        } finally {
+            busy = false;
+            update();
+        }
+    }
+    enhanceButtons.forEach(btn => btn.addEventListener('click', enhance));
+
+    // Compose only the chosen cards, including any hidden by the current filter.
+    // Separate ten-card sheets prevent grid pagination from splitting a card.
+    const sheets = byId('sheets');
+    function compose(batch) {
+        sheets.replaceChildren();
+        let page;
+        batch.forEach((item, index) => {
+            if (index % 10 === 0) {
+                page = document.createElement('div');
+                page.className = 'id-sheet';
+                sheets.append(page);
+            }
+            const copy = item.stock.cloneNode(true);
+            copy.querySelectorAll('img').forEach(img => img.loading = 'eager');
+            page.append(copy);
+        });
+    }
+
+    print.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        update();
+        notice('Preparing cards for print…');
+        try {
+            const batch = selected();
+            await Promise.all([document.fonts.load('800 20px "LG Baloo"'), document.fonts.load('900 18px "School Nunito"')]);
+            const ready = [];
+            for (const item of batch) {
+                if (!available(item)) continue;
+                item.portrait.loading = 'eager';
+                try { await item.portrait.decode(); ready.push(item); }
+                catch { missing(item); }
+            }
+            if (!ready.length) { notice('Add a photo before printing.'); return; }
+            const excluded = batch.length - ready.length;
+            const flagged = ready.filter(item => item.review).length;
+            const warnings = [];
+            if (excluded) warnings.push('Skipping ' + excluded + ' ' + plural(excluded) + ' without a usable photo.');
+            if (flagged) warnings.push('Using original photos on ' + flagged + ' ' + plural(flagged) + ' flagged for review.');
+            if (warnings.length && !confirm([...warnings, 'Print ' + ready.length + ' ' + plural(ready.length) + '?'].join('\n'))) {
+                notice('Printing cancelled. Check the missing or flagged photos.');
+                return;
+            }
+            compose(ready);
+            await Promise.all([...sheets.querySelectorAll('img')].map(image => image.decode()));
+            const overflow = fitCards([...sheets.querySelectorAll('.id-stock')]);
+            if (overflow.length) {
+                const name = overflow[0].closest('.id-stock').querySelector('.id-name').textContent;
+                sheets.replaceChildren();
+                notice('Text does not fit on the card for ' + name + '. Review the record or deselect the card before printing.');
+                return;
+            }
+            notice(ready.length + ' ' + plural(ready.length) + ' prepared for A4. Choose 100% or Actual size.');
+            window.print();
+        } catch {
+            sheets.replaceChildren();
+            notice('A photo or font could not load. Check your connection before printing.');
+        } finally {
+            busy = false;
+            update();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p' && !event.altKey && !event.shiftKey) {
+            event.preventDefault();
+            if (!print.disabled) print.click();
+            else if (!busy) notice('Select cards with photos before printing.');
+        }
+    });
+    window.addEventListener('afterprint', () => sheets.replaceChildren());
+    update();
+})();

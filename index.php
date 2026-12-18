@@ -473,6 +473,9 @@ if ($hasStaff) {
 
 // App catalog — each entry: icon SVG, gradient class, subtitle, stats builder.
 $apps = [];
+if ($user['role'] === 'admin') {
+    $apps[] = ['key' => 'id_cards', 'name' => 'ID cards', 'subtitle' => 'Student and teacher photo IDs', 'href' => '/id_cards/index.php', 'stats' => []];
+}
 if ($hasStudents) {
     $stats = [['label' => $studentsStats['active'] . ' active', 'tone' => '']];
     if ($studentsStats['total'] !== $studentsStats['active']) $stats[] = ['label' => $studentsStats['total'] . ' total', 'tone' => ''];
@@ -635,6 +638,7 @@ foreach (external_apps_registry() as $appKey => $appMeta) {
 
 // SVG glyphs — simple line icons (24x24, 1.8 stroke). Each module key maps here.
 $icons = [
+    'id_cards' => '<path d="' . $navIcons['id-card'] . '"/>',
     'attendance' => '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     'daycare' => '<path d="M3 11 12 3l9 8v10H3z"/><path d="M8 14q4 6 8 0"/>',
     'students'    => '<path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -662,7 +666,7 @@ foreach (external_apps_registry() as $extKey => $extMeta) {
 $GROUPS = [
     'children' => ['label' => 'Children', 'keys' => ['students', 'attendance', 'assessment', 'daycare', 'logbook', 'plans']],
     'communications' => ['label' => 'Admissions & communication', 'keys' => ['admissions', 'wacrm', 'postiz']],
-    'people' => ['label' => 'People & tasks', 'keys' => ['staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
+    'people' => ['label' => 'People & tasks', 'keys' => ['id_cards', 'staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
     'ops' => ['label' => 'Operations', 'keys' => ['inventory', 'materials', 'transport', 'n8n']],
     'money' => ['label' => 'Money', 'keys' => ['money', 'fees', 'expenses']],
 ];
