@@ -56,6 +56,7 @@ function id_card_roster(PDO $pdo, array $viewer, ?int $cutoff = null): array
         $card['survey_id'] = $entry['id'] ?? null;
         $card['pending'] = $entry['pending'] ?? false;
         $card['review_upload'] = $entry['review'] ?? false;
+        $card['upload_issue'] = $entry['issue'] ?? null;
         if ($card['survey_id']) $card['photo'] = survey_photo_staff_url($card['survey_id'], 'photo');
     }
     unset($card);

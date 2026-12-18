@@ -73,6 +73,14 @@ try {
     $updated = id_portrait_url($current, $dir);
     portrait_check($updated !== '' && $updated !== $url && !str_contains($updated, 'polo=')
         && count(glob("$dir/*.dat")) === 1, 'Replacement invalidates the previous URL in one file');
+    foreach (['existing', 'review', 'unavailable'] as $status) {
+        id_portrait_save($current, $png, false, $dir, detected: $status);
+        $label = $status === 'existing' ? 'existing' : 'review';
+        portrait_check(str_ends_with(id_portrait_url($current, $dir), '&polo=' . $label),
+            'Uniform status survives a fresh roster read');
+        id_portrait_save($staff, $png, false, $dir, detected: $status);
+        portrait_check(!str_contains(id_portrait_url($staff, $dir), 'polo='), 'Teacher has no uniform status');
+    }
     $fit = '-36,36,-20,10';
     id_portrait_save($current, $png, true, $dir, $fit);
     $manual = id_portrait_url($current, $dir);

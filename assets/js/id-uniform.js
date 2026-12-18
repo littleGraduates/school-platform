@@ -113,18 +113,20 @@ function measureTorso(ctx, centre, chin, span) {
     return {cx, w, angle: clamp(angle, -0.14, 0.14), y: origin};
 }
 
-export function fitPolo(jaw, width, height, ctx = null, force = false) {
+export function fitPolo(jaw, width, height, ctx = null, force = false, preview = false) {
     if (jaw.length !== 17 || !jaw.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
     const span = jaw[16].x - jaw[0].x;
     const mid = (jaw[16].x + jaw[0].x) / 2;
     const chin = Math.max(...jaw.map(p => p.y));
     // Avoid guesses on turned/tilted heads or tight crops without shoulders.
-    if (span < width * 0.23 || span > width * 0.65 ||
+    // In the interactive editor the operator can correct moderate tilt
+    // and tight framing before saving. Automatic runs stay conservative.
+    if (span < width * 0.23 || span > width * (preview ? 0.75 : 0.65) ||
         chin - Math.max(jaw[0].y, jaw[16].y) < span * 0.25 ||
-        Math.abs(jaw[8].x - mid) > span * 0.19 ||
-        Math.abs(jaw[16].y - jaw[0].y) > span * 0.22 ||
-        chin < height * 0.42 || chin > height * 0.76 ||
-        Math.abs(mid - width / 2) > width * 0.14) return null;
+        Math.abs(jaw[8].x - mid) > span * (preview ? 0.24 : 0.19) ||
+        Math.abs(jaw[16].y - jaw[0].y) > span * (preview ? 0.32 : 0.22) ||
+        chin < height * 0.42 || chin > height * (preview ? 0.82 : 0.76) ||
+        Math.abs(mid - width / 2) > width * (preview ? 0.2 : 0.14)) return null;
     const centre = (mid + jaw[8].x) / 2;
     const torso = ctx && measureTorso(ctx, centre, chin, span);
     const {cx, angle} = torso || {cx: centre, angle: 0};
@@ -132,7 +134,8 @@ export function fitPolo(jaw, width, height, ctx = null, force = false) {
     const y = clamp(torso?.y ?? chin - span * 0.21, chin - span * 0.24, chin - span * 0.07);
     // Manual fitting can tolerate a tighter crop if there is enough room
     // for the neckline and the bottom edge of the artwork stays off-card.
-    if (height - y > w * 0.42 || height - y < w * (force ? 0.205 : 0.235)) return null;
+    if (height - y > w * (preview ? 0.48 : 0.42)
+        || height - y < w * (preview ? 0.175 : force ? 0.205 : 0.235)) return null;
     return { x: cx - w / 2, y, w, h: w / 2, cx, chin, span, angle };
 }
 
@@ -145,13 +148,30 @@ export async function applyUniform(ctx, outline, crop, force, onReady) {
         x: (p.x - crop.x) * scale,
         y: (p.y - crop.y) * scale
     }));
-    const fit = fitPolo(jaw, width, height, ctx, force);
+    let fit = fitPolo(jaw, width, height, ctx, force, force && !!onReady);
+    // A tilted portrait may already have the correct uniform. Recognize
+    // the original clothing even if overlay placement would be uncertain.
+    if (!force) {
+        const pose = fit || fitPolo(jaw, width, height, ctx, false, true);
+        if (pose && looksUniform(ctx, pose.cx, pose.chin, pose.span)) return 'existing';
+        // Retry tight framing only when both jaw and neck can be verified.
+        if (!fit && pose && Math.abs(jaw[16].y - jaw[0].y) < pose.span * 0.22
+            && Math.abs(jaw[8].x - pose.cx) < pose.span * 0.12
+            && pose.chin <= height * 0.79 && height - pose.y >= pose.w * 0.20) fit = pose;
+    }
     if (!fit) return 'review';
-    const {cx, chin, span} = fit;
-    if (!force && looksUniform(ctx, cx, chin, span)) return 'existing';
 
+    const {clothingMask, separateClothing, dressBase, coverageOK} = await import('./id-clothing.js?v=1');
+    const mask = await clothingMask(ctx.canvas);
+    const before = ctx.getImageData(0, 0, width, height);
+    fit.mask = separateClothing(ctx, jaw, fit, mask);
+    fit.dressBase = dressBase;
     onReady?.({shirt, jaw, fit});
     drawUniform(ctx, shirt, jaw, fit);
+    if (!coverageOK(before, ctx.getImageData(0, 0, width, height), fit.mask.boundary, mask.fabric, jaw)) {
+        ctx.putImageData(before, 0, 0);
+        return 'review';
+    }
     return 'added';
 }
 
@@ -169,6 +189,8 @@ export function drawUniform(ctx, shirt, jaw, fit, adjustments = {}) {
     const reach = angle > 0 ? cx : width - cx;
     const depth = (height - cy) * Math.cos(angle) + reach * Math.abs(Math.sin(angle));
     const w = fit.w * adjust('scale', 0.8, 1.2, 1);
+
+    fit.dressBase(ctx, fit.mask, cx, cy, w, angle);
 
     // Constrain the overlay to the region below the jaw with a safety
     // margin. Keep a protected band under the chin even in angled photos.
@@ -200,4 +222,5 @@ export function drawUniform(ctx, shirt, jaw, fit, adjustments = {}) {
         ctx.drawImage(shirt, 0, 0, sw, split + sw / w, -w / 2, -w * 0.1, w, w * 0.37 + 1);
     }
     ctx.restore();
+    ctx.drawImage(fit.mask.hair, 0, 0);
 }

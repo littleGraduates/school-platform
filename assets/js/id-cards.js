@@ -23,7 +23,7 @@
     const fitCanvas = fitting.querySelector('canvas');
     const fitInputs = [...fitting.querySelectorAll('input')];
     let drawFit = null;
-    const portraitTools = () => import('./id-portrait.js?v=6');
+    const portraitTools = () => import('./id-portrait.js?v=7');
     const poloLabels = {
         added: 'Polo added', existing: 'Uniform detected', review: 'Check uniform fit',
         unavailable: 'Polo unavailable'
@@ -123,6 +123,7 @@
                     || (photos.value === 'unsaved' && item.pending)
                     || (photos.value === 'review' && (item.review || checkPolo(item) || item.el.dataset.review === '1'))
                     || (photos.value === 'uniform' && item.uniform === 'added')
+                    || (photos.value === 'fit' && checkPolo(item))
                     || (photos.value === 'pending' && item.el.dataset.pending === '1')
                     || (available(item) && photos.value === item.el.dataset.source))
                 && (item.name + ' ' + item.number).toLocaleLowerCase().includes(query);
@@ -178,13 +179,13 @@
 
     function showSaved(item, review = '') {
         const params = item.saved && new URL(item.saved, location.href).searchParams;
-        const added = params && params.get('polo') === '1';
+        const polo = params && params.get('polo');
         item.fit = null;
         if (params && params.has('fit')) {
             const [x, y, size, angle] = params.get('fit').split(',').map(Number);
             item.fit = {x, y, scale: 100 + size, angle};
         }
-        setPortrait(item, item.saved || null, review, added ? 'added' : null);
+        setPortrait(item, item.saved || null, review, polo === '1' ? 'added' : polo || null);
     }
 
     async function storePortrait(item, blob = null, polo = null, settings = null) {
@@ -199,7 +200,7 @@
         if (blob) {
             form.set('previous', item.saved || '');
             form.set('photo', blob, 'portrait.png');
-            form.set('polo', polo === 'added' ? '1' : '0');
+            form.set('polo', polo === 'added' ? '1' : polo || '0');
             if (settings) form.set('fit', [settings.x, settings.y, settings.scale - 100, settings.angle].join(','));
         }
         const response = await fetch('/id_cards/portrait.php', { method: 'POST', body: form, redirect: 'error' });
