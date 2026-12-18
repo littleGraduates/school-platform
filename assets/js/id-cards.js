@@ -13,6 +13,15 @@
     const enhanceButtons = document.querySelectorAll('[data-enhance]');
     const restoreButtons = document.querySelectorAll('[data-restore]');
     const enhanceAll = byId('enhance-all');
+    const uniform = byId('uniform');
+    const dialogUniform = byId('dialog-uniform');
+    const poloToggle = byId('polo-toggle');
+    const poloLabels = {
+        added: 'Polo added', existing: 'Uniform detected', review: 'Check uniform fit',
+        unavailable: 'Polo unavailable'
+    };
+    const student = item => item.el.dataset.kind === 'student';
+    const checkPolo = item => ['review', 'unavailable'].includes(item.uniform);
     const restoreAll = byId('restore-all');
     const stopButtons = document.querySelectorAll('[data-stop]');
     const items = [...document.querySelectorAll('.id-item')].map(el => ({
@@ -67,10 +76,24 @@
         byId('focus').replaceChildren(stock);
         const comparison = dialog.querySelector('.id-comparison');
         comparison.replaceChildren();
+        poloToggle.hidden = !student(active) || !active.url || active.uniform === 'review';
+        poloToggle.textContent = active.uniform === 'added' ? 'Remove polo from this card' : 'Add polo to this card';
         if (available(active)) {
             const image = active.original.cloneNode(true);
             image.loading = 'eager';
-            comparison.append(image, active.el.dataset.label + (active.review ? ' · ' + active.review : ''));
+            if (active.url) {
+                const edited = active.portrait.cloneNode(true);
+                edited.loading = 'eager';
+                for (const [photo, label] of [[image, active.el.dataset.label], [edited, poloLabels[active.uniform] || 'Enhanced']]) {
+                    const figure = document.createElement('figure');
+                    const caption = document.createElement('figcaption');
+                    caption.textContent = label;
+                    figure.append(photo, caption);
+                    comparison.append(figure);
+                }
+            } else {
+                comparison.append(image, active.el.dataset.label + (active.review ? ' · ' + active.review : ''));
+            }
         } else {
             comparison.append(active.el.querySelector('.id-fix').cloneNode(true));
         }
@@ -85,7 +108,8 @@
                 && (!group.value || item.classes.includes(group.value))
                 && (!year?.value || item.el.dataset.year === year.value)
                 && (!photos.value || photos.value === status || (photos.value === 'enhanced' && item.url)
-                    || (photos.value === 'review' && (item.review || item.el.dataset.review === '1'))
+                    || (photos.value === 'review' && (item.review || checkPolo(item) || item.el.dataset.review === '1'))
+                    || (photos.value === 'uniform' && item.uniform === 'added')
                     || (photos.value === 'pending' && item.el.dataset.pending === '1')
                     || (available(item) && photos.value === item.el.dataset.source))
                 && (item.name + ' ' + item.number).toLocaleLowerCase().includes(query);
@@ -108,6 +132,8 @@
         print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
         byId('batch-actions').hidden = !batch.length;
         enhanceAll.disabled = busy || !items.some(available);
+        uniform.disabled = dialogUniform.disabled = poloToggle.disabled = busy;
+        byId('dialog-option').hidden = !batch.some(student);
         restoreAll.hidden = busy || !items.some(item => item.url || item.review);
         for (const btn of enhanceButtons) btn.disabled = busy || !batch.some(available);
         for (const btn of restoreButtons) {
@@ -118,15 +144,16 @@
         kinds.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.kindFilter === kind)));
     }
 
-    function setPortrait(item, url, review = '') {
+    function setPortrait(item, url, review = '', polo = null) {
         if (item.url) URL.revokeObjectURL(item.url);
         item.url = url;
         item.review = review;
+        item.uniform = polo;
         if (available(item)) item.portrait.src = url || item.original.src;
         item.el.classList.toggle('is-enhanced', !!url);
-        item.el.classList.toggle('needs-review', !!review);
+        item.el.classList.toggle('needs-review', !!review || checkPolo(item));
         item.el.querySelector('.id-source-label').textContent = item.el.dataset.label
-            + (url ? ' · AI applied' : review ? ' · ' + review : '');
+            + (polo ? ' · ' + poloLabels[polo] : url ? ' · AI applied' : review ? ' · ' + review : '');
         if (active === item) preview();
     }
 
@@ -145,6 +172,7 @@
             return;
         }
         item.original.hidden = item.portrait.hidden = true;
+        setPortrait(item, null);
         item.el.querySelector('.id-placeholder').hidden = false;
         item.el.querySelector('.id-source-label').hidden = true;
         item.el.querySelector('.id-fix').hidden = false;
@@ -208,6 +236,7 @@
             item.pick.checked = false;
             if (item.url || item.review) setPortrait(item, null);
         }
+        uniform.checked = dialogUniform.checked = false;
         notice('New session started.');
         resetFilters();
     });
@@ -227,16 +256,17 @@
         notice('Stopping after the current photo…');
     }));
 
-    async function enhance(batch) {
+    async function enhance(batch, mode = uniform.checked ? 'auto' : null) {
         if (busy) return;
         let done = 0, skipped = 0, review = 0;
+        let added = 0, check = 0, existing = 0;
         busy = true;
         stopRequested = false;
         stopButtons.forEach(btn => btn.hidden = false);
         update();
         notice('Loading the on-device AI model…');
         try {
-            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=2');
+            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=3');
             const detect = await prepareDetector();
             for (const [index, item] of batch.entries()) {
                 if (stopRequested) break;
@@ -247,12 +277,15 @@
                 try {
                     // Always work from the database original, even on a second pass.
                     item.original.loading = 'eager';
-                    const result = await enhancePortrait(item.original, detect);
+                    const result = await enhancePortrait(item.original, detect, student(item) ? mode : null);
                     if (result.review) {
                         setPortrait(item, null, result.review);
                         review++;
                     } else {
-                        setPortrait(item, URL.createObjectURL(result.blob));
+                        setPortrait(item, URL.createObjectURL(result.blob), '', result.uniform);
+                        if (item.uniform === 'added') added++;
+                        if (item.uniform === 'existing') existing++;
+                        if (checkPolo(item)) check++;
                         done++;
                     }
                 } catch {
@@ -261,6 +294,8 @@
                 }
             }
             notice([stopRequested && 'Stopped', done + ' enhanced', review && review + ' to review (originals kept)',
+                added && added + ' with polo added', existing && existing + ' already in uniform',
+                check && check + ' to check (polo skipped)', added && 'Check fit before printing',
                 skipped && skipped + (skipped === 1 ? ' missing photo' : ' missing photos')].filter(Boolean).join(' · '));
         } catch {
             notice('The AI model could not load. Check your connection and try again. Your photos are unchanged.');
@@ -272,6 +307,11 @@
     }
     enhanceButtons.forEach(btn => btn.addEventListener('click', () => enhance(selected())));
     enhanceAll.addEventListener('click', () => enhance(items));
+    uniform.addEventListener('change', () => { dialogUniform.checked = uniform.checked; });
+    dialogUniform.addEventListener('change', () => { uniform.checked = dialogUniform.checked; });
+    poloToggle.addEventListener('click', () => {
+        if (active && student(active)) enhance([active], active.uniform === 'added' ? null : 'force');
+    });
 
     // Compose only the chosen cards, including any hidden by the current filter.
     // Separate ten-card sheets prevent grid pagination from splitting a card.
@@ -310,6 +350,8 @@
             const excluded = batch.length - ready.length;
             const flagged = ready.filter(item => item.review).length;
             const warnings = [];
+            if (ready.some(checkPolo)) warnings.push('Some student photos could not be fitted and retain their own clothing.');
+            if (ready.some(item => item.uniform === 'added')) warnings.push('Check that each added polo fits below the chin.');
             if (excluded) warnings.push('Skipping ' + excluded + ' ' + plural(excluded) + ' without a usable photo.');
             if (flagged) warnings.push('Using original photos on ' + flagged + ' ' + plural(flagged) + ' flagged for review.');
             if (warnings.length && !confirm([...warnings, 'Print ' + ready.length + ' ' + plural(ready.length) + '?'].join('\n'))) {
@@ -346,7 +388,8 @@
     update();
     // An explicit shortcut can start an all-card preview. Consume it once
     // so a refresh never restarts a stopped or restored session.
-    if (location.hash === '#enhance-all') {
+    if (location.hash === '#enhance-all' || location.hash === '#uniform-all') {
+        uniform.checked = dialogUniform.checked = location.hash === '#uniform-all';
         history.replaceState(history.state, '', location.pathname + location.search);
         enhanceAll.click();
     }

@@ -17,6 +17,13 @@
 .id-survey a { color: var(--info-ink); font-weight: 800; }
 .id-survey small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
 .id-survey span, .id-source a.id-check { color: var(--warn-ink); }
+.id-uniform-option { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; font-size: 14px; min-height: 44px; margin: 8px 0 16px; }
+.id-uniform-option small { display: block; color: var(--muted); font-size: 13px; }
+.id-uniform-option input { flex: none; }
+#id-dialog-uniform { width: 19px; height: 19px; accent-color: var(--accent); }
+.id-comparison:has(figure) { justify-content: center; gap: 20px; }
+.id-comparison figure { margin: 0; text-align: center; font-size: 12px; }
+.id-comparison figure img { width: min(31vw, 145px); height: auto; aspect-ratio: 4/5; display: block; margin: 0 auto 4px; }
 .id-source:has(.id-check) { flex-wrap: wrap; row-gap: 0; }
 .id-source img { flex-shrink: 0; }
 .id-head h1 { margin: 0 0 4px; font: 800 30px/1.15 'School Nunito', sans-serif; letter-spacing: -.04em; }

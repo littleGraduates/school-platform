@@ -9,7 +9,13 @@ async function loadDetector() {
     await face.tf.ready();
     await face.nets.tinyFaceDetector.loadFromUri(vendor);
     const options = new face.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 });
-    return image => face.detectAllFaces(image, options);
+    const detailed = new face.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+    return async image => {
+        const faces = await face.detectAllFaces(image, options);
+        // Retry a missed portrait at higher resolution without relaxing
+        // confidence or overriding a multiple-face result.
+        return faces.length ? faces : face.detectAllFaces(image, detailed);
+    };
 }
 
 export async function prepareDetector() {
@@ -95,7 +101,7 @@ export function balance(ctx, face, crop) {
     ctx.putImageData(pixels, 0, 0);
 }
 
-export async function enhancePortrait(image, detect) {
+export async function enhancePortrait(image, detect, uniformMode = null) {
     await image.decode();
     const width = image.naturalWidth, height = image.naturalHeight;
     const sample = document.createElement('canvas');
@@ -119,7 +125,16 @@ export async function enhancePortrait(image, detect) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h, 0, 0, canvas.width, canvas.height);
     balance(ctx, face, crop);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+    let uniform = null;
+    if (uniformMode) {
+        try {
+            const { applyUniform } = await import('./id-uniform.js?v=1');
+            uniform = await applyUniform(ctx, sample, box, ratio, crop, uniformMode === 'force');
+        } catch {
+            uniform = 'unavailable';
+        }
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Could not prepare portrait');
-    return { blob };
+    return { blob, uniform };
 }
