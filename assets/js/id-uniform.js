@@ -92,6 +92,13 @@ export async function applyUniform(ctx, sample, box, ratio, crop, force) {
         start * sw, 0, (end - start) * sw, sh, offset, y, length + 1, h);
     // Dark fabric on the underside of the folded collar.
     ctx.fillStyle = '#0e2824';
+    const tip = y + h * 0.38;
+    ctx.beginPath();
+    ctx.moveTo(cx - neck * 0.27, tip - collar * 0.82);
+    ctx.lineTo(cx, tip - collar * 0.32);
+    ctx.lineTo(cx + neck * 0.27, tip - collar * 0.82);
+    ctx.lineTo(cx, tip + collar);
+    ctx.fill();
     for (const sign of [-1, 1]) {
         ctx.beginPath();
         ctx.moveTo(cx + sign * neck * 0.44, chin + span * 0.12);
