@@ -611,6 +611,17 @@ function mcp_tools(): array
 {
     $tools = [
         [
+            'name' => 'id_portrait_status',
+            'description' => 'OAuth admin only. Count current ID photo sources, separate saved ID photos and latest batch results. Returns no personal data.',
+            'inputSchema' => ['type' => 'object', 'properties' => (object)[]],
+        ],
+        [
+            'name' => 'id_portrait_enhance',
+            'description' => 'Only after explicit approval to enhance and save ALL ID portraits. Queue a one-time batch for the same signed-in OAuth admin. Open the returned path on the school site within 10 minutes and keep the tab open. Replaces automatic ID copies, keeps manual fits, originals and teacher clothing. Adds missing student polos.',
+            'inputSchema' => ['type' => 'object', 'required' => ['save_all'],
+                'properties' => ['save_all' => ['type' => 'boolean', 'enum' => [true]]]],
+        ],
+        [
             'name'        => 'schema',
             'description' => 'Describe the database. Call this FIRST when you do not already know the '
                            . 'table or column names — guessing them wastes a round trip, and a join onto '
@@ -926,11 +937,11 @@ function mcp_tools(): array
     ];
 
     $readonly = [
-        'schema', 'query',
+        'schema', 'query', 'id_portrait_status',
         'survey_spec_validate', 'survey_spec_get', 'survey_spec_list', 'survey_prefill_links',
         'staff_duty_people', 'staff_duty_template_list', 'staff_duty_status',
     ];
-    $destructive = ['delete', 'staff_duty_template_delete'];
+    $destructive = ['delete', 'staff_duty_template_delete', 'id_portrait_enhance'];
     foreach ($tools as &$t) {
         $ro = in_array($t['name'], $readonly, true);
         $t['annotations'] = [
@@ -1744,6 +1755,19 @@ function mcp_call_tool(string $name, array $args, ?int $tokenId,
         if ($isWrite) { $pdo->beginTransaction(); $began = true; }
 
         switch ($name) {
+            case 'id_portrait_status':
+            case 'id_portrait_enhance':
+                if (!$userId || !$oauthTokenId || $tokenId) throw new McpError('Sign in as an administrator using OAuth.');
+                $stmt = $pdo->prepare("SELECT id, role FROM users WHERE id = ? AND role = 'admin' AND active = 1");
+                $stmt->execute([$userId]);
+                $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$admin) throw new McpError('Administrator access required.');
+                $queue = $name === 'id_portrait_enhance';
+                if ($queue && ($args['save_all'] ?? null) !== true) throw new McpError('Confirm the all-card update.');
+                require_once __DIR__ . '/id_portrait_batch.php';
+                $snapshot = id_portrait_snapshot(id_card_roster($pdo, $admin));
+                $result = id_portrait_job($userId, $queue ? 'queue' : 'status', $snapshot);
+                break;
             case 'schema': $result = mcp_tool_schema($args); break;
             case 'query':  $result = mcp_tool_query($args);  break;
             case 'insert': $result = mcp_tool_insert($args, $userId); break;

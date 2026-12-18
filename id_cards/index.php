@@ -194,20 +194,36 @@ function id_card_enhance_button(bool $all = false): void { ?>
 </section>
 <dialog id="id-dialog" aria-labelledby="id-dialog-title">
     <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>
+    <div id="id-preview-body">
     <div id="id-focus"></div>
     <div class="id-comparison"></div>
+    <button hidden type="button" class="btn" id="id-fit">Adjust uniform fit</button>
     <button hidden type="button" class="id-link" id="id-polo-toggle">Add polo to this card</button>
     <p id="id-dialog-count"></p>
     <p class="id-description">Enhancing saves a separate ID photo with a light grey background. Originals stay unchanged. Review each portrait before printing.</p>
     <label class="id-uniform-option" id="id-dialog-option">
         <input type="checkbox" id="id-dialog-uniform" checked> Include student uniforms when enhancing
     </label>
-    <p id="id-dialog-notice" role="status"></p>
     <div class="id-actions">
         <button hidden class="id-link" type="button" data-stop>Stop</button>
         <button type="button" data-restore class="id-link" hidden>Restore originals</button>
         <?php id_card_enhance_button(); ?>
     </div>
+    </div>
+    <form id="id-fitting" hidden>
+        <canvas width="480" height="600" aria-label="Uniform fit preview"></canvas>
+        <p class="id-description">Fit the collar below the chin. Only this student’s ID photo will change.</p>
+        <label>Size <input name="scale" type="range" min="80" max="120" value="100"><output></output></label>
+        <label>Up / down <input name="y" type="range" min="-36" max="36" value="0"><output></output></label>
+        <label>Left / right <input name="x" type="range" min="-36" max="36" value="0"><output></output></label>
+        <label>Tilt <input name="angle" type="range" min="-10" max="10" value="0"><output></output></label>
+        <div class="id-actions">
+            <button type="button" class="id-link" id="id-fit-reset">Reset</button>
+            <button type="button" class="btn" id="id-fit-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save ID photo</button>
+        </div>
+    </form>
+    <p id="id-dialog-notice" role="status"></p>
 </dialog>
 <div id="id-sheets" aria-hidden="true"></div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

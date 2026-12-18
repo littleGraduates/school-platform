@@ -31,42 +31,89 @@ export function looksUniform(ctx, cx, chin, width) {
     return red * 4 > w * h * 0.18 && green * 4 > w * h * 0.012;
 }
 
-// Sample both shoulder slopes. Look for a consistent fabric/background edge
-// outside the collar, ignoring isolated hair, folds and low-contrast patches.
-function shoulderTop(ctx, cx, chin, span, w) {
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+// Measure the neckline and shoulders after studioBackground has replaced
+// the backdrop. Local contrast avoids assumptions about skin or fabric colour.
+function measureTorso(ctx, centre, chin, span) {
     const {width, height} = ctx.canvas;
-    const top = Math.floor(chin - 0.13 * span);
-    const rows = Math.min(height - top, Math.round(span * 0.73));
+    const top = Math.floor(chin - span * 0.1);
+    const rows = Math.min(height - top, Math.round(span * 0.7));
     const pixels = ctx.getImageData(0, top, width, rows).data;
-    const gap = Math.round(span * 0.025);
-    const sides = [];
-    for (const sign of [-1, 1]) {
-        const estimates = [];
-        for (const offset of [0.21, 0.23, 0.25, 0.27, 0.29]) {
-            const col = Math.round(cx + sign * offset * w);
-            if (col < 0 || col >= width) continue;
-            let best = 95, edge;
-            for (let row = gap; row < rows - gap; row++) {
-                const a = 4 * ((row - gap) * width + col);
-                const b = a + 8 * gap * width;
-                const change = Math.abs(pixels[a] - pixels[b])
-                    + Math.abs(pixels[a+1] - pixels[b+1]) + Math.abs(pixels[a+2] - pixels[b+2]);
-                if (change > best) { best = change; edge = top + row; }
+    const gap = Math.max(1, Math.round(span * 0.014));
+    const index = (x, row) => 4 * (row * width + x);
+    const contrast = (i, j) => Math.abs(pixels[i] - pixels[j]) +
+        Math.abs(pixels[i+1] - pixels[j+1]) + Math.abs(pixels[i+2] - pixels[j+2]);
+
+    // Stop at the first sustained edge on each side of the neck, before
+    // reaching a shirt stripe or the outside edge of a turned-up collar.
+    const neck = [];
+    for (let row = gap; row < 0.19 * span; row += gap) {
+        const edges = [-1, 1].map(sign => {
+            for (let dx = Math.round(span * 0.2); dx < span * 0.44; dx++) {
+                const x = Math.round(centre) + sign * dx;
+                if (x < gap || x + gap >= width) break;
+                if (contrast(index(x - gap, row), index(x + gap, row)) > 115) return x;
             }
-            // In the supplied polo the shoulder seam slopes down from
-            // 9% of the shirt width at the collar to 16% at the sleeve.
-            if (edge) estimates.push(edge - w * (0.09 + (offset - 0.19) * 0.44));
-        }
-        estimates.sort((a, b) => a - b);
-        const median = estimates[Math.floor(estimates.length / 2)];
-        if (estimates.filter(n => Math.abs(n - median) < span * 0.065).length < 3) return null;
-        sides.push(median);
+        });
+        if (edges.every(Number.isFinite)) neck.push(edges);
     }
-    if (Math.abs(sides[0] - sides[1]) > span * 0.15) return null;
-    return Math.min(...sides) - span * 0.05;
+    let cx = centre;
+    let neckWidth = 0;
+    if (neck.length >= 5) {
+        const left = median(neck.map(e => e[0])), right = median(neck.map(e => e[1]));
+        const consistent = neck.filter(([l, r]) => Math.max(Math.abs(l - left), Math.abs(r - right)) < span * 0.05);
+        if (consistent.length >= 5) {
+            cx = (left + right) / 2;
+            neckWidth = right - left;
+        }
+    }
+
+    // Find the first foreground transition on both shoulders. A dark fold
+    // lower on the shirt can have stronger contrast than its real outline.
+    const shoulders = [];
+    for (let offset = 0.43; offset < 1; offset += 0.05) {
+        const dx = Math.round(offset * span);
+        const pair = [-1, 1].map(sign => {
+            const x = Math.round(cx) + sign * dx;
+            if (x < 0 || x >= width) return;
+            for (let row = gap; row < rows - gap; row++) {
+                const i = index(x, row - gap);
+                if (Math.abs(pixels[i] - 235) + Math.abs(pixels[i+1] - 239) + Math.abs(pixels[i+2] - 242) > 55) continue;
+                if (contrast(i, index(x, row + gap)) > 70) return top + row;
+            }
+        });
+        if (pair.every(Number.isFinite)) shoulders.push({dx, y: (pair[0] + pair[1]) / 2, slope: (pair[1] - pair[0]) / (2 * dx)});
+    }
+
+    // In the artwork the neck opening is 23% of the width. The sleeves
+    // start at 35% either side of centre. Blend both estimates when visible.
+    const shoulder = shoulders.find(p => p.dx > span * 0.7 && p.y >= chin + span * 0.31);
+    const bodyWidth = shoulder ? shoulder.dx / 0.35 : span * 2.77;
+    const w = clamp(neckWidth ? (neckWidth / 0.23 + bodyWidth) / 2 : bodyWidth, span * 2.45, span * 3.05);
+    const seams = shoulders.filter(p => p.dx >= w * 0.19 && p.dx <= w * 0.35 && Math.abs(p.slope) < 0.22);
+    if (seams.length < 3) return {cx, w, angle: 0};
+
+    // The seam rises by 0.4 px for every px towards the collar. Anchor
+    // just above it to hide the old top, allowing for segmentation blur.
+    const origins = seams.map(p => p.y - w * 0.095 - (p.dx - w * 0.2) * 0.4);
+    const y = median(origins);
+    if (origins.filter(v => Math.abs(v - y) < span * 0.065).length < 3) return {cx, w, angle: 0};
+    const angle = Math.atan(median(seams.map(p => p.slope)));
+    // A raised original collar and the curve over each upper arm can
+    // otherwise peek out even when the shoulder seams are aligned.
+    let origin = y - span * 0.035;
+    for (const {dx, y: edge, slope} of shoulders) {
+        if (Math.abs(slope - angle) > 0.08) continue;
+        const x = dx / w;
+        if (x >= 0.15 && x < 0.19) origin = Math.min(origin, edge - w * (x - 0.095));
+        if (x > 0.35 && x < 0.41) origin = Math.min(origin, edge - w * (0.16 + (x - 0.35) * 1.3));
+    }
+    return {cx, w, angle: clamp(angle, -0.14, 0.14), y: origin};
 }
 
-export function fitPolo(jaw, width, height, ctx = null) {
+export function fitPolo(jaw, width, height, ctx = null, force = false) {
     if (jaw.length !== 17 || !jaw.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
     const span = jaw[16].x - jaw[0].x;
     const mid = (jaw[16].x + jaw[0].x) / 2;
@@ -78,18 +125,18 @@ export function fitPolo(jaw, width, height, ctx = null) {
         Math.abs(jaw[16].y - jaw[0].y) > span * 0.22 ||
         chin < height * 0.42 || chin > height * 0.76 ||
         Math.abs(mid - width / 2) > width * 0.14) return null;
-    const cx = (mid + jaw[8].x) / 2;
-    // Shoulder seams sit 70% of the way across the shirt. Size to the
-    // child's jaw, never to the frame, even in a loosely cropped photo.
-    const w = span * 2.77;
-    const measured = ctx && shoulderTop(ctx, cx, chin, span, w);
-    const y = Math.max(chin - span * 0.24, Math.min(chin - span * 0.07, measured ?? chin - span * 0.21));
-    if (height - y > w * 0.42 || height - y < w * 0.235) return null;
-    const h = w * 0.5;
-    return { x: cx - w / 2, y, w, h, cx, chin, span };
+    const centre = (mid + jaw[8].x) / 2;
+    const torso = ctx && measureTorso(ctx, centre, chin, span);
+    const {cx, angle} = torso || {cx: centre, angle: 0};
+    const w = torso?.w ?? span * 2.77;
+    const y = clamp(torso?.y ?? chin - span * 0.21, chin - span * 0.24, chin - span * 0.07);
+    // Manual fitting can tolerate a tighter crop if there is enough room
+    // for the neckline and the bottom edge of the artwork stays off-card.
+    if (height - y > w * 0.42 || height - y < w * (force ? 0.205 : 0.235)) return null;
+    return { x: cx - w / 2, y, w, h: w / 2, cx, chin, span, angle };
 }
 
-export async function applyUniform(ctx, outline, crop, force) {
+export async function applyUniform(ctx, outline, crop, force, onReady) {
     loading ??= loadUniform().catch(error => { loading = null; throw error; });
     const shirt = await loading;
     const { width, height } = ctx.canvas;
@@ -98,10 +145,30 @@ export async function applyUniform(ctx, outline, crop, force) {
         x: (p.x - crop.x) * scale,
         y: (p.y - crop.y) * scale
     }));
-    const fit = fitPolo(jaw, width, height, ctx);
+    const fit = fitPolo(jaw, width, height, ctx, force);
     if (!fit) return 'review';
-    const {x, y, w, h, cx, chin, span} = fit;
+    const {cx, chin, span} = fit;
     if (!force && looksUniform(ctx, cx, chin, span)) return 'existing';
+
+    onReady?.({shirt, jaw, fit});
+    drawUniform(ctx, shirt, jaw, fit);
+    return 'added';
+}
+
+// Redraw on the clean portrait. Adjustments are canvas pixels, a scale
+// factor and clockwise degrees, relative to the measured pose.
+export function drawUniform(ctx, shirt, jaw, fit, adjustments = {}) {
+    const {width, height} = ctx.canvas;
+    const {chin, span} = fit;
+    const adjust = (key, min, max, fallback = 0) => Number.isFinite(adjustments[key])
+        ? clamp(adjustments[key], min, max) : fallback;
+    const cx = fit.cx + adjust('x', -36, 36);
+    const angle = (fit.angle ?? 0) + adjust('angle', -10, 10) * Math.PI / 180;
+    // Pivot at the neck opening so changing size doesn't move the collar.
+    const cy = fit.y + fit.w * 0.1 + adjust('y', -36, 36);
+    const reach = angle > 0 ? cx : width - cx;
+    const depth = (height - cy) * Math.cos(angle) + reach * Math.abs(Math.sin(angle));
+    const w = fit.w * adjust('scale', 0.8, 1.2, 1);
 
     // Constrain the overlay to the region below the jaw with a safety
     // margin. Keep a protected band under the chin even in angled photos.
@@ -115,7 +182,22 @@ export async function applyUniform(ctx, outline, crop, force) {
     ctx.lineTo(width, height);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(shirt, x, y, w, h);
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    // The opening is 10% down from the top and the curved hem
+    // starts 43% down (all fractions relative to the artwork width).
+    const hem = w * 0.33;
+    if (depth <= hem) {
+        ctx.drawImage(shirt, -w / 2, -w * 0.1, w, w / 2);
+    } else {
+        // At smaller sizes or steeper angles, extend only the fabric
+        // below the last button to keep the curved hem outside the photo.
+        // Overlap by one pixel so a rotated join cannot show through.
+        const sw = shirt.naturalWidth, sh = shirt.naturalHeight;
+        const split = sw * 0.37, join = w * 0.27;
+        const stretch = (depth - join) / (hem - join);
+        ctx.drawImage(shirt, 0, split, sw, sh - split, -w / 2, join, w, w * 0.13 * stretch);
+        ctx.drawImage(shirt, 0, 0, sw, split + sw / w, -w / 2, -w * 0.1, w, w * 0.37 + 1);
+    }
     ctx.restore();
-    return 'added';
 }

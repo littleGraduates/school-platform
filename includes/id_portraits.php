@@ -52,6 +52,19 @@ function id_portrait_current(PDO $pdo, string $kind, int $id): ?array
 const ID_PORTRAIT_DIR = __DIR__ . '/../uploads/id_portraits';
 const ID_PORTRAIT_MAX_BYTES = 2 * 1024 * 1024;
 const ID_PORTRAIT_HEADER = 33; // One polo flag + a 32-hex revision, followed by PNG bytes.
+// Flag 2 appends four signed bytes before the PNG. Older files stay readable.
+const ID_PORTRAIT_FIT_BYTES = 4;
+
+function id_portrait_fit(string $value): string
+{
+    $fields = explode(',', $value);
+    if (count($fields) !== 4) throw new InvalidArgumentException('Invalid fit.');
+    foreach ([36, 36, 20, 10] as $i => $limit) {
+        $n = filter_var($fields[$i], FILTER_VALIDATE_INT);
+        if ($n === false || abs($n) > $limit) throw new InvalidArgumentException('Invalid fit.');
+    }
+    return pack('c4', ...array_map('intval', $fields));
+}
 
 function id_portrait_path(array $card, string $dir = ID_PORTRAIT_DIR): string
 {
@@ -65,11 +78,15 @@ function id_portrait_url(array $card, string $dir = ID_PORTRAIT_DIR): string
     if ($source === '') return '';
     $path = id_portrait_path($card, $dir);
     if (is_link($dir) || is_link($path) || !is_file($path)) return '';
-    $header = @file_get_contents($path, false, null, 0, ID_PORTRAIT_HEADER);
-    if (!$header || !preg_match('/^[01][a-f0-9]{32}$/D', $header)) return '';
+    $bytes = @file_get_contents($path, false, null, 0, ID_PORTRAIT_HEADER + ID_PORTRAIT_FIT_BYTES);
+    if (!$bytes || strlen($bytes) < ID_PORTRAIT_HEADER + ID_PORTRAIT_FIT_BYTES) return '';
+    $header = substr($bytes, 0, ID_PORTRAIT_HEADER);
+    if (!preg_match('/^[012][a-f0-9]{32}$/D', $header)) return '';
+    $manual = $header[0] === '2' ? implode(',', unpack('c4', substr($bytes, ID_PORTRAIT_HEADER))) : '';
     return '/id_cards/portrait.php?kind=' . $card['kind'] . '&id=' . $card['id']
         . '&source=' . $source . '&v=' . substr($header, 1)
-        . ($header[0] === '1' && $card['kind'] === 'student' ? '&polo=1' : '');
+        . ($header[0] !== '0' && $card['kind'] === 'student' ? '&polo=1' : '')
+        . ($manual !== '' ? '&fit=' . $manual : '');
 }
 
 function id_portrait_valid_png(string $png): bool
@@ -80,12 +97,8 @@ function id_portrait_valid_png(string $png): bool
         && @imagecreatefromstring($png) !== false;
 }
 
-/** Save image, revision and polo state together via a same-directory rename. */
-function id_portrait_save(array $card, string $png, bool $polo, string $dir = ID_PORTRAIT_DIR): void
+function id_portrait_prepare_dir(string $dir): void
 {
-    if (!id_portrait_source($card) || !id_portrait_valid_png($png)) {
-        throw new InvalidArgumentException('A 480 × 600 PNG portrait is required.');
-    }
     if (is_link($dir) || (!is_dir($dir) && !@mkdir($dir, 0700) && !is_dir($dir))) {
         throw new RuntimeException('Portrait folder unavailable.');
     }
@@ -96,8 +109,18 @@ function id_portrait_save(array $card, string $png, bool $polo, string $dir = ID
     if (!is_file($deny) && @file_put_contents($deny, $rule, LOCK_EX) !== strlen($rule)) {
         throw new RuntimeException('Portrait folder protection unavailable.');
     }
+}
+
+/** Save image, revision and polo state together via a same-directory rename. */
+function id_portrait_save(array $card, string $png, bool $polo, string $dir = ID_PORTRAIT_DIR, string $fit = ''): void
+{
+    if (!id_portrait_source($card) || !id_portrait_valid_png($png)) {
+        throw new InvalidArgumentException('A 480 × 600 PNG portrait is required.');
+    }
+    id_portrait_prepare_dir($dir);
     $flag = $polo && $card['kind'] === 'student' ? '1' : '0';
-    $bytes = $flag . bin2hex(random_bytes(16)) . $png;
+    $settings = $flag === '1' && $fit !== '' ? id_portrait_fit($fit) : '';
+    $bytes = ($settings !== '' ? '2' : $flag) . bin2hex(random_bytes(16)) . $settings . $png;
     $temp = $dir . '/.' . bin2hex(random_bytes(16)) . '.tmp';
     try {
         if (@file_put_contents($temp, $bytes) !== strlen($bytes)
