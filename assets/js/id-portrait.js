@@ -25,6 +25,44 @@ export async function prepareDetector() {
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+let segmentation;
+
+async function studioBackground(ctx, face, crop) {
+    const { tf } = await import(vendor + '/face-api.esm.js');
+    segmentation ??= tf.loadGraphModel('/assets/vendor/selfie-segmentation-1/model.json')
+        .catch(error => { segmentation = null; throw error; });
+    const model = await segmentation;
+    const {width, height} = ctx.canvas;
+    const mask = tf.tidy(() => {
+        const rgb = tf.browser.fromPixels(ctx.canvas);
+        const input = tf.image.resizeBilinear(rgb, [256, 256]).toFloat().div(255).expandDims();
+        const person = model.predict(input).slice([0,0,0,1], [1,256,256,1]);
+        return tf.image.resizeBilinear(person, [height, width]);
+    });
+    try {
+        const confidence = await mask.data();
+        // Reject empty, inverted or unusable masks before saving a copy.
+        const cx = Math.round((face.x + face.width / 2 - crop.x) * width / crop.w);
+        const cy = Math.round((face.y + face.height / 2 - crop.y) * height / crop.h);
+        if (!(confidence[cy * width + cx] > 0.8) || !confidence.some(v => v < 0.2)) return false;
+        const image = ctx.getImageData(0, 0, width, height);
+        const colour = [235, 239, 242];
+        for (let p = 0; p < confidence.length; p++) {
+            const t = clamp((confidence[p] - 0.2) / 0.6, 0, 1);
+            const alpha = t * t * (3 - 2 * t);
+            if (alpha === 1) continue;
+            for (let c = 0; c < 3; c++) {
+                const i = p * 4 + c;
+                image.data[i] = alpha * image.data[i] + (1 - alpha) * colour[c];
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+        return true;
+    } finally {
+        mask.dispose();
+    }
+}
+
 let landmarks;
 async function jawOutline(sample, box, ratio) {
     const face = await import(vendor + '/face-api.esm.js');
@@ -148,6 +186,11 @@ export async function enhancePortrait(image, detect, uniformMode = null) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h, 0, 0, canvas.width, canvas.height);
     balance(ctx, face, crop);
+    try {
+        if (!await studioBackground(ctx, face, crop)) return { review: 'Check background' };
+    } catch {
+        return { review: 'Background unavailable' };
+    }
     let uniform = null;
     if (uniformMode) {
         try {
