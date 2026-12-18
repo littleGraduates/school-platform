@@ -31,32 +31,66 @@ function frame(width, height, face) {
     };
 }
 
-// Sample the detected face, excluding the background and outer edges. Bound
-// tonal changes and apply one luminance offset to preserve natural colours.
-function balance(ctx, face, crop) {
+// Use the face's actual tonal range instead of targeting one complexion.
+// No pixels are relocated. All three channels receive the same bounded offset.
+export function balance(ctx, face, crop) {
     const { width, height } = ctx.canvas;
     const pixels = ctx.getImageData(0, 0, width, height);
     const data = pixels.data;
-    const luminance = i => 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    const light = new Float32Array(width * height);
+    for (let p = 0, i = 0; p < light.length; p++, i += 4) {
+        light[p] = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    }
     const scale = width / crop.w;
     const x = Math.max(0, Math.floor((face.x - crop.x + face.width * 0.18) * scale));
     const y = Math.max(0, Math.floor((face.y - crop.y + face.height * 0.18) * scale));
     const endX = Math.min(width, x + Math.round(face.width * 0.64 * scale));
     const endY = Math.min(height, y + Math.round(face.height * 0.64 * scale));
-    let sum = 0, count = 0;
+    const histogram = new Uint32Array(256);
+    let count = 0;
     for (let row = y; row < endY; row += 2) {
         for (let col = x; col < endX; col += 2) {
-            sum += luminance((row * width + col) * 4);
+            histogram[Math.round(light[row * width + col])]++;
             count++;
         }
     }
-    const mean = count ? sum / count : 128;
-    const exposure = clamp((128 - mean) * 0.28, -12, 18);
-    for (let i = 0; i < data.length; i += 4) {
-        const light = luminance(i);
-        const midtone = 4 * light * (255 - light) / (255 * 255);
-        const delta = (exposure + (light - mean) * 0.06) * midtone;
-        for (let c = 0; c < 3; c++) data[i + c] += delta;
+    if (!count) return;
+    function percentile(fraction) {
+        let remaining = count * fraction;
+        for (let value = 0; value < histogram.length; value++) {
+            remaining -= histogram[value];
+            if (remaining <= 0) return value;
+        }
+        return 255;
+    }
+    const shadows = percentile(0.08), highlights = percentile(0.92);
+    const centre = percentile(0.5);
+    const exposure = clamp((145 - highlights) * 0.30, 0, 16) - clamp((shadows - 135) * 0.18, 0, 10);
+    const contrast = clamp((125 - (highlights - shadows)) / 950, 0, 0.09);
+    const cx = (face.x - crop.x + face.width / 2) * scale;
+    const cy = (face.y - crop.y + face.height / 2) * scale;
+    const rx = face.width * scale * 0.78, ry = face.height * scale * 0.78;
+    for (let row = 0; row < height; row++) {
+        const dy = (row - cy) / ry;
+        for (let col = 0; col < width; col++) {
+            const p = row * width + col, i = p * 4;
+            const dx = (col - cx) / rx;
+            const weight = clamp((1 - dx * dx - dy * dy) * 1.8, 0, 1);
+            if (!weight) continue;
+            const lum = light[p];
+            let detail = 0;
+            if (col > 0 && col < width - 1 && row > 0 && row < height - 1) {
+                const nearby = (light[p-1] + light[p+1] + light[p-width] + light[p+width]) / 4;
+                const edge = lum - nearby;
+                // Suppress sensor noise and avoid halos on high-contrast edges.
+                if (Math.abs(edge) > 2) detail = clamp(edge * 0.45, -5, 5);
+            }
+            const midtone = 4 * lum * (255 - lum) / (255 * 255);
+            const delta = weight * (exposure + (lum - centre) * contrast + detail) * midtone;
+            const offset = clamp(Math.round(delta), -Math.min(14, data[i], data[i+1], data[i+2]),
+                Math.min(18, 255 - data[i], 255 - data[i+1], 255 - data[i+2]));
+            for (let c = 0; c < 3; c++) data[i+c] += offset;
+        }
     }
     ctx.putImageData(pixels, 0, 0);
 }
@@ -74,6 +108,8 @@ export async function enhancePortrait(image, detect) {
     const box = results[0].box;
     const face = { x: box.x / ratio, y: box.y / ratio, width: box.width / ratio, height: box.height / ratio };
     const crop = frame(width, height, face);
+    if (face.x < crop.x || face.y < crop.y || face.x + face.width > crop.x + crop.w
+        || face.y + face.height > crop.y + crop.h) return { review: 'Check framing' };
     const canvas = document.createElement('canvas');
     canvas.width = 480;
     canvas.height = 600;

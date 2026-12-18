@@ -49,16 +49,17 @@ $bodyClass = 'page-id-cards';
 $wideLayout = true;
 require __DIR__ . '/../includes/header.php';
 
-function id_card_enhance_button(): void { ?>
-    <button type="button" class="btn id-enhance" data-enhance>
+function id_card_enhance_button(bool $all = false): void { ?>
+    <button type="button" class="btn id-enhance" <?= $all ? 'id="id-enhance-all"' : 'data-enhance' ?>>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m10 3 2.4 7.6L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.4L10 3ZM19 1l1.2 3.8L24 6l-3.8 1.2L19 11l-1.2-3.8L14 6l3.8-1.2Z"/></svg>
-        Enhance with AI
+        <?= $all ? 'Enhance all faces' : 'Enhance with AI' ?>
     </button>
 <?php } ?>
 <section class="id-studio" aria-label="ID card session">
     <header class="id-head">
         <div><h1>ID cards</h1><p>Student and teacher photo IDs · 85.60 × 53.98 mm</p></div>
         <div class="id-actions">
+            <?php id_card_enhance_button(true); ?>
             <button class="btn" type="button" id="id-new">New session</button>
             <button class="btn btn-primary" type="button" id="id-print" disabled>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/></svg>
@@ -117,7 +118,11 @@ function id_card_enhance_button(): void { ?>
             <?php id_card_enhance_button(); ?>
         </div>
     </div>
-    <p id="id-notice" role="status"></p>
+    <div class="id-progress">
+        <p id="id-notice" role="status"></p>
+        <button hidden class="id-link" type="button" data-stop>Stop</button>
+        <button hidden class="id-link" type="button" id="id-restore-all">Restore all originals</button>
+    </div>
     <div class="id-grid">
         <?php foreach ($cards as $card):
             $name = $card['name'];
@@ -173,16 +178,17 @@ function id_card_enhance_button(): void { ?>
         <?php endforeach; ?>
     </div>
     <div id="id-empty" hidden><h2>No matching cards</h2><p>Try another name, class or photo filter.</p><button type="button" class="btn" id="id-reset">Reset filters</button></div>
-    <p class="id-instructions">Select cards, then open any preview to enhance the batch. Photos stay on this device during editing. Print on A4 at 100% scale with browser headers and footers off.</p>
+    <p class="id-instructions">Enhance all faces covers students and teachers, including hidden cards. Select cards to enhance only those portraits. Edits stay in this session. Print on A4 at 100% scale with browser headers and footers off.</p>
 </section>
 <dialog id="id-dialog" aria-labelledby="id-dialog-title">
     <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>
     <div id="id-focus"></div>
     <div class="id-comparison"></div>
     <p id="id-dialog-count"></p>
-    <p class="id-description">On-device AI locates the face for framing and lighting adjustments. Review the result before printing. Your original photos stay unchanged.</p>
+    <p class="id-description">On-device AI finds one face for framing, lighting and detail adjustments. Features and expressions stay intact. Review before printing. Your original photos stay unchanged.</p>
     <p id="id-dialog-notice" role="status"></p>
     <div class="id-actions">
+        <button hidden class="id-link" type="button" data-stop>Stop</button>
         <button type="button" data-restore class="id-link" hidden>Restore originals</button>
         <?php id_card_enhance_button(); ?>
     </div>

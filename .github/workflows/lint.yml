@@ -65,3 +65,5 @@ jobs:
 
       - name: Materials autosave ordering regression
         run: node tests/materials_autosave_test.cjs
+      - name: ID portrait tone and detail checks
+        run: node tests/id_portrait_test.cjs
