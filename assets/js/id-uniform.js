@@ -148,17 +148,30 @@ export async function applyUniform(ctx, outline, crop, force, onReady) {
         x: (p.x - crop.x) * scale,
         y: (p.y - crop.y) * scale
     }));
-    const fit = fitPolo(jaw, width, height, ctx, force, force && !!onReady);
+    let fit = fitPolo(jaw, width, height, ctx, force, force && !!onReady);
     // A tilted portrait may already have the correct uniform. Recognize
     // the original clothing even if overlay placement would be uncertain.
     if (!force) {
         const pose = fit || fitPolo(jaw, width, height, ctx, false, true);
         if (pose && looksUniform(ctx, pose.cx, pose.chin, pose.span)) return 'existing';
+        // Retry tight framing only when both jaw and neck can be verified.
+        if (!fit && pose && Math.abs(jaw[16].y - jaw[0].y) < pose.span * 0.22
+            && Math.abs(jaw[8].x - pose.cx) < pose.span * 0.12
+            && pose.chin <= height * 0.79 && height - pose.y >= pose.w * 0.20) fit = pose;
     }
     if (!fit) return 'review';
 
+    const {clothingMask, separateClothing, dressBase, coverageOK} = await import('./id-clothing.js?v=1');
+    const mask = await clothingMask(ctx.canvas);
+    const before = ctx.getImageData(0, 0, width, height);
+    fit.mask = separateClothing(ctx, jaw, fit, mask);
+    fit.dressBase = dressBase;
     onReady?.({shirt, jaw, fit});
     drawUniform(ctx, shirt, jaw, fit);
+    if (!coverageOK(before, ctx.getImageData(0, 0, width, height), fit.mask.boundary, mask.fabric, jaw)) {
+        ctx.putImageData(before, 0, 0);
+        return 'review';
+    }
     return 'added';
 }
 
@@ -176,6 +189,8 @@ export function drawUniform(ctx, shirt, jaw, fit, adjustments = {}) {
     const reach = angle > 0 ? cx : width - cx;
     const depth = (height - cy) * Math.cos(angle) + reach * Math.abs(Math.sin(angle));
     const w = fit.w * adjust('scale', 0.8, 1.2, 1);
+
+    fit.dressBase(ctx, fit.mask, cx, cy, w, angle);
 
     // Constrain the overlay to the region below the jaw with a safety
     // margin. Keep a protected band under the chin even in angled photos.
@@ -207,4 +222,5 @@ export function drawUniform(ctx, shirt, jaw, fit, adjustments = {}) {
         ctx.drawImage(shirt, 0, 0, sw, split + sw / w, -w / 2, -w * 0.1, w, w * 0.37 + 1);
     }
     ctx.restore();
+    ctx.drawImage(fit.mask.hair, 0, 0);
 }

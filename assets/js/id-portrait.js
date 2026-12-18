@@ -209,7 +209,8 @@ export async function enhancePortrait(image, detect, uniformMode = null, onFit =
             });
             uniform = jaw ? await applyUniform(ctx, jaw, crop, uniformMode === 'force', ready) : 'unavailable';
         } catch {
-            uniform = 'unavailable';
+            // Model/network failures must not overwrite a saved ID portrait.
+            return {review: 'Clothing model unavailable'};
         }
     }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
