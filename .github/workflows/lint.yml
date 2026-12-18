@@ -50,6 +50,7 @@ jobs:
           php tests/bot_flag_test.php
           php tests/search_test.php
           php tests/student_overview_test.php
+          php tests/id_cards_test.php
           php tests/cofee_sync_test.php
           php tests/fee_service_calendar_test.php
           php tests/fee_insights_test.php

@@ -12,6 +12,7 @@ $navPath = parse_url($_SERVER['REQUEST_URI'] ?? '/index.php', PHP_URL_PATH) ?: '
 if ($navPath === '/') $navPath = '/index.php';
 $navAllApps = $navPath === '/index.php' && isset($_GET['all']);
 $navIcons = [
+    'id-card' => 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM14 10h5m-5 4h3M5 16a3.5 3.5 0 0 1 7 0M10.5 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     'camera' => 'M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
     'grid' => 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     'arrow' => 'm9 6 6 6-6 6',
@@ -82,7 +83,7 @@ if ($user) {
             'Today' => [['Home', '/index.php', 'home'], ['Inbox', '/notifications.php', 'inbox'], ['All apps', '/index.php?all=1', 'grid']],
             'Children' => array_merge($takeModules(['students']), [['Attendance', '/students/attendance.php', 'check']], $takeModules(['montessori', 'plans', 'logbook', 'daycare'])),
             'Admissions' => $takeModules(['crm', 'wacrm', 'postiz']),
-            'People' => array_merge($takeModules(['staff']), [['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $takeModules(['recruitment', 'tasks']), [['My duties', '/duties/index.php', 'check']]),
+            'People' => array_merge($takeModules(['staff']), [['ID cards', '/id_cards/index.php', 'id-card'], ['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $takeModules(['recruitment', 'tasks']), [['My duties', '/duties/index.php', 'check']]),
             'Operations' => $takeModules(['transport', 'materials', 'inventory', 'n8n']),
             'Money' => array_merge([['Money overview', '/money.php', 'money']], $takeModules(['fees', 'expenses'])),
             'More' => [['Feedback', '/feedback/index.php', 'inbox'], ['Surveys', '/surveys/index.php', 'list'], ['Grades', '/grades.php', 'book'], ['MCP API', '/mcp_admin.php', 'list'], ['Users & access', '/admin.php', 'person']],
@@ -157,11 +158,19 @@ if ($user) {
     <meta name="csrf-token" content="<?= e(function_exists('csrf_token') ? csrf_token() : '') ?>">
     <meta name="school-name" content="<?= e(function_exists('crm_school_full_name') ? crm_school_full_name() : app_name()) ?>">
     <title><?= e($pageTitle ?? app_name()) ?></title>
+    <?php if (($bodyClass ?? '') !== 'page-id-cards'): ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="/assets/css/tasks.css?v=<?= e($v) ?>">
+    <?php else: ?>
+    <link rel="icon" href="/assets/img/logo.png">
+    <?php endif; ?>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= e($v) ?>">
+    <?php if (($bodyClass ?? '') === 'page-id-cards'): ?>
+    <link rel="stylesheet" href="/assets/css/id-cards.css?v=<?= filemtime(__DIR__ . '/../assets/css/id-cards.css') ?>">
+    <script src="/assets/js/id-cards.js?v=<?= filemtime(__DIR__ . '/../assets/js/id-cards.js') ?>" defer></script>
+    <?php endif; ?>
     <?php if (in_array($navPath, ['/postiz/index.php', '/postiz/'], true)): ?>
     <link rel="stylesheet" href="/assets/css/social.css?v=<?= e($v) ?>">
     <script src="/assets/js/social.js?v=<?= e($v) ?>" defer></script>

@@ -1,0 +1,141 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/id_cards.php';
+
+$user = require_admin();
+header('Cache-Control: private, no-store');
+header('Referrer-Policy: no-referrer');
+$cards = id_card_roster(db(), $user);
+$school = app_name();
+$classes = $years = [];
+$counts = ['student' => 0, 'teacher' => 0];
+foreach ($cards as $card) {
+    $counts[$card['kind']]++;
+    foreach ($card['classes'] as $class) $classes[$class] = $class;
+    if ($card['year'] !== '') $years[$card['year']] = $card['year'];
+}
+natcasesort($classes);
+rsort($years, SORT_NATURAL);
+$pageTitle = 'ID cards';
+$bodyClass = 'page-id-cards';
+$wideLayout = true;
+require __DIR__ . '/../includes/header.php';
+
+function id_card_enhance_button(): void { ?>
+    <button type="button" class="btn id-enhance" data-enhance>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m10 3 2.4 7.6L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.4L10 3ZM19 1l1.2 3.8L24 6l-3.8 1.2L19 11l-1.2-3.8L14 6l3.8-1.2Z"/></svg>
+        Enhance with AI
+    </button>
+<?php } ?>
+<section class="id-studio" aria-label="ID card session">
+    <header class="id-head">
+        <div><h1>ID cards</h1><p>Student and teacher photo IDs · 85.60 × 53.98 mm</p></div>
+        <div class="id-actions">
+            <button class="btn" type="button" id="id-new">New session</button>
+            <button class="btn btn-primary" type="button" id="id-print" disabled>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/></svg>
+                <span>Print selected</span>
+            </button>
+        </div>
+    </header>
+    <noscript><p>Enable JavaScript to select, enhance and print cards.</p></noscript>
+    <div class="id-tools">
+        <div class="id-kinds" role="group" aria-label="Card type">
+            <?php foreach (['all' => ['All', count($cards)], 'student' => ['Students', $counts['student']], 'teacher' => ['Teachers', $counts['teacher']]] as $kind => [$label, $count]): ?>
+                <button type="button" data-kind-filter="<?= $kind ?>" aria-pressed="<?= $kind === 'all' ? 'true' : 'false' ?>"><?= $label ?> <span><?= $count ?></span></button>
+            <?php endforeach; ?>
+        </div>
+        <label class="id-search"><?= $navIcon('search') ?><input id="id-search" type="search" autocomplete="off" placeholder="Search by name or ID" aria-label="Search by name or ID"></label>
+        <select id="id-class" aria-label="Class">
+            <option value="">All classes</option>
+            <?php foreach ($classes as $class): ?><option><?= e($class) ?></option><?php endforeach; ?>
+        </select>
+        <?php if (count($years) > 1): ?>
+            <select id="id-year" aria-label="Academic year">
+                <option value="">All years</option>
+                <?php foreach ($years as $year): ?><option><?= e($year) ?></option><?php endforeach; ?>
+            </select>
+        <?php endif; ?>
+        <select id="id-photos" aria-label="Photo status">
+            <option value="">All photos</option><option value="ready">With photo</option>
+            <option value="missing">Missing photo</option><option value="enhanced">Enhanced</option>
+            <option value="review">To review</option>
+        </select>
+    </div>
+    <div class="id-batch">
+        <label><input type="checkbox" id="id-all"> Select visible</label>
+        <span id="id-count" aria-live="polite"></span>
+        <button type="button" id="id-clear" class="id-link" hidden>Clear selection</button>
+        <div class="id-actions" id="id-batch-actions" hidden>
+            <button type="button" data-restore class="id-link" hidden>Restore originals</button>
+            <?php id_card_enhance_button(); ?>
+        </div>
+    </div>
+    <p id="id-notice" role="status"></p>
+    <div class="id-grid">
+        <?php foreach ($cards as $card):
+            $name = $card['name'];
+            $role = ucfirst($card['kind']);
+            $photo = $card['photo'];
+            $classText = implode(' · ', $card['classes']);
+        ?>
+        <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>">
+            <button type="button" class="id-preview" aria-label="Preview <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>" aria-haspopup="dialog">
+                <span class="id-stock id-<?= $card['kind'] ?>">
+                    <span class="id-brand">
+                        <span class="id-crest"><img src="/assets/img/logo.png" alt=""></span>
+                        <span><strong><?= e($school) ?></strong><small>Early Learning Centre</small></span>
+                    </span>
+                    <span class="id-role"><?= $role ?></span>
+                    <span class="id-portrait">
+                        <?php if ($photo): ?><img class="id-photo" loading="lazy" src="<?= e($photo) ?>" alt=""><?php endif; ?>
+                        <span class="id-placeholder" <?= $photo ? 'hidden' : '' ?>><?= $navIcon('person') ?>No photo</span>
+                    </span>
+                    <span class="id-details">
+                        <strong class="id-name"><?= e($name) ?></strong>
+                        <span class="id-class-line" title="<?= e($classText) ?>"><?= e(mb_strlen($classText) > 48 && count($card['classes']) > 1
+                            ? count($card['classes']) . ' assigned classes'
+                            : ($classText ?: ($role === 'Teacher' ? 'Teaching staff' : ''))) ?></span>
+                        <span class="id-fields">
+                            <span><small><?= e($card['label']) ?></small><b class="id-number"><?= e($card['number']) ?></b></span>
+                            <?php if ($card['year'] !== ''): ?><span><small>School year</small><b><?= e($card['year']) ?></b></span><?php endif; ?>
+                        </span>
+                    </span>
+                    <svg class="id-ribbon" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M0 5Q50 0 112 18T230 18V30H0Z" fill="#9ac950"/>
+                        <path d="M56 30Q138 -3 206 16T358 13V30Z" fill="#ffbf43"/>
+                        <path d="M182 30Q245 5 310 16T400 4V30Z" fill="#47b8c0"/>
+                        <path d="M264 30Q328 29 400 1V30Z" fill="currentColor"/>
+                    </svg>
+                </span>
+            </button>
+            <div class="id-caption">
+                <div class="id-source">
+                    <?php if ($photo): ?><img loading="lazy" src="<?= e($photo) ?>" alt="Original photo of <?= e($name) ?>"><?php endif; ?>
+                    <span class="id-source-label" <?= !$photo ? 'hidden' : '' ?>>Original photo</span>
+                    <a class="id-fix" href="<?= e($card['profile']) ?>" <?= $photo ? 'hidden' : '' ?>><?= $photo ? 'Check photo' : 'Add photo' ?></a>
+                </div>
+                <label class="id-select"><input type="checkbox" class="id-pick" aria-label="Select <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>">Select</label>
+            </div>
+        </article>
+        <?php endforeach; ?>
+    </div>
+    <div id="id-empty" hidden><h2>No matching cards</h2><p>Try another name, class or photo filter.</p><button type="button" class="btn" id="id-reset">Reset filters</button></div>
+    <p class="id-instructions">Select cards, then open any preview to enhance the batch. Photos stay on this device during editing. Print on A4 at 100% scale with browser headers and footers off.</p>
+</section>
+<dialog id="id-dialog" aria-labelledby="id-dialog-title">
+    <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>
+    <div id="id-focus"></div>
+    <div class="id-comparison"></div>
+    <p id="id-dialog-count"></p>
+    <p class="id-description">On-device AI locates the face for framing and lighting adjustments. Review the result before printing. Your original photos stay unchanged.</p>
+    <p id="id-dialog-notice" role="status"></p>
+    <div class="id-actions">
+        <button type="button" data-restore class="id-link" hidden>Restore originals</button>
+        <?php id_card_enhance_button(); ?>
+    </div>
+</dialog>
+<div id="id-sheets" aria-hidden="true"></div>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
