@@ -46,6 +46,32 @@ export function jawBoundary(jaw, width, chin, span) {
     return boundary;
 }
 
+// A plain high collar can look like neck skin. Detect continuous fabric
+// from both shoulders without assuming the shade of the garment or child.
+// Only use a match if a flat patch is present on both sides of this row.
+function refineFabric(pixels, mask, boundary, width, height, {cx, chin, span}) {
+    const distance = (a, b) => Math.max(Math.abs(pixels[a] - pixels[b]),
+        Math.abs(pixels[a+1] - pixels[b+1]), Math.abs(pixels[a+2] - pixels[b+2]));
+    const patch = Math.round(span * 0.045);
+    for (let y = Math.floor(chin - 0.3 * span); y < height; y++) {
+        const row = y * width;
+        for (let d = Math.round(span * 0.42); d < span * 0.86; d += patch) {
+            const left = Math.round(cx - d), right = Math.round(cx + d);
+            if (left < patch || right >= width - patch) break;
+            const a = (row + left) * 4, b = (row + right) * 4;
+            if (distance(a,b) > 8 || distance(a,a-4*patch) > 8 || distance(b,b+4*patch) > 8
+                || Math.abs(pixels[a]-235) + Math.abs(pixels[a+1]-239) + Math.abs(pixels[a+2]-242) < 25
+                || mask.hair[row+left] > 0.3 || mask.hair[row+right] > 0.3) continue;
+            for (let x = 0; x < width; x++) {
+                const p = row + x;
+                if (y <= boundary[x] || mask.hair[p] > 0.5) continue;
+                if (distance(p*4, a) <= 8 && distance(p*4, b) <= 8) mask.fabric[p] = 1;
+            }
+            break;
+        }
+    }
+}
+
 // Build reusable transparent foreground layers once. Redrawing the shirt
 // must not bring back the old sleeves or the old collar under the placket.
 export function separateClothing(ctx, jaw, fit, mask) {
@@ -62,6 +88,7 @@ export function separateClothing(ctx, jaw, fit, mask) {
     const portrait = ctx.getImageData(0, 0, width, height);
     const hair = ctx.getImageData(0, 0, width, height);
     const pixels = portrait.data;
+    refineFabric(pixels, mask, boundary, width, height, fit);
     // Compare against the child's own jaw/neck colours to refine the
     // soft mask at the seam. Measure relative chroma so a chin shadow
     // does not become a cutout or a translucent strip across the neck.
@@ -87,7 +114,7 @@ export function separateClothing(ctx, jaw, fit, mask) {
             const face = mask.face[p];
             const skin = mask.skin[p];
             const strands = clamp01((mask.hair[p] - 0.26) * 2.1);
-            const outer = clamp01((side - 0.34) * 16);
+            const outer = clamp01((side - 0.34) * 18);
             const sum = pixels[k] + pixels[k+1] + pixels[k+2] || 1;
             const distance = Math.abs(pixels[k] / sum - red) + Math.abs(pixels[k+2] / sum - blue);
             // Use nearby clothing predictions to trim its anti-aliased
@@ -101,7 +128,7 @@ export function separateClothing(ctx, jaw, fit, mask) {
             // extending below the chin. Avoid introducing the old matte.
             const hairAlpha = strands * clamp01((0.22 - fabric) * 7);
             hair.data[k+3] = Math.round(255 * hairAlpha);
-            const neck = clamp01((skin + face - 0.12) * 3.5) * (1 - outer * clamp01((drop + 0.12) * 8));
+            const neck = clamp01((skin + face - 0.12) * 3.5) * (1 - outer * clamp01((drop + 0.30) * 9));
             const edge = clamp01((0.08 + similar * 0.10 - fabric) * 12);
             const clean = clamp01((0.05 - fabric) * 40) * clamp01((0.23 - distance) * 13);
             const border = clamp01((0.59 - nearFabric) * 3.5);
