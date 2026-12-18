@@ -113,6 +113,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
             <option value="unsaved">Unsaved previews</option>
             <option value="review">To review</option>
             <option value="uniform">Polo added</option>
+            <option value="fit">Check uniform fit</option>
             <option value="survey">Survey photos</option>
             <option value="profile">Profile photos</option>
             <option value="pending">Profile updates</option>

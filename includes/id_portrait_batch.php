@@ -8,6 +8,7 @@ function id_portrait_snapshot(array $cards, string $dir = ID_PORTRAIT_DIR): arra
 {
     $counts = array_fill_keys(['student', 'teacher'], [
         'survey' => 0, 'fallback' => 0, 'missing' => 0, 'saved' => 0, 'manual' => 0, 'polo_added' => 0,
+        'check_fit' => 0, 'already_uniformed' => 0, 'unusable_uploads' => [],
     ]);
     $versions = [];
     foreach ($cards as $card) {
@@ -17,6 +18,12 @@ function id_portrait_snapshot(array $cards, string $dir = ID_PORTRAIT_DIR): arra
         if ($saved !== '') $counts[$kind]['saved']++;
         if (str_contains($saved, '&fit=')) $counts[$kind]['manual']++;
         if (str_contains($saved, '&polo=1')) $counts[$kind]['polo_added']++;
+        if (str_contains($saved, '&polo=review')) $counts[$kind]['check_fit']++;
+        if (str_contains($saved, '&polo=existing')) $counts[$kind]['already_uniformed']++;
+        if (!$card['survey_id'] && !empty($card['upload_issue'])) {
+            $reason = $card['upload_issue'];
+            $counts[$kind]['unusable_uploads'][$reason] = ($counts[$kind]['unusable_uploads'][$reason] ?? 0) + 1;
+        }
         $versions[id_survey_person($card)] = hash('sha256', id_portrait_source($card) . '|' . $saved);
     }
     ksort($versions);

@@ -199,7 +199,7 @@ export async function enhancePortrait(image, detect, uniformMode = null, onFit =
     let uniform = null;
     if (uniformMode) {
         try {
-            const { applyUniform, drawUniform } = await import('./id-uniform.js?v=3');
+            const { applyUniform, drawUniform } = await import('./id-uniform.js?v=4');
             const ready = onFit && (({ shirt, jaw, fit }) => {
                 const base = ctx.getImageData(0, 0, canvas.width, canvas.height);
                 onFit((target, adjustments) => {

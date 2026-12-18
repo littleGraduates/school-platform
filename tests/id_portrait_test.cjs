@@ -50,6 +50,10 @@ const path = require('node:path');
     assert.equal(fit.w / fit.h, 2, 'preserve the supplied shirt proportions');
     const small = jaw.map(({x,y}) => ({x:240 + (x-240)*2/3, y:y-90}));
     assert.equal(fitPolo(small, 480, 600), null, 'never stretch a polo over a distant torso');
+    const tight = jaw.map(({x, y}) => ({x, y: y + 42}));
+    assert.equal(fitPolo(tight, 480, 600, null, true), null, 'skip uncertain close-ups even with one-click polo');
+    assert(fitPolo(tight, 480, 600, null, true, true), 'offer a manual preview for a tighter collar');
+    assert.equal(fitPolo(small, 480, 600, null, true, true), null, 'keep the distant torso guard in the editor');
     for (const scale of [0.5, 1, 2]) {
         const outline = jaw.map(({x,y}) => ({x:600+(x-240)*scale, y:900+(y-420)*scale}));
         const box = {x:600-180*scale, y:900-220*scale, width:360*scale, height:270*scale};

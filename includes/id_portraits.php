@@ -81,11 +81,13 @@ function id_portrait_url(array $card, string $dir = ID_PORTRAIT_DIR): string
     $bytes = @file_get_contents($path, false, null, 0, ID_PORTRAIT_HEADER + ID_PORTRAIT_FIT_BYTES);
     if (!$bytes || strlen($bytes) < ID_PORTRAIT_HEADER + ID_PORTRAIT_FIT_BYTES) return '';
     $header = substr($bytes, 0, ID_PORTRAIT_HEADER);
-    if (!preg_match('/^[012][a-f0-9]{32}$/D', $header)) return '';
+    if (!preg_match('/^[0-4][a-f0-9]{32}$/D', $header)) return '';
     $manual = $header[0] === '2' ? implode(',', unpack('c4', substr($bytes, ID_PORTRAIT_HEADER))) : '';
     return '/id_cards/portrait.php?kind=' . $card['kind'] . '&id=' . $card['id']
         . '&source=' . $source . '&v=' . substr($header, 1)
-        . ($header[0] !== '0' && $card['kind'] === 'student' ? '&polo=1' : '')
+        . ($card['kind'] === 'student' ? match ($header[0]) {
+            '1', '2' => '&polo=1', '3' => '&polo=review', '4' => '&polo=existing', default => '',
+        } : '')
         . ($manual !== '' ? '&fit=' . $manual : '');
 }
 
@@ -112,13 +114,19 @@ function id_portrait_prepare_dir(string $dir): void
 }
 
 /** Save image, revision and polo state together via a same-directory rename. */
-function id_portrait_save(array $card, string $png, bool $polo, string $dir = ID_PORTRAIT_DIR, string $fit = ''): void
+function id_portrait_save(array $card, string $png, bool $polo, string $dir = ID_PORTRAIT_DIR,
+                          string $fit = '', string $detected = ''): void
 {
     if (!id_portrait_source($card) || !id_portrait_valid_png($png)) {
         throw new InvalidArgumentException('A 480 × 600 PNG portrait is required.');
     }
     id_portrait_prepare_dir($dir);
-    $flag = $polo && $card['kind'] === 'student' ? '1' : '0';
+    $flag = '0';
+    if ($card['kind'] === 'student') {
+        $flag = $polo ? '1' : match ($detected) {
+            'review', 'unavailable' => '3', 'existing' => '4', default => '0',
+        };
+    }
     $settings = $flag === '1' && $fit !== '' ? id_portrait_fit($fit) : '';
     $bytes = ($settings !== '' ? '2' : $flag) . bin2hex(random_bytes(16)) . $settings . $png;
     $temp = $dir . '/.' . bin2hex(random_bytes(16)) . '.tmp';

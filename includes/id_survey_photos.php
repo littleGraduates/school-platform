@@ -12,22 +12,59 @@ function id_survey_person(array $card): string
     return ($card['kind'] === 'student' ? 'student_' : 'staff_') . $card['id'];
 }
 
-/** Validate only permanent, readable, browser-compatible survey images. */
-function id_survey_image(array $answer): ?array
+// Some phones append depth maps or motion data after the JPEG. When
+// the primary image does not end near EOF, walk marker lengths to avoid
+// mistaking the EXIF thumbnail's EOI for a complete primary scan.
+function id_photo_has_jpeg_scan(string $path): bool
 {
+    $bytes = @file_get_contents($path);
+    if (!$bytes || !str_starts_with($bytes, "\xff\xd8")) return false;
+    $length = strlen($bytes);
+    $scan = false;
+    $start = 0;
+    for ($pos = 2; $pos < $length - 1;) {
+        if ($scan) {
+            $pos = strpos($bytes, "\xff", $pos);
+            if ($pos === false) return false;
+        }
+        if ($bytes[$pos] !== "\xff") return false;
+        $marker = $pos;
+        $pos += strspn($bytes, "\xff", $pos);
+        if ($pos >= $length) return false;
+        $code = ord($bytes[$pos++]);
+        if ($scan && ($code === 0 || ($code >= 0xd0 && $code <= 0xd7))) continue;
+        if ($code === 0xd9) return $scan && $marker > $start;
+        if ($code < 0xc0 || ($code >= 0xd0 && $code <= 0xd8) || $pos + 2 > $length) return false;
+        $size = unpack('n', $bytes, $pos)[1];
+        if ($size < 2) return false;
+        $pos += $size;
+        $scan = $code === 0xda;
+        if ($scan) $start = $pos;
+    }
+    return false;
+}
+
+/** Validate only permanent, readable, browser-compatible survey images. */
+function id_survey_image(array $answer, ?string &$issue = null): ?array
+{
+    $issue = 'invalid_reference';
     $photo = $answer['photo'] ?? null;
     if (!is_array($photo) || !is_string($photo['file'] ?? null) || !is_string($photo['mime'] ?? null)) return null;
     $ref = survey_photo_ref($photo);
     if (!$ref || !survey_photo_previewable($ref['mime'])) return null;
+    $issue = 'file_unavailable';
     $dir = realpath(survey_photos_dir());
     if (!$dir) return null;
     $path = $dir . '/' . $ref['file'];
     if (realpath($path) !== $path || !is_file($path) || !is_readable($path)) return null;
+    $issue = 'size_mismatch';
     $bytes = filesize($path);
     if (!$bytes || $bytes > SURVEY_PHOTO_MAX_BYTES || ($ref['size'] && $ref['size'] !== $bytes)) return null;
+    $issue = 'invalid_image';
     $image = @getimagesize($path);
     if (!$image || !$image[0] || !$image[1] || $image['mime'] !== $ref['mime']
         || survey_photo_detect_mime($path) !== $ref['mime']) return null;
+    $issue = 'incomplete_image';
     // getimagesize can succeed on the header of a truncated image. Check the
     // container as well without decoding the whole school's photos on each GET.
     if ($ref['mime'] === 'image/webp') {
@@ -35,8 +72,10 @@ function id_survey_image(array $answer): ?array
     } else {
         $end = $ref['mime'] === 'image/png' ? "IEND\xae\x42\x60\x82" : "\xff\xd9";
         $tail = @file_get_contents($path, false, null, max(0, $bytes - 128));
-        if (!$tail || !str_contains($tail, $end)) return null;
+        if (!$tail || (!str_contains($tail, $end)
+            && ($ref['mime'] !== 'image/jpeg' || !id_photo_has_jpeg_scan($path)))) return null;
     }
+    $issue = null;
     return ['path' => $path, 'mime' => $ref['mime'], 'size' => $bytes];
 }
 
@@ -64,8 +103,9 @@ function id_survey_latest(PDO $pdo, ?int $cutoff = null): array
         $person = $answer['person'] ?? null;
         if (!is_string($person) || !preg_match('/^(student|staff)_[1-9][0-9]*$/D', $person)
             || isset($photos[$person]['id'])) continue;
-        if (!id_survey_image($answer)) {
-            $photos[$person] = ['review' => true];
+        if (!id_survey_image($answer, $issue)) {
+            $photos[$person]['review'] = true;
+            if (!empty($answer['photo'])) $photos[$person]['issue'] ??= $issue;
             continue;
         }
         $photos[$person] = [

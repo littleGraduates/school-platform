@@ -69,6 +69,23 @@ try {
         ]);
     };
     $child = $photo(test_png("\x91\x02\x33"));
+    if (function_exists('imagejpeg')) {
+        $jpeg = bin2hex(random_bytes(16)) . '.jpg';
+        ob_start();
+        imagejpeg(imagecreatetruecolor(100, 120));
+        $bytes = ob_get_clean();
+        $ref = ['photo' => ['file' => $jpeg, 'mime' => 'image/jpeg']];
+        file_put_contents("$source/$jpeg", $bytes . str_repeat("phone metadata", 50));
+        check_photo(id_survey_image($ref, $reason) !== null && $reason === null,
+            'Complete JPEG can have metadata beyond the end of the primary scan');
+        file_put_contents("$source/$jpeg", "\xff\xd8\xff\xe1\x00\x06\xff\xd8\xff\xd9" . substr($bytes, 2, -2));
+        clearstatcache();
+        check_photo(!id_survey_image($ref, $reason) && $reason === 'incomplete_image',
+            'A thumbnail end marker does not complete a truncated photo');
+        unlink("$source/$jpeg");
+        check_photo(!id_survey_image($ref, $reason) && $reason === 'file_unavailable',
+            'A reference without a readable file is distinguished from a broken image');
+    }
     $teacher = $photo(test_png("\x81\x67\x20"));
     $broken = $photo('not an image');
     $missing = $photo($old);

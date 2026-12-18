@@ -90,7 +90,9 @@ try {
         if (isset($data['previous']) && $data['previous'] !== id_portrait_url($card)) {
             portrait_error(409, 'Another tab changed this ID photo.');
         }
-        id_portrait_save($card, (string)file_get_contents($photo['tmp_name']), ($data['polo'] ?? '0') === '1', fit: $fit);
+        $polo = $data['polo'] ?? '0';
+        if (!is_string($polo)) portrait_error(400, 'Invalid polo setting.');
+        id_portrait_save($card, (string)file_get_contents($photo['tmp_name']), $polo === '1', fit: $fit, detected: $polo);
     } else {
         portrait_error(400, 'Unknown portrait action.');
     }
