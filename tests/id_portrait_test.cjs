@@ -5,7 +5,7 @@ const path = require('node:path');
 
 (async () => {
     const source = fs.readFileSync(path.join(__dirname, '../assets/js/id-portrait.js'));
-    const {balance} = await import('data:text/javascript;base64,' + source.toString('base64'));
+    const {balance, frame} = await import('data:text/javascript;base64,' + source.toString('base64'));
     const width = 100, height = 120;
     const face = {x:30, y:24, width:40, height:50};
     const crop = {x:0, y:0, w:width, h:height};
@@ -41,14 +41,28 @@ const path = require('node:path');
     const uniform = fs.readFileSync(path.join(__dirname, '../assets/js/id-uniform.js'));
     const {fitPolo, looksUniform} = await import('data:text/javascript;base64,' + uniform.toString('base64'));
     const jaw = Array.from({length:17}, (_, i) => ({
-        x:160 + i * 10, y:240 + 90 * Math.sin(i * Math.PI / 16)
+        x:120 + i * 15, y:255 + 165 * Math.sin(i * Math.PI / 16)
     }));
     const fit = fitPolo(jaw, 480, 600);
     assert.equal(fit.cx, 240);
-    assert.equal(fit.chin, 330);
+    assert.equal(fit.chin, 420);
     assert(fit.h + fit.y >= 600);
+    assert.equal(fit.w / fit.h, 2, 'preserve the supplied shirt proportions');
+    const small = jaw.map(({x,y}) => ({x:240 + (x-240)*2/3, y:y-90}));
+    assert.equal(fitPolo(small, 480, 600), null, 'never stretch a polo over a distant torso');
+    for (const scale of [0.5, 1, 2]) {
+        const outline = jaw.map(({x,y}) => ({x:600+(x-240)*scale, y:900+(y-420)*scale}));
+        const box = {x:600-180*scale, y:900-220*scale, width:360*scale, height:270*scale};
+        const crop = frame(1200, 1500, box, outline);
+        assert.equal(crop.w / crop.h, 0.8);
+        assert.equal(crop.x + crop.w / 2, 600);
+        assert(Math.abs((900 - crop.y) / crop.h - 0.70) < 0.001);
+        assert(240 * scale / crop.w > 0.48, 'head stays prominent even in a full-length source');
+    }
+    const fallback = frame(480, 600, {x:0,y:0,width:300,height:400}, null);
+    assert.deepEqual(fallback, {x:0,y:0,w:480,h:600});
     assert.equal(fitPolo([], 480, 600), null);
-    for (const [index, changes] of [[0, {x:NaN}], [8, {x:190}], [16, {y:282}], [8, {y:480}]]) {
+    for (const [index, changes] of [[0, {x:NaN}], [8, {x:190}], [16, {y:322}], [8, {y:480}]]) {
         const invalid = jaw.map((p, i) => i === index ? {...p, ...changes} : p);
         assert.equal(fitPolo(invalid, 480, 600), null);
     }

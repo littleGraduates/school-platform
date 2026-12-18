@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/id_cards.php';
+require_once __DIR__ . '/../includes/id_portraits.php';
 
 $user = require_admin();
 header('Cache-Control: private, no-store');
@@ -55,7 +56,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
         <?= $all ? 'Enhance all faces' : 'Enhance with AI' ?>
     </button>
 <?php } ?>
-<section class="id-studio" aria-label="ID card session">
+<section class="id-studio" aria-label="ID card session" data-csrf="<?= e(csrf_token()) ?>">
     <header class="id-head">
         <div><h1>ID cards</h1><p>Student and teacher photo IDs · 85.60 × 53.98 mm</p></div>
         <div class="id-actions">
@@ -72,7 +73,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
             · <?= $fromSurvey['student'] ?> <?= $fromSurvey['student'] === 1 ? 'student' : 'students' ?>
             · <?= $fromSurvey['teacher'] ?> <?= $fromSurvey['teacher'] === 1 ? 'teacher' : 'teachers' ?>
             <?php if ($review): ?><span> · <?= $review ?> <?= $review === 1 ? 'upload' : 'uploads' ?> to review</span><?php endif; ?>
-            <small>Cards use the latest usable survey photo, then the admission or staff photo.</small>
+            <small>Enhancing saves a separate ID photo with a light grey background. Original photos stay unchanged.</small>
         </div>
         <?php if ($pending): ?>
             <form id="id-sync" method="post" data-count="<?= $pending ?>">
@@ -83,7 +84,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
         <?php endif; ?>
     </div>
     <label class="id-uniform-option">
-        <input type="checkbox" id="id-uniform">
+        <input type="checkbox" id="id-uniform" checked>
         <span><strong>Include student uniforms</strong>
         <small>When enhancing, add the red school polo where missing. Teacher clothing stays unchanged.</small></span>
     </label>
@@ -108,6 +109,8 @@ function id_card_enhance_button(bool $all = false): void { ?>
         <select id="id-photos" aria-label="Photo status">
             <option value="">All photos</option><option value="ready">With photo</option>
             <option value="missing">Missing photo</option><option value="enhanced">Enhanced</option>
+            <option value="saved">Saved ID photos</option>
+            <option value="unsaved">Unsaved previews</option>
             <option value="review">To review</option>
             <option value="uniform">Polo added</option>
             <option value="survey">Survey photos</option>
@@ -126,6 +129,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
     </div>
     <div class="id-progress">
         <p id="id-notice" role="status"></p>
+        <button hidden class="btn" type="button" id="id-save">Save preview photos</button>
         <button hidden class="id-link" type="button" data-stop>Stop</button>
         <button hidden class="id-link" type="button" id="id-restore-all">Restore all originals</button>
     </div>
@@ -134,11 +138,13 @@ function id_card_enhance_button(bool $all = false): void { ?>
             $name = $card['name'];
             $role = ucfirst($card['kind']);
             $photo = $card['photo'];
+            $saved = id_portrait_url($card);
             $fallbackLabel = $card['kind'] === 'student' ? 'Admission photo' : 'Staff photo';
             $source = $card['survey_id'] ? 'Survey photo' : $fallbackLabel;
             $classText = implode(' · ', $card['classes']);
         ?>
         <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>"
+            data-person="<?= (int)$card['id'] ?>" data-fingerprint="<?= e(id_portrait_source($card)) ?>" data-saved="<?= e($saved) ?>"
             data-source="<?= $card['survey_id'] ? 'survey' : 'profile' ?>" data-label="<?= e($source) ?>"
             data-fallback="<?= $card['survey_id'] ? e($card['fallback']) : '' ?>" data-profile-label="<?= e($fallbackLabel) ?>"
             data-pending="<?= (int)$card['pending'] ?>" data-review="<?= (int)$card['review_upload'] ?>">
@@ -150,7 +156,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
                     </span>
                     <span class="id-role"><?= $role ?></span>
                     <span class="id-portrait">
-                        <?php if ($photo): ?><img class="id-photo" loading="lazy" src="<?= e($photo) ?>" alt=""><?php endif; ?>
+                        <?php if ($photo): ?><img class="id-photo" loading="lazy" src="<?= e($saved ?: $photo) ?>" alt=""><?php endif; ?>
                         <span class="id-placeholder" <?= $photo ? 'hidden' : '' ?>><?= $navIcon('person') ?>No photo</span>
                     </span>
                     <span class="id-details">
@@ -184,7 +190,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
         <?php endforeach; ?>
     </div>
     <div id="id-empty" hidden><h2>No matching cards</h2><p>Try another name, class or photo filter.</p><button type="button" class="btn" id="id-reset">Reset filters</button></div>
-    <p class="id-instructions">Enhance all faces covers students and teachers, including hidden cards. Select cards to enhance only those portraits. Edits stay in this session. Print on A4 at 100% scale with browser headers and footers off.</p>
+    <p class="id-instructions">Enhance all faces saves ID photos for students and teachers, including hidden cards. Select cards to enhance only those portraits. New source photos take priority. Print on A4 at 100% scale with browser headers and footers off.</p>
 </section>
 <dialog id="id-dialog" aria-labelledby="id-dialog-title">
     <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>
@@ -192,9 +198,9 @@ function id_card_enhance_button(bool $all = false): void { ?>
     <div class="id-comparison"></div>
     <button hidden type="button" class="id-link" id="id-polo-toggle">Add polo to this card</button>
     <p id="id-dialog-count"></p>
-    <p class="id-description">On-device AI adjusts framing, lighting and detail. Review each portrait before printing. Originals stay unchanged.</p>
+    <p class="id-description">Enhancing saves a separate ID photo with a light grey background. Originals stay unchanged. Review each portrait before printing.</p>
     <label class="id-uniform-option" id="id-dialog-option">
-        <input type="checkbox" id="id-dialog-uniform"> Include student uniforms when enhancing
+        <input type="checkbox" id="id-dialog-uniform" checked> Include student uniforms when enhancing
     </label>
     <p id="id-dialog-notice" role="status"></p>
     <div class="id-actions">
