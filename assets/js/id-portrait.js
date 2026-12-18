@@ -1,4 +1,4 @@
-// All processing runs in this page. Only the detector and its weights are fetched.
+// All portrait processing runs locally with school-hosted models and artwork.
 const vendor = '/assets/vendor/face-api-1.7.15';
 let detector;
 
@@ -25,16 +25,38 @@ export async function prepareDetector() {
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-// Fit a single head and shoulders with the face just above the centre.
-// Work in the original decoded orientation and never stretch the image.
-function frame(width, height, face) {
-    const h = Math.min(height, width * 1.25, Math.max(face.height * 2.15, face.width * 2.35));
+let landmarks;
+async function jawOutline(sample, box, ratio) {
+    const face = await import(vendor + '/face-api.esm.js');
+    const model = face.nets.faceLandmark68TinyNet;
+    landmarks ??= model.loadFromUri(vendor).catch(error => { landmarks = null; throw error; });
+    await landmarks;
+    const [head] = await face.extractFaces(sample, [box]);
+    const marks = await model.detectLandmarks(head);
+    return marks.getJawOutline().map(p => ({
+        x: (p.x + box.x) / ratio,
+        y: (p.y + box.y) / ratio
+    }));
+}
+
+// Centre the head within a 4:5 portrait. Using jaw width and height keeps
+// the scale consistent across full-length and tightly framed source photos.
+export function frame(width, height, face, jaw) {
+    let cx = face.x + face.width / 2;
+    let h = Math.max(face.height * 2.15, face.width * 2.35);
+    let anchor = face.y + face.height / 2, position = 0.43;
+    if (jaw?.length === 17 && jaw.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+        const span = jaw[16].x - jaw[0].x;
+        const chin = Math.max(...jaw.map(p => p.y));
+        const rise = chin - (jaw[0].y + jaw[16].y) / 2;
+        cx = (jaw[0].x + jaw[16].x) / 2;
+        h = Math.max(span * 2.5, rise * 3.65, face.width * 1.4, face.height * 1.55);
+        anchor = chin;
+        position = 0.70;
+    }
+    h = Math.min(height, width * 1.25, h);
     const w = h * 0.8;
-    return {
-        x: clamp(face.x + face.width / 2 - w / 2, 0, width - w),
-        y: clamp(face.y + face.height / 2 - h * 0.43, 0, height - h),
-        w, h
-    };
+    return { x: clamp(cx - w / 2, 0, width - w), y: clamp(anchor - h * position, 0, height - h), w, h };
 }
 
 // Use the face's actual tonal range instead of targeting one complexion.
@@ -113,7 +135,8 @@ export async function enhancePortrait(image, detect, uniformMode = null) {
     if (results.length !== 1) return { review: results.length ? 'Multiple faces' : 'No clear face' };
     const box = results[0].box;
     const face = { x: box.x / ratio, y: box.y / ratio, width: box.width / ratio, height: box.height / ratio };
-    const crop = frame(width, height, face);
+    const jaw = await jawOutline(sample, box, ratio).catch(() => null);
+    const crop = frame(width, height, face, jaw);
     if (face.x < crop.x || face.y < crop.y || face.x + face.width > crop.x + crop.w
         || face.y + face.height > crop.y + crop.h) return { review: 'Check framing' };
     const canvas = document.createElement('canvas');
@@ -128,8 +151,8 @@ export async function enhancePortrait(image, detect, uniformMode = null) {
     let uniform = null;
     if (uniformMode) {
         try {
-            const { applyUniform } = await import('./id-uniform.js?v=1');
-            uniform = await applyUniform(ctx, sample, box, ratio, crop, uniformMode === 'force');
+            const { applyUniform } = await import('./id-uniform.js?v=2');
+            uniform = jaw ? await applyUniform(ctx, jaw, crop, uniformMode === 'force') : 'unavailable';
         } catch {
             uniform = 'unavailable';
         }

@@ -266,7 +266,7 @@
         update();
         notice('Loading the on-device AI model…');
         try {
-            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=3');
+            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=4');
             const detect = await prepareDetector();
             for (const [index, item] of batch.entries()) {
                 if (stopRequested) break;

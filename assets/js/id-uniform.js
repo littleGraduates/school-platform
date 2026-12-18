@@ -1,15 +1,12 @@
 // All measurements are temporary and local to this card. The shirt is the
 // only generated asset. No photo or landmark coordinates leave the browser.
-const vendor = '/assets/vendor/face-api-1.7.15';
 let loading;
 
 async function loadUniform() {
-    const shirt = new Image(), logo = new Image();
+    const shirt = new Image();
     shirt.src = '/assets/img/id-polo.webp';
-    logo.src = '/assets/img/logo.png';
-    const face = await import(vendor + '/face-api.esm.js');
-    await Promise.all([shirt.decode(), logo.decode(), face.nets.faceLandmark68TinyNet.loadFromUri(vendor)]);
-    return { face, shirt, logo };
+    await shirt.decode();
+    return shirt;
 }
 
 // A conservative colour check near the chest and collar. A red top alone
@@ -34,7 +31,42 @@ export function looksUniform(ctx, cx, chin, width) {
     return red * 4 > w * h * 0.18 && green * 4 > w * h * 0.012;
 }
 
-export function fitPolo(jaw, width, height) {
+// Sample both shoulder slopes. Look for a consistent fabric/background edge
+// outside the collar, ignoring isolated hair, folds and low-contrast patches.
+function shoulderTop(ctx, cx, chin, span, w) {
+    const {width, height} = ctx.canvas;
+    const top = Math.floor(chin - 0.13 * span);
+    const rows = Math.min(height - top, Math.round(span * 0.73));
+    const pixels = ctx.getImageData(0, top, width, rows).data;
+    const gap = Math.round(span * 0.025);
+    const sides = [];
+    for (const sign of [-1, 1]) {
+        const estimates = [];
+        for (const offset of [0.21, 0.23, 0.25, 0.27, 0.29]) {
+            const col = Math.round(cx + sign * offset * w);
+            if (col < 0 || col >= width) continue;
+            let best = 95, edge;
+            for (let row = gap; row < rows - gap; row++) {
+                const a = 4 * ((row - gap) * width + col);
+                const b = a + 8 * gap * width;
+                const change = Math.abs(pixels[a] - pixels[b])
+                    + Math.abs(pixels[a+1] - pixels[b+1]) + Math.abs(pixels[a+2] - pixels[b+2]);
+                if (change > best) { best = change; edge = top + row; }
+            }
+            // In the supplied polo the shoulder seam slopes down from
+            // 9% of the shirt width at the collar to 16% at the sleeve.
+            if (edge) estimates.push(edge - w * (0.09 + (offset - 0.19) * 0.44));
+        }
+        estimates.sort((a, b) => a - b);
+        const median = estimates[Math.floor(estimates.length / 2)];
+        if (estimates.filter(n => Math.abs(n - median) < span * 0.065).length < 3) return null;
+        sides.push(median);
+    }
+    if (Math.abs(sides[0] - sides[1]) > span * 0.15) return null;
+    return Math.min(...sides) - span * 0.05;
+}
+
+export function fitPolo(jaw, width, height, ctx = null) {
     if (jaw.length !== 17 || !jaw.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
     const span = jaw[16].x - jaw[0].x;
     const mid = (jaw[16].x + jaw[0].x) / 2;
@@ -47,24 +79,26 @@ export function fitPolo(jaw, width, height) {
         chin < height * 0.42 || chin > height * 0.76 ||
         Math.abs(mid - width / 2) > width * 0.14) return null;
     const cx = (mid + jaw[8].x) / 2;
-    const w = Math.max(span * 2.75, width * 1.27);
-    const y = chin - span * 0.44;
-    const h = Math.max(w * 0.42, (height - y) * 1.07);
+    // Shoulder seams sit 70% of the way across the shirt. Size to the
+    // child's jaw, never to the frame, even in a loosely cropped photo.
+    const w = span * 2.77;
+    const measured = ctx && shoulderTop(ctx, cx, chin, span, w);
+    const y = Math.max(chin - span * 0.24, Math.min(chin - span * 0.07, measured ?? chin - span * 0.21));
+    if (height - y > w * 0.42 || height - y < w * 0.235) return null;
+    const h = w * 0.5;
     return { x: cx - w / 2, y, w, h, cx, chin, span };
 }
 
-export async function applyUniform(ctx, sample, box, ratio, crop, force) {
+export async function applyUniform(ctx, outline, crop, force) {
     loading ??= loadUniform().catch(error => { loading = null; throw error; });
-    const { face, shirt, logo } = await loading;
-    const [head] = await face.extractFaces(sample, [box]);
-    const marks = await face.nets.faceLandmark68TinyNet.detectLandmarks(head);
+    const shirt = await loading;
     const { width, height } = ctx.canvas;
     const scale = width / crop.w;
-    const jaw = marks.getJawOutline().map(p => ({
-        x: ((p.x + box.x) / ratio - crop.x) * scale,
-        y: ((p.y + box.y) / ratio - crop.y) * scale
+    const jaw = outline.map(p => ({
+        x: (p.x - crop.x) * scale,
+        y: (p.y - crop.y) * scale
     }));
-    const fit = fitPolo(jaw, width, height);
+    const fit = fitPolo(jaw, width, height, ctx);
     if (!fit) return 'review';
     const {x, y, w, h, cx, chin, span} = fit;
     if (!force && looksUniform(ctx, cx, chin, span)) return 'existing';
@@ -74,52 +108,14 @@ export async function applyUniform(ctx, sample, box, ratio, crop, force) {
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, height);
-    const highest = Math.floor(chin - span * 0.18);
+    const highest = Math.floor(chin - span * 0.15);
     ctx.lineTo(0, highest);
     for (const p of jaw) ctx.lineTo(p.x, Math.max(highest, p.y + span * 0.045));
     ctx.lineTo(width, highest);
     ctx.lineTo(width, height);
     ctx.closePath();
     ctx.clip();
-    // Fit the opening independently of the shoulders. The button strip
-    // should keep its proportions even on narrower necks.
-    const neck = Math.min(w * 0.4, span * 0.96);
-    const sw = shirt.naturalWidth, sh = shirt.naturalHeight;
-    const side = (w - neck) / 2;
-    const buttons = Math.min(h * 0.16, neck * 0.3);
-    const collar = (neck - buttons) / 2;
-    const strip = (start, end, offset, length) => ctx.drawImage(shirt,
-        start * sw, 0, (end - start) * sw, sh, offset, y, length + 1, h);
-    // Dark fabric on the underside of the folded collar.
-    ctx.fillStyle = '#0e2824';
-    const tip = y + h * 0.38;
-    ctx.beginPath();
-    ctx.moveTo(cx - neck * 0.27, tip - collar * 0.82);
-    ctx.lineTo(cx, tip - collar * 0.32);
-    ctx.lineTo(cx + neck * 0.27, tip - collar * 0.82);
-    ctx.lineTo(cx, tip + collar);
-    ctx.fill();
-    for (const sign of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + sign * neck * 0.44, chin + span * 0.12);
-        ctx.lineTo(cx + sign * neck * 0.29, chin - span * 0.17);
-        ctx.lineTo(cx + sign * neck * 0.24, chin + span * 0.27);
-        ctx.fill();
-    }
-    strip(0, 0.3, x, side);
-    strip(0.3, 0.46, x + side, collar);
-    strip(0.46, 0.54, cx - buttons / 2, buttons);
-    strip(0.54, 0.7, cx + buttons / 2, collar);
-    strip(0.7, 1, x + side + neck, side);
-    // Keep the original full-colour artwork legible against the red fabric.
-    const size = w * 0.105;
-    const left = Math.min(x + w * 0.61, width - size * 1.2);
-    const top = Math.min(y + h * 0.47, height - size * 1.2);
-    ctx.beginPath();
-    ctx.arc(left + size / 2, top + size / 2, size * 0.59, 0, 2 * Math.PI);
-    ctx.fillStyle = '#fffdf6';
-    ctx.fill();
-    ctx.drawImage(logo, left, top, size, size);
+    ctx.drawImage(shirt, x, y, w, h);
     ctx.restore();
     return 'added';
 }
