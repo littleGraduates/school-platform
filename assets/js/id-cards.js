@@ -12,6 +12,9 @@
     const kinds = [...document.querySelectorAll('[data-kind-filter]')];
     const enhanceButtons = document.querySelectorAll('[data-enhance]');
     const restoreButtons = document.querySelectorAll('[data-restore]');
+    const enhanceAll = byId('enhance-all');
+    const restoreAll = byId('restore-all');
+    const stopButtons = document.querySelectorAll('[data-stop]');
     const items = [...document.querySelectorAll('.id-item')].map(el => ({
         el, pick: el.querySelector('.id-pick'), stock: el.querySelector('.id-stock'),
         original: el.querySelector('.id-source img'), portrait: el.querySelector('.id-photo'),
@@ -20,6 +23,7 @@
         classes: JSON.parse(el.dataset.classes), url: null, review: ''
     }));
     let active = null, busy = false, kind = 'all';
+    let stopRequested = false;
     const selected = () => items.filter(item => item.pick.checked);
     const available = item => item.original && !item.original.hidden;
     const plural = count => count === 1 ? 'card' : 'cards';
@@ -103,6 +107,8 @@
         print.disabled = busy || !batch.some(available);
         print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
         byId('batch-actions').hidden = !batch.length;
+        enhanceAll.disabled = busy || !items.some(available);
+        restoreAll.hidden = busy || !items.some(item => item.url || item.review);
         for (const btn of enhanceButtons) btn.disabled = busy || !batch.some(available);
         for (const btn of restoreButtons) {
             btn.hidden = !batch.some(item => item.url || item.review);
@@ -211,20 +217,33 @@
         update();
     }));
 
-    async function enhance() {
+    restoreAll.addEventListener('click', () => {
+        items.forEach(item => { if (item.url || item.review) setPortrait(item, null); });
+        notice('All cards now use their original photos.');
+        update();
+    });
+    stopButtons.forEach(btn => btn.addEventListener('click', () => {
+        stopRequested = true;
+        notice('Stopping after the current photo…');
+    }));
+
+    async function enhance(batch) {
         if (busy) return;
-        const batch = selected();
         let done = 0, skipped = 0, review = 0;
         busy = true;
+        stopRequested = false;
+        stopButtons.forEach(btn => btn.hidden = false);
         update();
         notice('Loading the on-device AI model…');
         try {
-            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js');
+            const { prepareDetector, enhancePortrait } = await import('./id-portrait.js?v=2');
             const detect = await prepareDetector();
             for (const [index, item] of batch.entries()) {
+                if (stopRequested) break;
                 if (!available(item)) { skipped++; continue; }
                 notice('Enhancing ' + (index + 1) + ' of ' + batch.length + '…');
                 await new Promise(resolve => requestAnimationFrame(resolve));
+                if (stopRequested) break;
                 try {
                     // Always work from the database original, even on a second pass.
                     item.original.loading = 'eager';
@@ -241,16 +260,18 @@
                     review++;
                 }
             }
-            notice([done + ' enhanced', review && review + ' to review (originals kept)',
+            notice([stopRequested && 'Stopped', done + ' enhanced', review && review + ' to review (originals kept)',
                 skipped && skipped + (skipped === 1 ? ' missing photo' : ' missing photos')].filter(Boolean).join(' · '));
         } catch {
             notice('The AI model could not load. Check your connection and try again. Your photos are unchanged.');
         } finally {
+            stopButtons.forEach(btn => btn.hidden = true);
             busy = false;
             update();
         }
     }
-    enhanceButtons.forEach(btn => btn.addEventListener('click', enhance));
+    enhanceButtons.forEach(btn => btn.addEventListener('click', () => enhance(selected())));
+    enhanceAll.addEventListener('click', () => enhance(items));
 
     // Compose only the chosen cards, including any hidden by the current filter.
     // Separate ten-card sheets prevent grid pagination from splitting a card.
@@ -323,4 +344,10 @@
     });
     window.addEventListener('afterprint', () => sheets.replaceChildren());
     update();
+    // An explicit shortcut can start an all-card preview. Consume it once
+    // so a refresh never restarts a stopped or restored session.
+    if (location.hash === '#enhance-all') {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        enhanceAll.click();
+    }
 })();

@@ -43,6 +43,9 @@
 .id-link { text-decoration: underline; text-underline-offset: .22em; padding: 0 3px; }
 .id-actions .id-enhance { border-color: #d3dce7; color: #163f65; background: #eef6fe; }
 .id-actions .id-enhance:hover { background: #ddecff; }
+.id-progress { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.id-progress p { flex: 1 1 210px; }
+.id-progress .id-link { font-size: 14px; }
 .id-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 306px), 1fr)); }
 .id-item { min-width: 0; padding: 10px 10px 0; background: white; border: 1px solid var(--line); border-radius: 18px; }
 .id-item.is-picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -122,6 +125,7 @@
     html.lg-workspace .id-batch { top: 0; }
 }
 @media screen and (max-width: 700px) {
+    #id-enhance-all { flex-basis: 100%; }
     .id-head h1 { font-size: 26px; }
     .id-head { margin-bottom: 15px; gap: 15px; }
     .id-head .id-actions, .id-kinds, .id-search { width: 100%; flex-basis: 100%; }
