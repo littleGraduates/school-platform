@@ -6,6 +6,8 @@
     const print = byId('print');
     const search = byId('search');
     const group = byId('class');
+    const branch = byId('branch');
+    const assign = byId('assign');
     const year = byId('year');
     const photos = byId('photos');
     const sync = byId('sync');
@@ -56,7 +58,7 @@
     // Group measurements by size to avoid a layout pass for every student.
     function fitCards(cards) {
         const headings = cards.map(card => card.querySelector('.id-brand strong'));
-        const details = cards.flatMap(card => [...card.querySelectorAll('.id-details, .id-emergency')]);
+        const details = cards.flatMap(card => [...card.querySelectorAll('.id-details, .id-emergency, .id-location')]);
         for (const el of [...headings, ...details]) el.style.fontSize = '';
         const widths = headings.map(el => el.clientWidth / el.scrollWidth);
         headings.forEach((el, i) => {
@@ -119,6 +121,7 @@
         for (const item of items) {
             const status = available(item) ? 'ready' : 'missing';
             const show = (kind === 'all' || item.el.dataset.kind === kind)
+                && (!branch.value || item.el.dataset.branch === branch.value)
                 && (!group.value || item.classes.includes(group.value))
                 && (!year?.value || item.el.dataset.year === year.value)
                 && (!photos.value || photos.value === status || (photos.value === 'enhanced' && item.url)
@@ -146,6 +149,7 @@
         byId('clear').hidden = !batch.length;
         byId('clear').disabled = byId('new').disabled = busy;
         if (sync) sync.querySelector('button').disabled = busy;
+        if (assign) assign.querySelector('button').disabled = busy || !batch.length;
         print.disabled = busy || !batch.some(available);
         print.querySelector('span').textContent = batch.length ? 'Print selected (' + batch.length + ')' : 'Print selected';
         byId('batch-actions').hidden = !batch.length;
@@ -242,6 +246,24 @@
         update();
     }
 
+    byId('manage').addEventListener('click', event => {
+        if (busy || (items.some(item => item.pending) && !confirm('Leave this page and discard unsaved previews?'))) event.preventDefault();
+    });
+    assign?.addEventListener('submit', event => {
+        const batch = selected();
+        const hidden = batch.filter(item => item.el.hidden).length;
+        const target = assign.elements.branch_id.selectedOptions[0].textContent;
+        const message = 'Assign ' + batch.length + ' ' + plural(batch.length) + ' to ' + target + '?'
+            + (hidden ? ' This includes ' + hidden + ' hidden by filters.' : '')
+            + (items.some(item => item.pending) ? ' Unsaved previews will be lost.' : '')
+            + ' Permanent IDs and saved photos will stay the same.';
+        if (busy || !batch.length || !confirm(message)) {
+            event.preventDefault();
+            return;
+        }
+        assign.elements.people.value = JSON.stringify(batch.map(item => item.el.dataset.key));
+        assign.querySelector('button').disabled = true;
+    });
     sync?.addEventListener('submit', event => {
         const message = 'Update all ' + sync.dataset.count + ' pending profiles with original survey photos, including hidden cards? '
             + 'Previous files will be kept. This reloads the page and clears temporary AI edits and selections.';
@@ -291,10 +313,10 @@
         if (year) year.hidden = kind === 'teacher';
         update();
     }));
-    [search, group, year, photos].filter(Boolean).forEach(el => el.addEventListener('input', update));
+    [search, branch, group, year, photos].filter(Boolean).forEach(el => el.addEventListener('input', update));
     function resetFilters() {
         kind = 'all';
-        search.value = group.value = photos.value = '';
+        search.value = branch.value = group.value = photos.value = '';
         if (year) { year.value = ''; year.hidden = false; }
         update();
     }

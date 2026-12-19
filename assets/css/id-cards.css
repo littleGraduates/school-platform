@@ -28,7 +28,7 @@
 .id-source img { flex-shrink: 0; }
 .id-head h1 { margin: 0 0 4px; font: 800 30px/1.15 'School Nunito', sans-serif; letter-spacing: -.04em; }
 .id-head p, .id-description, .id-instructions, #id-count { margin: 0; color: var(--muted); font-size: 14px; }
-.id-studio button, #id-dialog button, .id-tools :is(select,input) { font-family: 'School Nunito', sans-serif; }
+.id-studio button, #id-dialog button, .id-tools :is(select,input), #id-assign select { font-family: 'School Nunito', sans-serif; }
 .id-actions .btn { min-height: 44px; font-size: 14px; gap: 8px; }
 .id-studio button, #id-dialog button, .id-studio label { cursor: pointer; }
 .page-id-cards button:disabled { cursor: not-allowed; opacity: .56; }
@@ -40,13 +40,16 @@
 .id-kinds button span { margin-left: 3px; font-size: .85em; color: var(--muted); }
 .id-search { position: relative; flex: 1 1 185px; min-width: 0; }
 .id-search svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--muted); }
-.id-tools :is(select,input) { min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; background: white; color: var(--ink); font-size: 14px; }
+.id-tools :is(select,input), #id-assign select { min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; background: white; color: var(--ink); font-size: 14px; }
 .id-tools select { flex: 0 1 auto; width: auto; max-width: 190px; }
 .id-tools input { width: 100%; padding-left: 40px; }
 .id-batch { position: sticky; top: 0; z-index: 4; background: var(--bg); min-height: 76px; gap: 6px 16px; padding: 10px 2px; }
 .id-batch label, .id-select { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 750; min-height: 44px; }
 .id-studio input[type=checkbox] { width: 19px; height: 19px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .id-batch .id-actions { margin-left: auto; }
+#id-assign { display: flex; gap: 6px; max-width: 100%; }
+#id-assign select { width: auto; min-width: 0; max-width: 180px; }
+#id-assign button { flex: none; }
 .id-link { text-decoration: underline; text-underline-offset: .22em; padding: 0 3px; }
 .id-actions .id-enhance { border-color: #d3dce7; color: #163f65; background: #eef6fe; }
 .id-actions .id-enhance:hover { background: #ddecff; }
@@ -110,23 +113,25 @@
     --tint: #fce8f0;
 }
 .id-stock.id-teacher { --identity: #09615e; --tint: #dff4ef; background: linear-gradient(#fff, #f1fbfa 38%, #fff 61%); }
-.id-brand { position: absolute; inset: 1.2% 5% auto; height: 15%; display: flex; align-items: center; gap: 2.6cqw; text-align: left; }
+.id-brand { position: absolute; inset: 0.5% 5% auto; height: 20%; display: flex; align-items: center; gap: 2.6cqw; text-align: left; }
 .id-crest { position: relative; display: block; overflow: hidden; width: 20cqw; height: 18cqw; flex-shrink: 0; }
 .id-crest img {
     position: absolute; left: -10%; top: -5%; width: 120%; max-width: none;
     clip-path: polygon(0 0, 100% 0, 100% 75%, 63% 75%, 63% 63%, 43% 63%, 43% 75%, 0 75%);
 }
-.id-brand > span:last-child { min-width: 0; }
+.id-brand > span:last-child { flex: 1; min-width: 0; }
+.id-location { display: flex; align-items: safe center; height: 10.5cqw; font-size: 1cqw; }
+.id-location > span { color: #09615e; font-size: 5.6em; line-height: 1.05; font-weight: 850; overflow-wrap: anywhere; }
 .id-brand strong { display: block; font: 800 8.4cqw/1 'LG Baloo', 'School Nunito', sans-serif; letter-spacing: -.035em; color: #a61150; white-space: nowrap; }
 .id-office { display: flex; align-items: center; gap: 1.5cqw; white-space: nowrap; font-size: 5.1cqw; line-height: 1.25; font-weight: 850; }
 .id-office svg { width: 4.7cqw; height: 4.7cqw; color: #08776d; }
 .id-confetti { position: absolute; top: 17%; left: 0; width: 100%; }
-.id-portrait { position: absolute; top: 17%; left: 28%; width: 44%; aspect-ratio: 4/5; border-radius: 5cqw; background: #ebeff2; overflow: hidden; box-shadow: 0 0 0 1cqw white, 0 0 0 1.6cqw var(--tint); }
+.id-portrait { position: absolute; top: 21.8%; left: 29.5%; width: 41%; aspect-ratio: 4/5; border-radius: 5cqw; background: #ebeff2; overflow: hidden; box-shadow: 0 0 0 1cqw white, 0 0 0 1.6cqw var(--tint); }
 .id-photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 36%; }
 .id-placeholder { display: flex; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 2cqw; color: #53667a; font-size: 4.8cqw; }
 .id-placeholder svg { width: 14cqw; height: 14cqw; }
-.id-role { position: absolute; left: 50%; transform: translateX(-50%); top: 48.2%; line-height: 1; padding: 1.8cqw 5.3cqw; border-radius: 20cqw; color: white; background: var(--identity); font-size: 4.5cqw; font-weight: 950; letter-spacing: .14em; text-transform: uppercase; }
-.id-details, .id-emergency { position: absolute; inset: 54% 4% auto; height: 13.8%; display: flex; flex-direction: column; font-size: 1cqw; justify-content: safe center; }
+.id-role { position: absolute; left: 50%; transform: translateX(-50%); top: 49.3%; line-height: 1; padding: 1.8cqw 5.3cqw; border-radius: 20cqw; color: white; background: var(--identity); font-size: 4.5cqw; font-weight: 950; letter-spacing: .14em; text-transform: uppercase; }
+.id-details, .id-emergency { position: absolute; inset: 55% 4% auto; height: 12.8%; display: flex; flex-direction: column; font-size: 1cqw; justify-content: safe center; }
 .id-details > *, .id-emergency > * { flex-shrink: 0; }
 .id-name { display: block; color: #102c49; font: 900 8.1em/1.07 'School Nunito', sans-serif; letter-spacing: -.028em; overflow-wrap: anywhere; }
 .id-class-line { display: block; color: #334f69; margin-top: .22em; font-weight: 750; font-size: 5.6em; line-height: 1.15; overflow-wrap: anywhere; }
@@ -162,6 +167,8 @@
     .id-batch { gap: 2px 12px; padding-block: 8px; }
     .id-batch label, .id-batch .id-link, #id-count { font-size: 13px; }
     .id-batch .id-actions { justify-content: space-between; }
+    #id-assign { width: 100%; }
+    #id-assign select { flex: 1; max-width: none; font-size: 16px; }
     .id-grid { gap: 14px; }
     #id-dialog { padding: 14px; }
 }

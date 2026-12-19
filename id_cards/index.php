@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/id_cards.php';
+require_once __DIR__ . '/../includes/id_card_branches.php';
 require_once __DIR__ . '/../includes/id_portraits.php';
 
 $user = require_admin();
@@ -31,8 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $cards = id_card_print_roster(db(), $user);
 $school = app_name();
-// Same public school office line as the visit-booking page.
-$office = '+91 95624 40111';
+$branches = id_card_branches(db());
+$assignments = db()->query('SELECT person_key, branch_id FROM id_card_branch_assignments')->fetchAll(PDO::FETCH_KEY_PAIR);
 $classes = $years = [];
 $counts = ['student' => 0, 'teacher' => 0];
 $fromSurvey = $counts;
@@ -62,6 +63,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
     <header class="id-head">
         <div><h1>ID cards</h1><p>Student and teacher photo IDs · Portrait · 53.98 × 85.60 mm</p></div>
         <div class="id-actions">
+            <a href="/id_cards/branches.php" class="btn" id="id-manage">Manage branches</a>
             <?php id_card_enhance_button(true); ?>
             <button class="btn" type="button" id="id-new">New session</button>
             <button class="btn btn-primary" type="button" id="id-print" disabled>
@@ -98,6 +100,12 @@ function id_card_enhance_button(bool $all = false): void { ?>
             <?php endforeach; ?>
         </div>
         <label class="id-search"><?= $navIcon('search') ?><input id="id-search" type="search" autocomplete="off" placeholder="Search by name or ID" aria-label="Search by name or ID"></label>
+        <select id="id-branch" aria-label="Branch">
+            <option value="">All branches</option>
+            <?php foreach ($branches as $id => $branch): ?>
+                <option value="<?= $id ?>"><?= e($branch['name']) ?></option>
+            <?php endforeach; ?>
+        </select>
         <select id="id-class" aria-label="Class">
             <option value="">All classes</option>
             <?php foreach ($classes as $class): ?><option><?= e($class) ?></option><?php endforeach; ?>
@@ -127,6 +135,20 @@ function id_card_enhance_button(bool $all = false): void { ?>
         <span id="id-count" aria-live="polite"></span>
         <button type="button" id="id-clear" class="id-link" hidden>Clear selection</button>
         <div class="id-actions" id="id-batch-actions" hidden>
+            <?php if (count($branches) > 1): ?>
+                <form id="id-assign" method="post" action="/id_cards/branches.php">
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="op" value="assign">
+                    <input type="hidden" name="people">
+                    <select name="branch_id" aria-label="New branch" required>
+                        <option value="">Choose branch</option>
+                        <?php foreach ($branches as $id => $branch): ?>
+                            <option value="<?= $id ?>"><?= e($branch['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="btn" type="submit">Assign branch</button>
+                </form>
+            <?php endif; ?>
             <button type="button" data-restore class="id-link" hidden>Restore originals</button>
             <?php id_card_enhance_button(); ?>
         </div>
@@ -149,8 +171,11 @@ function id_card_enhance_button(bool $all = false): void { ?>
             $parent = $card['parent_phone'];
             $shared = in_array($parent, $card['phones'], true);
             $otherPhones = array_diff($card['phones'], [$parent]);
+            $person = id_survey_person($card);
+            $branch = $branches[$assignments[$person] ?? ID_CARD_HOME_BRANCH];
         ?>
         <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>"
+            data-branch="<?= (int)$branch['id'] ?>" data-key="<?= e($person) ?>"
             data-admission="<?= $role === 'Student' ? e($card['number']) : '' ?>" data-contact-missing="<?= (int)$card['missing_contact'] ?>"
             data-person="<?= (int)$card['id'] ?>" data-fingerprint="<?= e(id_portrait_source($card)) ?>" data-saved="<?= e($saved) ?>"
             data-source="<?= $card['survey_id'] ? 'survey' : 'profile' ?>" data-label="<?= e($source) ?>"
@@ -160,7 +185,14 @@ function id_card_enhance_button(bool $all = false): void { ?>
                 <span class="id-stock id-<?= $card['kind'] ?>">
                     <span class="id-brand">
                         <span class="id-crest"><img src="/assets/img/logo.png" alt=""></span>
-                        <span><strong><?= e($school) ?></strong><small class="id-office"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.4 15.4 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.16.38 2.4.58 3.6.58.55 0 1 .45 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.46a1 1 0 0 1 1 1c0 1.2.2 2.44.58 3.6a1 1 0 0 1-.24 1Z"/></svg>School <?= e($office) ?></small></span>
+                        <span>
+                            <strong><?= e($school) ?></strong>
+                            <span class="id-location"><span><?= e($branch['name']) ?></span></span>
+                            <small class="id-office">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.4 15.4 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.16.38 2.4.58 3.6.58.55 0 1 .45 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.46a1 1 0 0 1 1 1c0 1.2.2 2.44.58 3.6a1 1 0 0 1-.24 1Z"/></svg>
+                                <?= e($branch['phone']) ?>
+                            </small>
+                        </span>
                     </span>
                     <svg class="id-confetti" viewBox="0 0 300 160" aria-hidden="true">
                         <g fill="none" stroke-linecap="round" stroke-width="5">

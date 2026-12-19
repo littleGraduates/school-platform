@@ -300,6 +300,13 @@ require __DIR__ . '/includes/header.php';
         </a>
     </li>
     <li>
+        <a class="admin-tile tile-nav" href="/id_cards/branches.php">
+            <span class="tile-label">ID cards</span>
+            <span class="tile-value">Branches</span>
+            <span class="tile-sub">Branch names &amp; phones</span>
+        </a>
+    </li>
+    <li>
         <a class="admin-tile tile-nav" href="#app-settings">
             <span class="tile-label">App settings</span>
             <span class="tile-value">Configure</span>

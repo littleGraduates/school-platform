@@ -82,3 +82,32 @@ card_check($print[3]['parent_phone'] === '' && $print[3]['contact'] === 'Test Co
 card_check(id_card_phones('90000-00001 / +91 9000000001; unknown') === ['+91 90000 00001'],
     'Remove duplicates and invalid contact text');
 card_check(id_card_roster($pdo, ['role' => 'admin']) === $numeric, 'Keep private contacts out of the photo roster');
+
+require_once __DIR__ . '/../includes/id_card_branches.php';
+card_check(id_card_branch_details('  Kaloor, Kochi ', '95624 40111') === ['Kaloor, Kochi', '+91 95624 40111']
+    && id_card_branch_details('Centre', '0484-234-5678')[1] === '04842345678',
+    'Normalize branch names, Indian mobile numbers and landlines');
+foreach ([['', '9000000001'], [str_repeat('a', 33), '9000000001'], ['Campus', '+91 123456'],
+    ['Campus', '9000000001 / 9000000002'], ['Campus', '']] as [$name, $phone]) {
+    try {
+        id_card_branch_details($name, $phone);
+        throw new RuntimeException('Accepted invalid branch details');
+    } catch (InvalidArgumentException $expected) {}
+}
+$pdo->exec("CREATE TABLE id_card_branches (id INT PRIMARY KEY, name TEXT, phone TEXT);
+    INSERT INTO id_card_branches VALUES (1, 'Home', '9000000001'), (2, 'West', '9000000002');");
+$branches = id_card_branches($pdo);
+card_check($branches[ID_CARD_HOME_BRANCH]['name'] === 'Home' && $branches[2]['phone'] === '9000000002',
+    'Use stable branch keys regardless of display order');
+foreach ([['teacher', 2, ['student_1']], ['admin', 999, ['student_1']], ['admin', 1, []],
+    ['admin', 1, ['student_1', 'student_5']], ['admin', 1, ['staff_4']], ['admin', 1, ['staff_1', 'staff_1']]] as [$role, $id, $people]) {
+    try {
+        id_card_assign_branch($pdo, ['role' => $role], $id, $people);
+        throw new RuntimeException('Accepted invalid branch transfer');
+    } catch (InvalidArgumentException $expected) {}
+}
+foreach ([$print[0], $print[3]] as $card) {
+    $before = $card['code'];
+    $card['branch_id'] = 2;
+    card_check(id_card_code($card) === $before, 'Branch transfers keep the permanent ' . $card['kind'] . ' ID');
+}
