@@ -29,8 +29,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     redirect('/id_cards/index.php');
 }
-$cards = id_card_roster(db(), $user);
+$cards = id_card_print_roster(db(), $user);
 $school = app_name();
+// Same public school office line as the visit-booking page.
+$office = '+91 95624 40111';
 $classes = $years = [];
 $counts = ['student' => 0, 'teacher' => 0];
 $fromSurvey = $counts;
@@ -58,7 +60,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
 <?php } ?>
 <section class="id-studio" aria-label="ID card session" data-csrf="<?= e(csrf_token()) ?>">
     <header class="id-head">
-        <div><h1>ID cards</h1><p>Student and teacher photo IDs · 85.60 × 53.98 mm</p></div>
+        <div><h1>ID cards</h1><p>Student and teacher photo IDs · Portrait · 53.98 × 85.60 mm</p></div>
         <div class="id-actions">
             <?php id_card_enhance_button(true); ?>
             <button class="btn" type="button" id="id-new">New session</button>
@@ -106,14 +108,15 @@ function id_card_enhance_button(bool $all = false): void { ?>
                 <?php foreach ($years as $year): ?><option><?= e($year) ?></option><?php endforeach; ?>
             </select>
         <?php endif; ?>
-        <select id="id-photos" aria-label="Photo status">
-            <option value="">All photos</option><option value="ready">With photo</option>
+        <select id="id-photos" aria-label="Photo or contact status">
+            <option value="">All cards</option><option value="ready">With photo</option>
             <option value="missing">Missing photo</option><option value="enhanced">Enhanced</option>
             <option value="saved">Saved ID photos</option>
             <option value="unsaved">Unsaved previews</option>
             <option value="review">To review</option>
             <option value="uniform">Polo added</option>
             <option value="fit">Check uniform fit</option>
+            <option value="contact">Missing contact details</option>
             <option value="survey">Survey photos</option>
             <option value="profile">Profile photos</option>
             <option value="pending">Profile updates</option>
@@ -143,32 +146,64 @@ function id_card_enhance_button(bool $all = false): void { ?>
             $fallbackLabel = $card['kind'] === 'student' ? 'Admission photo' : 'Staff photo';
             $source = $card['survey_id'] ? 'Survey photo' : $fallbackLabel;
             $classText = implode(' · ', $card['classes']);
+            $parent = $card['parent_phone'];
+            $shared = in_array($parent, $card['phones'], true);
+            $otherPhones = array_diff($card['phones'], [$parent]);
         ?>
         <article class="id-item" data-kind="<?= $card['kind'] ?>" data-classes="<?= e(json_encode($card['classes'], JSON_THROW_ON_ERROR)) ?>" data-year="<?= e($card['year']) ?>"
+            data-admission="<?= $role === 'Student' ? e($card['number']) : '' ?>" data-contact-missing="<?= (int)$card['missing_contact'] ?>"
             data-person="<?= (int)$card['id'] ?>" data-fingerprint="<?= e(id_portrait_source($card)) ?>" data-saved="<?= e($saved) ?>"
             data-source="<?= $card['survey_id'] ? 'survey' : 'profile' ?>" data-label="<?= e($source) ?>"
             data-fallback="<?= $card['survey_id'] ? e($card['fallback']) : '' ?>" data-profile-label="<?= e($fallbackLabel) ?>"
             data-pending="<?= (int)$card['pending'] ?>" data-review="<?= (int)$card['review_upload'] ?>">
-            <button type="button" class="id-preview" aria-label="Preview <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>" aria-haspopup="dialog">
+            <button type="button" class="id-preview" aria-label="Preview <?= e($name) ?>, <?= $role ?> ID <?= e($card['code']) ?>" aria-haspopup="dialog">
                 <span class="id-stock id-<?= $card['kind'] ?>">
                     <span class="id-brand">
                         <span class="id-crest"><img src="/assets/img/logo.png" alt=""></span>
-                        <span><strong><?= e($school) ?></strong><small>Early Learning Centre</small></span>
+                        <span><strong><?= e($school) ?></strong><small class="id-office"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.4 15.4 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.16.38 2.4.58 3.6.58.55 0 1 .45 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.46a1 1 0 0 1 1 1c0 1.2.2 2.44.58 3.6a1 1 0 0 1-.24 1Z"/></svg>School <?= e($office) ?></small></span>
                     </span>
-                    <span class="id-role"><?= $role ?></span>
+                    <svg class="id-confetti" viewBox="0 0 300 160" aria-hidden="true">
+                        <g fill="none" stroke-linecap="round" stroke-width="5">
+                            <path d="M0 108 Q16 136 42 111 Q59 97 48 89 Q36 81 33 100 Q29 128 70 148" stroke="#d6eaae"/>
+                            <path d="M254 22 Q241 56 261 54 T281 32 T300 39" stroke="#b1e3e9"/>
+                            <path d="M59 31 l5 10 M56 40 l11 -6" stroke="#efb548"/>
+                            <path d="M252 109 l12 2 M259 104 l-2 12" stroke="#e89eb8"/>
+                        </g>
+                        <circle cx="23" cy="57" r="5" fill="#7acacb"/>
+                        <circle cx="277" cy="87" r="3.5" fill="#a0c952"/>
+                        <circle cx="239" cy="141" r="4" fill="#ffc866"/>
+                    </svg>
                     <span class="id-portrait">
                         <?php if ($photo): ?><img class="id-photo" loading="lazy" src="<?= e($saved ?: $photo) ?>" alt=""><?php endif; ?>
                         <span class="id-placeholder" <?= $photo ? 'hidden' : '' ?>><?= $navIcon('person') ?>No photo</span>
                     </span>
+                    <span class="id-role"><?= $role ?></span>
                     <span class="id-details">
                         <strong class="id-name"><?= e($name) ?></strong>
-                        <span class="id-class-line" title="<?= e($classText) ?>"><?= e(mb_strlen($classText) > 48 && count($card['classes']) > 1
-                            ? count($card['classes']) . ' assigned classes'
-                            : ($classText ?: ($role === 'Teacher' ? 'Teaching staff' : ''))) ?></span>
-                        <span class="id-fields">
-                            <span><small><?= e($card['label']) ?></small><b class="id-number"><?= e($card['number']) ?></b></span>
-                            <?php if ($card['year'] !== ''): ?><span><small>School year</small><b><?= e($card['year']) ?></b></span><?php endif; ?>
-                        </span>
+                        <span class="id-class-line" title="<?= e($classText) ?>"><?= e(implode(' · ', array_filter([
+                            mb_strlen($classText) > 32 && count($card['classes']) > 1
+                                ? count($card['classes']) . ' assigned classes'
+                                : ($classText ?: ($role === 'Teacher' ? 'Teaching staff' : '')),
+                            $card['year']
+                        ], 'strlen'))) ?></span>
+                    </span>
+                    <span class="id-fields">
+                        <small><?= $role === 'Student' ? 'Student ID' : 'Staff ID' ?></small>
+                        <b class="id-number"><?= e($card['code']) ?></b>
+                    </span>
+                    <span class="id-emergency">
+                        <?php if ($parent): ?>
+                            <span class="id-contact-row"><span><?= $shared ? 'Parent & emergency' : 'Parent' ?></span><b dir="ltr"><?= e($parent) ?></b></span>
+                        <?php endif; ?>
+                        <?php if ($role === 'Teacher' && $otherPhones && $card['contact'] !== ''): ?>
+                            <span class="id-contact-row"><span>Contact</span><strong class="id-contact-name"><?= e($card['contact']) ?></strong></span>
+                        <?php endif; ?>
+                        <?php foreach ($otherPhones as $phone): ?>
+                            <span class="id-contact-row"><span>Emergency</span><b dir="ltr"><?= e($phone) ?></b></span>
+                        <?php endforeach; ?>
+                        <?php if (!$parent && !$otherPhones): ?>
+                            <span class="id-contact-note">In an emergency, call the school number above.</span>
+                        <?php endif; ?>
                     </span>
                     <svg class="id-ribbon" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true">
                         <path d="M0 5Q50 0 112 18T230 18V30H0Z" fill="#9ac950"/>
@@ -178,6 +213,10 @@ function id_card_enhance_button(bool $all = false): void { ?>
                     </svg>
                 </span>
             </button>
+            <?php if ($card['missing_contact']): ?>
+                <a class="id-contact-fix" href="<?= e($card['profile']) ?>">Add <?= $role === 'Student' && !$parent
+                    ? ($card['phones'] ? 'parent phone' : 'parent and emergency phones') : 'emergency phone' ?></a>
+            <?php endif; ?>
             <div class="id-caption">
                 <div class="id-source">
                     <?php if ($photo): ?><img loading="lazy" src="<?= e($photo) ?>" alt="Original photo of <?= e($name) ?>"><?php endif; ?>
@@ -185,13 +224,13 @@ function id_card_enhance_button(bool $all = false): void { ?>
                     <?php if ($card['review_upload']): ?><a class="id-check" href="/surveys/responses.php?id=<?= ID_PHOTO_SURVEY ?>">Review upload</a><?php endif; ?>
                     <a class="id-fix" href="<?= e($card['profile']) ?>" <?= $photo ? 'hidden' : '' ?>><?= $photo ? 'Check photo' : 'Add photo' ?></a>
                 </div>
-                <label class="id-select"><input type="checkbox" class="id-pick" aria-label="Select <?= e($name) ?>, <?= $role ?> ID <?= e($card['number']) ?>">Select</label>
+                <label class="id-select"><input type="checkbox" class="id-pick" aria-label="Select <?= e($name) ?>, <?= $role ?> ID <?= e($card['code']) ?>">Select</label>
             </div>
         </article>
         <?php endforeach; ?>
     </div>
     <div id="id-empty" hidden><h2>No matching cards</h2><p>Try another name, class or photo filter.</p><button type="button" class="btn" id="id-reset">Reset filters</button></div>
-    <p class="id-instructions">Enhance all faces saves ID photos for students and teachers, including hidden cards. Select cards to enhance only those portraits. New source photos take priority. Print on A4 at 100% scale with browser headers and footers off.</p>
+    <p class="id-instructions">Enhance all faces saves ID photos for students and teachers, including hidden cards. Select cards to enhance only those portraits. New source photos take priority. Print up to nine cards per A4 sheet at 100% scale with browser headers and footers off.</p>
 </section>
 <dialog id="id-dialog" aria-labelledby="id-dialog-title">
     <div class="id-dialog-head"><h2 id="id-dialog-title">Card preview</h2><button type="button" class="id-close" aria-label="Close preview" autofocus><?= $navIcon('close') ?></button></div>

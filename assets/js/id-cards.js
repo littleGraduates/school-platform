@@ -36,7 +36,7 @@
         el, pick: el.querySelector('.id-pick'), stock: el.querySelector('.id-stock'),
         original: el.querySelector('.id-source img'), portrait: el.querySelector('.id-photo'),
         name: el.querySelector('.id-name').textContent,
-        number: el.querySelector('.id-number').textContent,
+        number: el.querySelector('.id-number').textContent + ' ' + el.dataset.admission,
         classes: JSON.parse(el.dataset.classes), url: null, review: '',
         saved: el.dataset.saved, pending: null
     }));
@@ -56,20 +56,23 @@
     // Group measurements by size to avoid a layout pass for every student.
     function fitCards(cards) {
         const headings = cards.map(card => card.querySelector('.id-brand strong'));
-        const details = cards.map(card => card.querySelector('.id-details'));
+        const details = cards.flatMap(card => [...card.querySelectorAll('.id-details, .id-emergency')]);
         for (const el of [...headings, ...details]) el.style.fontSize = '';
         const widths = headings.map(el => el.clientWidth / el.scrollWidth);
         headings.forEach((el, i) => {
-            if (widths[i] < 1) el.style.fontSize = Math.max(3.3, 6 * widths[i]) + 'cqw';
+            if (widths[i] < 1) el.style.fontSize = Math.max(5, 8.3 * widths[i]) + 'cqw';
         });
-        const tooTall = el => el.scrollHeight > el.clientHeight + 1;
-        let overflow = details.filter(tooTall);
-        for (const size of [0.9, 0.8, 0.7, 0.62]) {
+        const tooWide = el => el.scrollWidth > el.clientWidth + 1;
+        const exceedsBox = el => el.scrollHeight > el.clientHeight + 1 || tooWide(el);
+        let overflow = details.filter(exceedsBox);
+        for (const size of [0.94, 0.88, 0.82, 0.76, 0.7]) {
             if (!overflow.length) break;
             for (const el of overflow) el.style.fontSize = size + 'cqw';
-            overflow = overflow.filter(tooTall);
+            overflow = overflow.filter(exceedsBox);
         }
-        return [...overflow, ...headings.filter(el => el.scrollWidth > el.clientWidth + 1)];
+        const fixed = cards.flatMap(card => [...card.querySelectorAll('.id-office, .id-fields')]);
+        // The single-line brand font has extra vertical space below its baseline.
+        return [...overflow, ...headings.filter(tooWide), ...fixed.filter(exceedsBox)];
     }
 
     document.fonts.ready.then(() => {
@@ -124,6 +127,7 @@
                     || (photos.value === 'review' && (item.review || checkPolo(item) || item.el.dataset.review === '1'))
                     || (photos.value === 'uniform' && item.uniform === 'added')
                     || (photos.value === 'fit' && checkPolo(item))
+                    || (photos.value === 'contact' && item.el.dataset.contactMissing === '1')
                     || (photos.value === 'pending' && item.el.dataset.pending === '1')
                     || (available(item) && photos.value === item.el.dataset.source))
                 && (item.name + ' ' + item.number).toLocaleLowerCase().includes(query);
@@ -503,13 +507,13 @@
     });
 
     // Compose only the chosen cards, including any hidden by the current filter.
-    // Separate ten-card sheets prevent grid pagination from splitting a card.
+    // Separate nine-card sheets prevent grid pagination from splitting a card.
     const sheets = byId('sheets');
     function compose(batch) {
         sheets.replaceChildren();
         let page;
         batch.forEach((item, index) => {
-            if (index % 10 === 0) {
+            if (index % 9 === 0) {
                 page = document.createElement('div');
                 page.className = 'id-sheet';
                 sheets.append(page);
@@ -539,12 +543,14 @@
             const excluded = batch.length - ready.length;
             const flagged = ready.filter(item => item.review).length;
             const warnings = [];
+            const missingContacts = ready.filter(item => item.el.dataset.contactMissing === '1').length;
+            if (missingContacts) warnings.push('Missing a parent or emergency number on ' + missingContacts + ' ' + plural(missingContacts) + '.');
             if (ready.some(checkPolo)) warnings.push('Some student photos could not be fitted and retain their own clothing.');
             if (ready.some(item => item.uniform === 'added')) warnings.push('Check that each added polo fits below the chin.');
             if (excluded) warnings.push('Skipping ' + excluded + ' ' + plural(excluded) + ' without a usable photo.');
             if (flagged) warnings.push('Check ' + flagged + ' ' + plural(flagged) + ' flagged for review.');
             if (warnings.length && !confirm([...warnings, 'Print ' + ready.length + ' ' + plural(ready.length) + '?'].join('\n'))) {
-                notice('Printing cancelled. Check the missing or flagged photos.');
+                notice('Printing cancelled. Check the selected photos and contact details.');
                 return;
             }
             compose(ready);
@@ -553,7 +559,7 @@
             if (overflow.length) {
                 const name = overflow[0].closest('.id-stock').querySelector('.id-name').textContent;
                 sheets.replaceChildren();
-                notice('Text does not fit on the card for ' + name + '. Review the record or deselect the card before printing.');
+                notice('The name or contact details do not fit on the card for ' + name + '. Review the record or deselect the card before printing.');
                 return;
             }
             notice(ready.length + ' ' + plural(ready.length) + ' prepared for A4. Choose 100% or Actual size.');
