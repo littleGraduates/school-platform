@@ -19,6 +19,7 @@ ob_start();
 try {
     if (!$tool) {
         si_require(!$post);
+        if (isset($rights['message'])) echo '<a class="si-link" href="/lg_si/demo.php" target="_blank" rel="noopener">Open teacher demo · Fictional students ↗</a>';
         if (isset($rights['events'])) si_reminders(si_students($me));
         if (isset($rights['photo']) && ($n=si_missing(si_students($me)))) echo '<p class="note"><a href="?tool=photo">This week · '.$n.' students still need photos →</a></p>';
         echo '<div class="si-cards">';

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/recipients.php';
 const SI_OPENAI_MODEL='gpt-4.1-mini';
 const SI_PROVIDER_ERRORS=['offline','rate','incomplete','authentication','access','quota','connection','provider'];
 const SI_LANG=['English','Malayalam','Manglish'];
@@ -24,7 +25,7 @@ function si_config(string $key): string {
     }
     return trim((string)$value);
 }
-function si_prompt(string $tool,array $in,?array $kid): array {
+function si_prompt(string $tool,array $in,?array $kid,array $selected=[]): array {
     $goals=[
         'message'=>'Write a clear, considerate school message for the chosen audience. Preserve all stated observations.',
         'photo'=>'Write an activity caption based only on supplied observations. Never infer from appearance or assume achievements.',
@@ -41,11 +42,7 @@ function si_prompt(string $tool,array $in,?array $kid): array {
         $v=trim((string)($in[$field]??''));
         si_check(mb_strlen($v)<=($field==='facts'||$field==='draft'?2500:100),'Shorten your notes.');
         $v=preg_replace('/[\w.+-]+@[\w.-]+|\+?\d[\d ()-]{7,}\d|https?:\/\/\S+/iu','[private]',$v);
-        if ($kid) foreach (['first_name','last_name'] as $k) {
-            foreach (preg_split('/\s+/u',trim($kid[$k]),-1,PREG_SPLIT_NO_EMPTY) as $word) {
-                $v=preg_replace('/(?<!\p{L})'.preg_quote($word,'/').'(?!\p{L})/iu','[Child]',$v);
-            }
-        }
+        $v=si_anonymise($v,$selected ?: ($kid?[$kid]:[]));
         $brief[$field]=$v;
     }
     si_check($brief['facts']!=='' && !empty($in['safe']),'Confirm your notes contain no identifying details.');
@@ -53,6 +50,12 @@ function si_prompt(string $tool,array $in,?array $kid): array {
     $rules.=' Preserve the exact requested action, who should do it, quantities, negations and all time references. Do not add requirements. Before replying, check these against the source facts.';
     if ($tool==='message') {
         $rules.=' For a simple reminder, give one short polite sentence. No greeting, sign-off or repetition. Style examples only, never reuse the example facts: Malayalam "നാളെ പുസ്തകം കൊണ്ടുവരാൻ ദയവായി ഓർക്കണേ." Manglish "Naale book konduvaraan marakkalle."';
+    }
+    if (count($selected)>1 && in_array($tool,['message','photo'],true)) {
+        $rules.=' Write one reusable message about a single child. Use the exact placeholder [Child] for the name. Each family gets a separate copy. Never mention other children by name.';
+    }
+    if (($brief['category']??'')==='Appreciation') {
+        $rules.=' Use the warm voice of a preschool teacher. Highlight a specific observable action. Avoid rankings, comparisons, exaggerated praise or invented details.';
     }
     if ($brief['language']==='Manglish') {
         $rules.=' Use natural conversational Malayalam written in Latin letters. Keep English weekday names and written dates exactly as supplied, without shifting the day. Translate relative dates explicitly (tomorrow = naale, today = innu). Distinguish bring (konduvaruka) from buy (vaanguka).';
