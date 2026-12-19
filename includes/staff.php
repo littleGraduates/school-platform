@@ -1207,9 +1207,8 @@ function staff_profile(int $userId): array
         'home_address' => '', 'emergency_contact_name' => '', 'emergency_phone' => '',
         'relative_relation' => '', 'relative_name' => '', 'relative_email' => '', 'relative_phone' => '',
         'highest_qualification' => '', 'previous_employer' => '',
-        // Admin-only (see staff_shift_save) — read here, never written by
-        // staff_profile_save.
-        'work_start' => '', 'work_end' => '',
+        // Admin-only fields. Self-service and public applications cannot write these.
+        'designation' => '', 'work_start' => '', 'work_end' => '',
         '_exists' => false,
     ];
     try {
@@ -1285,6 +1284,18 @@ function staff_profile_save(int $userId, array $in): void
             highest_qualification = VALUES(highest_qualification),
             previous_employer = VALUES(previous_employer)
     ")->execute($params);
+}
+
+/** Separate from staff_profile_save so a self-service update cannot change a printed title. */
+function staff_designation_save(array $actor, int $userId, string $value): void
+{
+    if (!staff_is_admin($actor)) throw new InvalidArgumentException('Only administrators can set designations.');
+    $value = trim($value);
+    if ($value !== '' && (!preg_match('/^[^\p{Cc}]{1,48}$/uD', $value) || !preg_match('/\p{L}/u', $value))) {
+        throw new InvalidArgumentException('Enter a designation of up to 48 characters or leave it blank for Teacher.');
+    }
+    db()->prepare("INSERT INTO staff_profiles (user_id, designation) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE designation = VALUES(designation)")->execute([$userId, $value === '' ? null : $value]);
 }
 
 // ---- Working hours & lateness -------------------------------------------

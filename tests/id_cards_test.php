@@ -66,9 +66,15 @@ $pdo->exec("ALTER TABLE students ADD COLUMN emergency_contact_phone TEXT;
     CREATE TABLE student_parents (id INT, student_id INT, phone TEXT, is_primary INT);
     INSERT INTO student_parents VALUES (1, 1, '9000000008', 0), (2, 1, '9000000001', 1),
         (3, 2, 'N/A', 1), (4, 2, '9000000002', 0), (5, 2, '9000000003', 0);
-    CREATE TABLE staff_profiles (user_id INT, emergency_contact_name TEXT, emergency_phone TEXT);
-    INSERT INTO staff_profiles VALUES (1, 'Test Contact', '+91 +91 90000 00004, 9000000005');");
+    CREATE TABLE staff_profiles (user_id INT, emergency_contact_name TEXT, emergency_phone TEXT, designation TEXT);
+    INSERT INTO staff_profiles VALUES (1, 'Test Contact', '+91 +91 90000 00004, 9000000005', '  Montessori Guide  ');");
 $print = id_card_print_roster($pdo, ['role' => 'admin']);
+card_check($print[3]['subtitle'] === 'Montessori Guide' && $print[3]['classes'] === $numeric[3]['classes']
+    && $print[4]['subtitle'] === 'Teacher' && $print[0]['subtitle'] === 'Kindergarten A · 2026-27',
+    'Print teacher designations without classes, retaining class filters and student class and year');
+$pdo->exec("UPDATE staff_profiles SET designation = ' ' WHERE user_id = 1");
+card_check(id_card_print_roster($pdo, ['role' => 'admin'])[3]['subtitle'] === 'Teacher',
+    'A blank designation on a teacher with assigned classes defaults to Teacher');
 card_check($print[0]['code'] === 'LG-S-0001' && $print[0]['number'] === '0095'
     && $print[3]['code'] === 'LG-T-0001' && id_card_code(['kind' => 'student', 'id' => 12345]) === 'LG-S-12345',
     'Separate stable display IDs from admissions and preserve large roster numbers');

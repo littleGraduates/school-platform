@@ -27,10 +27,22 @@ $isAdmin = staff_is_admin($user);
 $isSelf  = (int)$user['id'] === $id;
 $canEdit = $isAdmin || $isSelf;   // who may upload documents to this record
 
-// Admin-only: generate / revoke the public application-form link.
+// Admin-only profile actions.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
     csrf_check();
     $op = $_POST['op'] ?? '';
+    if ($op === 'save_designation' && $staff['role'] === 'teacher') {
+        try {
+            if (!is_string($_POST['designation'] ?? null)) throw new InvalidArgumentException('Invalid designation.');
+            staff_designation_save($user, $id, $_POST['designation']);
+            flash_set('ok', 'Designation saved. The next ID card will use this title.');
+        } catch (InvalidArgumentException $e) {
+            flash_set('error', $e->getMessage());
+        } catch (PDOException $e) {
+            flash_set('error', 'Could not save the designation. Please try again.');
+        }
+        redirect('/staff/view.php?id=' . $id . '#designation');
+    }
     if ($op === 'staff_generate_form_token') {
         staff_revoke_active_form_tokens($id);
         staff_generate_form_token($id, (int)$user['id']);
@@ -156,6 +168,20 @@ $relRelation = $profile['relative_relation'] !== '' ? (staff_relations()[$profil
 ?>
 <div class="card" id="personal">
     <h3>Personal details</h3>
+    <?php if ($isAdmin && $staff['role'] === 'teacher'): ?>
+        <form method="post" id="designation" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:1rem">
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="op" value="save_designation">
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <div class="field" style="flex:1 1 340px; min-width:0">
+                <label for="designation-input">ID card designation</label>
+                <input id="designation-input" name="designation" maxlength="48" value="<?= e($profile['designation']) ?>"
+                       placeholder="Teacher" aria-describedby="designation-hint">
+                <span id="designation-hint" class="muted small">Leave blank to print Teacher. This does not change account access.</span>
+            </div>
+            <button class="btn" type="submit">Save designation</button>
+        </form>
+    <?php endif; ?>
     <div class="row" style="align-items: flex-start;">
         <div style="flex: 1 1 240px;">
             <h4 class="muted small">Profile</h4>

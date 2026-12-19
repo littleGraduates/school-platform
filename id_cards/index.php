@@ -167,7 +167,6 @@ function id_card_enhance_button(bool $all = false): void { ?>
             $saved = id_portrait_url($card);
             $fallbackLabel = $card['kind'] === 'student' ? 'Admission photo' : 'Staff photo';
             $source = $card['survey_id'] ? 'Survey photo' : $fallbackLabel;
-            $classText = implode(' · ', $card['classes']);
             $parent = $card['parent_phone'];
             $shared = in_array($parent, $card['phones'], true);
             $otherPhones = array_diff($card['phones'], [$parent]);
@@ -209,15 +208,10 @@ function id_card_enhance_button(bool $all = false): void { ?>
                         <?php if ($photo): ?><img class="id-photo" loading="lazy" src="<?= e($saved ?: $photo) ?>" alt=""><?php endif; ?>
                         <span class="id-placeholder" <?= $photo ? 'hidden' : '' ?>><?= $navIcon('person') ?>No photo</span>
                     </span>
-                    <span class="id-role"><?= $role ?></span>
+                    <span class="id-role"><?= $role === 'Teacher' ? 'Staff' : 'Student' ?></span>
                     <span class="id-details">
                         <strong class="id-name"><?= e($name) ?></strong>
-                        <span class="id-class-line" title="<?= e($classText) ?>"><?= e(implode(' · ', array_filter([
-                            mb_strlen($classText) > 32 && count($card['classes']) > 1
-                                ? count($card['classes']) . ' assigned classes'
-                                : ($classText ?: ($role === 'Teacher' ? 'Teaching staff' : '')),
-                            $card['year']
-                        ], 'strlen'))) ?></span>
+                        <span class="id-subtitle"><?= e($card['subtitle']) ?></span>
                     </span>
                     <span class="id-fields">
                         <small><?= $role === 'Student' ? 'Student ID' : 'Staff ID' ?></small>
@@ -253,6 +247,7 @@ function id_card_enhance_button(bool $all = false): void { ?>
                 <div class="id-source">
                     <?php if ($photo): ?><img loading="lazy" src="<?= e($photo) ?>" alt="Original photo of <?= e($name) ?>"><?php endif; ?>
                     <span class="id-source-label" <?= !$photo ? 'hidden' : '' ?>><?= e($source) ?></span>
+                    <?php if ($role === 'Teacher'): ?><a href="<?= e($card['profile']) ?>#designation">Edit designation</a><?php endif; ?>
                     <?php if ($card['review_upload']): ?><a class="id-check" href="/surveys/responses.php?id=<?= ID_PHOTO_SURVEY ?>">Review upload</a><?php endif; ?>
                     <a class="id-fix" href="<?= e($card['profile']) ?>" <?= $photo ? 'hidden' : '' ?>><?= $photo ? 'Check photo' : 'Add photo' ?></a>
                 </div>

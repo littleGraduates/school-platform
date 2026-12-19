@@ -134,8 +134,8 @@
 .id-details, .id-emergency { position: absolute; inset: 55% 4% auto; height: 12.8%; display: flex; flex-direction: column; font-size: 1cqw; justify-content: safe center; }
 .id-details > *, .id-emergency > * { flex-shrink: 0; }
 .id-name { display: block; color: #102c49; font: 900 8.1em/1.07 'School Nunito', sans-serif; letter-spacing: -.028em; overflow-wrap: anywhere; }
-.id-class-line { display: block; color: #334f69; margin-top: .22em; font-weight: 750; font-size: 5.6em; line-height: 1.15; overflow-wrap: anywhere; }
-.id-class-line:empty { display: none; }
+.id-subtitle { display: block; color: #334f69; margin-top: .22em; font-weight: 750; font-size: 5.6em; line-height: 1.15; overflow-wrap: anywhere; }
+.id-subtitle:empty { display: none; }
 .id-fields { position: absolute; inset: 68.3% 5.5% auto; height: 7.4%; display: flex; justify-content: center; align-items: center; gap: 3cqw; background: var(--tint); border-radius: 2.6cqw; color: var(--identity); line-height: 1; white-space: nowrap; }
 .id-fields small { font-size: 4.3cqw; text-transform: uppercase; font-weight: 900; letter-spacing: .055em; }
 .id-fields b { font-size: 6cqw; font-weight: 950; letter-spacing: .025em; }

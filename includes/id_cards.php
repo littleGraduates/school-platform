@@ -111,12 +111,16 @@ function id_card_print_roster(PDO $pdo, array $viewer): array
     $query = $pdo->query("SELECT id, emergency_contact_phone AS phone FROM students
         WHERE COALESCE(is_active, 1) = 1 AND COALESCE(enrollment_status, 'enrolled') = 'enrolled'");
     foreach ($query as $row) $contacts['student'][$row['id']] = $row;
-    $query = $pdo->query("SELECT p.user_id AS id, p.emergency_contact_name AS name, p.emergency_phone AS phone
+    $query = $pdo->query("SELECT p.user_id AS id, p.designation, p.emergency_contact_name AS name, p.emergency_phone AS phone
         FROM staff_profiles p JOIN users u ON p.user_id = u.id WHERE u.role = 'teacher' AND u.active = 1");
     foreach ($query as $row) $contacts['teacher'][$row['id']] = $row;
     foreach ($cards as &$card) {
         $contact = $contacts[$card['kind']][$card['id']] ?? [];
         $card['code'] = id_card_code($card);
+        // Preserve teacher class assignments for admin filters only.
+        $card['subtitle'] = $card['kind'] === 'teacher'
+            ? (trim((string)($contact['designation'] ?? '')) ?: 'Teacher')
+            : implode(' · ', array_filter([...$card['classes'], $card['year']], 'strlen'));
         $card['phones'] = id_card_phones((string)($contact['phone'] ?? ''));
         $card['contact'] = trim((string)($contact['name'] ?? ''));
         $card['parent_phone'] = $card['kind'] === 'student' ? ($parents[$card['id']] ?? '') : '';
