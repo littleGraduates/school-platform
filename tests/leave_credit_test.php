@@ -123,7 +123,14 @@ try {
     exit($failed > 0 ? 1 : 0);
 }
 
-require_once __DIR__ . '/../includes/db.php';
+// Use the connection that was just checked. includes/db.php would open whatever
+// includes/config.php names, and the tables below are dropped and recreated.
+$probe->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+$probe->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+function db(): PDO
+{
+    return $GLOBALS['probe'];
+}
 require_once __DIR__ . '/../includes/functions.php';
 
 $pdo = db();
