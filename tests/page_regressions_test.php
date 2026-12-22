@@ -39,6 +39,12 @@ foreach ($files as $file) {
 }
 regression_check($curly === [], 'no variable name swallows a curly quote: ' . implode(', ', $curly));
 
+// The public fee calculator never loaded the database, so it always showed the
+// built-in fees and ignored the ones the office had set.
+foreach (['fees_calculator.php', 'materials/shared.php'] as $page) {
+    regression_check(str_contains((string)file_get_contents("$root/$page"), "/includes/auth.php'"), "$page loads the settings and the school's timezone");
+}
+
 if (!in_array('--local-db', $argv, true)) { echo "Page regression checks passed\n"; exit; }
 
 require_once $root . '/includes/class_attendance.php';

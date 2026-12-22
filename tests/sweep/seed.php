@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') exit(1);
 require_once __DIR__ . '/../../includes/auth.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 $cfg = app_config()['db'];
 if (!in_array($cfg['host'], ['127.0.0.1', 'localhost'], true) || !preg_match('/(_dev|_test|_sweep)$/', (string)$cfg['name'])) {
@@ -65,12 +66,13 @@ foreach ($ids as $i => $id) {
 $cab = add('transport_cabs', ['name' => 'Cab 1', 'driver_name' => 'Driver', 'capacity' => 8]);
 $route = add('transport_routes', ['name' => 'East', 'cab_id' => $cab, 'direction' => 'both', 'pickup_time' => '08:00:00', 'drop_time' => '15:30:00']);
 $grades = ['Playgroup', 'Nursery', 'LKG', 'UKG'];
+$year = academic_years_in_use()[0] ?? current_academic_year(); // The list opens on this one.
 $children = [];
 for ($i = 0; $i < 16; $i++) {
     $grade = $grades[$i % 4];
     $children[] = $child = add('students', [
         'admission_number' => 'SW' . (100 + $i), 'first_name' => "Child $i", 'last_name' => "O'Test & Co",
-        'dob' => (2021 + $i % 3) . '-05-1' . $i % 9, 'joining_date' => $day('-120 day'), 'grade' => $grade,
+        'dob' => (2021 + $i % 3) . '-05-1' . $i % 9, 'joining_date' => $day('-120 day'), 'grade' => $grade, 'academic_year' => $year,
         'teacher_id' => $grade === 'LKG' ? $people['teacher'] : $people['admin'],
         'enrollment_status' => ['intake_pending', 'withdrawn'][$i - 14] ?? 'enrolled', 'is_active' => $i === 15 ? 0 : 1,
         'transport' => $i % 3 ? 'own' : 'cab',

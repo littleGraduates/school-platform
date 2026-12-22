@@ -32,6 +32,7 @@ jobs:
         with:
           php-version: '8.1'
           extensions: pdo_mysql, pdo_sqlite, gd, zip, mbstring, xmlreader, simplexml
+          coverage: none
           tools: none
       - name: Deployment safety regressions
         run: python3 .github/scripts/test_deployment.py
