@@ -19,7 +19,6 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/crm.php';
 
 header('Content-Type: application/json');
-date_default_timezone_set(app_config()['app']['timezone'] ?? 'UTC');
 
 $secret   = (string) app_setting('wacrm_sso_secret', '');
 $provided = (string) ($_SERVER['HTTP_X_LEAD_SECRET'] ?? '');

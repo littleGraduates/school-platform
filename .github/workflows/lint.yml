@@ -57,12 +57,22 @@ jobs:
           php tests/cofee_sync_test.php
           php tests/fee_service_calendar_test.php
           php tests/fee_insights_test.php
+          php tests/page_regressions_test.php
       - name: Assessment rating round-trip and comment carry-forward
         env:
           ASSESSMENT_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=mtt_test
           ASSESSMENT_TEST_USER: root
           ASSESSMENT_TEST_PASSWORD: test
         run: php tests/assessment_rating_test.php
+
+      - name: Open every page as every kind of user
+        env:
+          SWEEP_DB: lg_sweep
+          SWEEP_DB_USER: root
+          SWEEP_DB_PASSWORD: test
+        run: |
+          mysql -h 127.0.0.1 -u root -ptest -e "CREATE DATABASE lg_sweep CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          bash tests/sweep/run.sh
 
       - name: Materials autosave ordering regression
         run: node tests/materials_autosave_test.cjs

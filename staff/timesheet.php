@@ -125,7 +125,7 @@ require __DIR__ . '/../includes/header.php';
 ?>
 <div class="card timesheet-person" id="u-<?= (int)$person['user_id'] ?>">
     <h3>
-        <a href="/staff/view.php?id=<?= (int)$person['user_id'] ?>"><?= e($person['name']) ?></a>
+        <?php if (user_has_module($user, 'staff') && staff_can_view($user, (int)$person['user_id'])): ?><a href="/staff/view.php?id=<?= (int)$person['user_id'] ?>"><?= e($person['name']) ?></a><?php else: ?><?= e($person['name']) ?><?php endif; ?>
         <span class="muted" style="font-weight:400; font-size:.9rem;"> · <?= e(role_label($person['role'])) ?></span>
     </h3>
     <p class="muted small" style="margin-top:0;">

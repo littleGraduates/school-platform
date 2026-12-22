@@ -13,6 +13,13 @@ function app_config(): array
     return $cfg;
 }
 
+// Use the school's timezone on every page, not only once a session starts.
+// db() copies it to MySQL, so public forms, share links, the bot endpoints and
+// MCP would otherwise save and compare times in the server's zone.
+if (is_file(__DIR__ . '/config.php')) {
+    date_default_timezone_set(app_config()['app']['timezone'] ?? 'Asia/Kolkata');
+}
+
 function start_session_once(): void
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -30,62 +37,39 @@ function start_session_once(): void
     }
 }
 
-/**
- * Look up the user matching this PIN. PINs are bcrypt-hashed so we iterate
- * active users and password_verify. Fine for small staff lists.
- *
- * Optional $module restricts to users with that module in their access set.
- */
-function login_by_pin(string $pin, ?string $module = null): ?array
+// ---------- PIN lock --------------------------------------------------------
+// Wrong PINs are counted in the database for each person and network address,
+// for the website and the app together. A count kept in the session is not
+// enough: anyone can clear their cookies and go on guessing.
+
+const PIN_MAX_FAILURES = 5;
+const PIN_LOCK_MINUTES = 5;
+
+function pin_client_ip(): string
 {
-    start_session_once();
-    $cfg = app_config();
+    return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+}
 
-    $now = time();
-    $tries = $_SESSION['_pin_tries'] ?? 0;
-    $lockUntil = $_SESSION['_pin_lock_until'] ?? 0;
-    if ($lockUntil > $now) {
-        return null;
-    }
+/** Seconds until this person may try again from this address (0 = allowed). */
+function pin_locked_for(int $userId): int
+{
+    $st = db()->prepare('SELECT COUNT(*), MAX(failed_at) FROM api_login_failures
+                          WHERE user_id = :u AND ip = :ip AND failed_at > NOW() - INTERVAL ' . PIN_LOCK_MINUTES . ' MINUTE');
+    $st->execute([':u' => $userId, ':ip' => pin_client_ip()]);
+    [$n, $last] = $st->fetch(PDO::FETCH_NUM);
+    if ((int)$n < PIN_MAX_FAILURES || !$last) return 0;
+    return max(1, strtotime((string)$last) + PIN_LOCK_MINUTES * 60 - time());
+}
 
-    $pin = preg_replace('/\D/', '', $pin);
-    if ($pin === '' || strlen($pin) < 4 || strlen($pin) > 6) {
-        $_SESSION['_pin_tries'] = $tries + 1;
-        return null;
-    }
+function pin_failure_record(int $userId): void
+{
+    db()->prepare('INSERT INTO api_login_failures (user_id, ip) VALUES (:u, :ip)')
+        ->execute([':u' => $userId, ':ip' => pin_client_ip()]);
+}
 
-    $sql = "SELECT id, name, pin_hash, role, modules FROM users WHERE active = 1";
-    $stmt = db()->query($sql);
-    foreach ($stmt as $row) {
-        if (!password_verify($pin, $row['pin_hash'])) continue;
-
-        $modules = user_modules_from_row($row);
-        if ($module !== null && !in_array($module, $modules, true) && $row['role'] !== 'admin') {
-            // Right PIN, but this user can't access this module.
-            return ['error' => 'no_module_access'];
-        }
-
-        unset($_SESSION['_app_workspace'], $_SESSION['_app_token_id']);
-        $_SESSION['user_id']      = (int)$row['id'];
-        $_SESSION['user_name']    = $row['name'];
-        $_SESSION['user_role']    = $row['role'];
-        $_SESSION['user_modules'] = $modules;
-        $_SESSION['_pin_tries']      = 0;
-        $_SESSION['_pin_lock_until'] = 0;
-        session_regenerate_id(true);
-        remember_issue((int)$row['id']);
-        unset($row['pin_hash']);
-        $row['modules'] = $modules;
-        return $row;
-    }
-
-    $tries++;
-    $_SESSION['_pin_tries'] = $tries;
-    if ($tries >= ($cfg['app']['max_pin_tries'] ?? 5)) {
-        $_SESSION['_pin_lock_until'] = $now + ($cfg['app']['lock_seconds'] ?? 30);
-        $_SESSION['_pin_tries'] = 0;
-    }
-    return null;
+function pin_failures_clear(int $userId): void
+{
+    db()->prepare('DELETE FROM api_login_failures WHERE user_id = :u')->execute([':u' => $userId]);
 }
 
 // ---------- "Remember this device" ------------------------------------------

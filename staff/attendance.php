@@ -226,7 +226,7 @@ require __DIR__ . '/../includes/header.php';
                 $cutoff = staff_late_cutoff($shift['start'], $grace);
             ?>
                 <tr>
-                    <td><a href="/staff/view.php?id=<?= $uid ?>"><?= e($s['name']) ?></a></td>
+                    <td><?php if (staff_can_view($user, $uid)): ?><a href="/staff/view.php?id=<?= $uid ?>"><?= e($s['name']) ?></a><?php else: ?><?= e($s['name']) ?><?php endif; ?></td>
                     <td class="muted small">
                         <?php if ($cutoff !== null): ?>
                             <?= e(staff_shift_label($shift)) ?><br>

@@ -52,8 +52,6 @@ return [
         'name'           => 'Little Graduates',
         'short_name'     => 'LG',
         'session_name'   => 'LG_SESSION',
-        'max_pin_tries'  => 5,
-        'lock_seconds'   => 30,
         'timezone'       => 'Asia/Kolkata',
     ],
 ];

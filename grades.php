@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($label === '') $label = $name;
             if (in_array($name, grade_names(false), true)) {
-                flash_set('error', "“$name” already exists.");
+                flash_set('error', "“{$name}” already exists.");
                 redirect('/grades.php');
             }
             db()->prepare("
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':n' => $name, ':l' => $label, ':o' => $order,
                 ':t' => $to === '' ? null : $to,
             ]);
-            flash_set('ok', "Grade “$label” added — it's now available across every module.");
+            flash_set('ok', "Grade “{$label}” added — it's now available across every module.");
             redirect('/grades.php');
         }
 

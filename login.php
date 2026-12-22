@@ -67,20 +67,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $userId = isset($_POST['user_id']) ? (int)$_POST['user_id'] : 0;
     $pin    = preg_replace('/\D/', '', $_POST['pin'] ?? '');
-    $cfg    = app_config();
-
-    $now       = time();
-    $tries     = (int)($_SESSION['_pin_tries'] ?? 0);
-    $lockUntil = (int)($_SESSION['_pin_lock_until'] ?? 0);
-    if ($lockUntil > $now) {
-        http_response_code(429);
-        echo json_encode(['ok' => false, 'error' => 'Too many tries. Wait ' . ($lockUntil - $now) . 's.']);
-        exit;
-    }
 
     if ($userId <= 0 || strlen($pin) < 4 || strlen($pin) > 6) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'Enter a 4–6 digit PIN.']);
+        exit;
+    }
+
+    $wait = pin_locked_for($userId);
+    if ($wait > 0) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'error' => 'Too many tries. Wait ' . ceil($wait / 60) . ' min.']);
         exit;
     }
 
@@ -90,12 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$u || !password_verify($pin, $u['pin_hash'])) {
         usleep(random_int(120000, 280000));
-        $tries++;
-        $_SESSION['_pin_tries'] = $tries;
-        if ($tries >= ($cfg['app']['max_pin_tries'] ?? 5)) {
-            $_SESSION['_pin_lock_until'] = $now + ($cfg['app']['lock_seconds'] ?? 30);
-            $_SESSION['_pin_tries'] = 0;
-        }
+        pin_failure_record($userId);
         http_response_code(401);
         echo json_encode(['ok' => false, 'error' => 'Wrong PIN']);
         exit;
@@ -111,8 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['user_name']    = $u['name'];
     $_SESSION['user_role']    = $u['role'];
     $_SESSION['user_modules'] = user_modules_from_row($u);
-    $_SESSION['_pin_tries']      = 0;
-    $_SESSION['_pin_lock_until'] = 0;
+    pin_failures_clear((int)$u['id']);
     // 30-day "remember this device" cookie so shared-hosting session GC and
     // phone-browser restarts stop demanding a fresh login every time.
     remember_issue((int)$u['id']);

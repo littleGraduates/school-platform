@@ -153,7 +153,7 @@ require __DIR__ . '/../includes/header.php';
         <div class="students-page-actions">
             <?php if ($canEdit): ?>
                 <a class="btn students-desktop-tool" href="/students/import.php">Import</a>
-                <a class="btn students-desktop-tool" href="<?= e($exportHref) ?>">Export</a>
+                <?php if ($user['role'] === 'admin'): ?><a class="btn students-desktop-tool" href="<?= e($exportHref) ?>">Export</a><?php endif; ?>
                 <a class="btn btn-primary" href="/students/add.php">+ Add child</a>
             <?php endif; ?>
             <details class="students-tools"><summary class="btn">More <span aria-hidden="true">⌄</span></summary><div>
@@ -161,7 +161,7 @@ require __DIR__ . '/../includes/header.php';
                 <?php if ($canEdit): ?>
                     <a href="/students/dashboard.php">Dashboard</a>
                     <a href="/students/grid.php">Edit all (grid)</a>
-                    <a href="<?= e($exportHref) ?>">Export to Excel</a>
+                    <?php if ($user['role'] === 'admin'): ?><a href="<?= e($exportHref) ?>">Export to Excel</a><?php endif; ?>
                     <a href="/students/import.php">Import from Excel</a>
                     <a href="/students/fees_report.php">Fees report</a>
                     <a href="/students/withdrawals.php">Withdrawals</a>

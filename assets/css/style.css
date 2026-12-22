@@ -1731,7 +1731,7 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
     .team-edit input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
     .team-edit select { flex: 1 1 160px; }
     /* Only unwrapped tables scroll. Cards and menus keep visible overflow. */
-    .card > table.admin-table {
+    .card > table.admin-table, .card > table.data-table, table.att-summary {
         display: block; max-width: 100%; overflow-x: auto;
         overscroll-behavior-x: contain;
     }

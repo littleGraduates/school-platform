@@ -195,7 +195,7 @@ require __DIR__ . '/../includes/header.php';
         <?php foreach ($media as $md): ?>
             <div style="width:160px;">
                 <?php if ($md['kind'] === 'audio'): ?>
-                                <div style="padding:.4rem;"><audio src="<?= e($url) ?>" controls preload="metadata" style="width:100%;"></audio></div>
+                                <div style="padding:.4rem;"><audio src="/materials/media.php?id=<?= (int)$md['id'] ?>" controls preload="metadata" style="width:100%;"></audio></div>
                             <?php elseif ($md['kind'] === 'video'): ?>
                     <video src="/materials/media.php?id=<?= (int)$md['id'] ?>" controls style="width:100%; border-radius:8px; background:#000;"></video>
                 <?php else: ?>

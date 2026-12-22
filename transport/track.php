@@ -13,9 +13,6 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/transport.php';
 
-// No session for parents, so set the school's timezone before the first DB
-// connection (db() aligns MySQL's time_zone with PHP's at connect time).
-date_default_timezone_set(app_config()['app']['timezone'] ?? 'UTC');
 
 header('Cache-Control: no-store, private');
 // Map tiles need a Referer; strict-origin sends only the host, never the token.

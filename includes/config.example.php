@@ -16,8 +16,6 @@ return [
         // Live includes/config.php is rsync-excluded. If the cookie is still
         // MTT_SESSION, edit the live file to LG_SESSION (forces one re-login).
         'session_name'   => 'LG_SESSION',
-        'max_pin_tries'  => 5,
-        'lock_seconds'   => 30,
         'timezone'       => 'Asia/Kolkata',
         // Optional. Used to sign per-student survey prefills (?pref=).
         // If empty, a stable hash of the DB name+password is used instead.

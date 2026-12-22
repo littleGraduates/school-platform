@@ -47,6 +47,9 @@ if (!$canSeeAll && (int)$s['teacher_id'] !== (int)$user['id']) {
     exit;
 }
 
+// The assessment pages accept only the child's own teacher or an admin.
+$canAssess = $user['role'] === 'admin' || (int)$s['teacher_id'] === (int)$user['id'];
+
 $full = trim($s['first_name'] . ' ' . $s['last_name']);
 
 // First assessment (baseline) — one row per student.
@@ -96,10 +99,10 @@ require __DIR__ . '/../includes/header.php';
             <?php if (!empty($s['teacher_name'])): ?> · <?= e($s['teacher_name']) ?><?php endif; ?>
         </p>
     </div>
-    <div class="actionbar">
+    <?php if ($canAssess): ?><div class="actionbar">
         <a class="btn" href="/assessment/progress.php?student_id=<?= $studentId ?>">Full progress &amp; chart</a>
         <a class="btn btn-primary" href="/assessment/assess.php?student_id=<?= $studentId ?>">Assess <?= e(month_year_label($thisMonth)) ?></a>
-    </div>
+    </div><?php endif; ?>
 </div>
 
 <?php student_tab_strip($studentId, 'learning', $user); ?>
@@ -111,11 +114,11 @@ require __DIR__ . '/../includes/header.php';
             <span class="pill att-pill att-present">First assessment ✓</span>
             <span class="muted small">
                 recorded <?= e($baseline['recorded_at'] ?: '—') ?><?= $baseline['recorded_by'] ? ' by ' . e($baseline['recorded_by']) : '' ?>
-                · <a href="/assessment/baseline.php?student_id=<?= $studentId ?>">view / edit</a>
+                <?php if ($canAssess): ?>· <a href="/assessment/baseline.php?student_id=<?= $studentId ?>">view / edit</a><?php endif; ?>
             </span>
         <?php else: ?>
             <span class="pill pill-warn">No first assessment yet</span>
-            <a class="btn btn-ghost" href="/assessment/baseline.php?student_id=<?= $studentId ?>" style="margin-left:.5rem;">Add it</a>
+            <?php if ($canAssess): ?><a class="btn btn-ghost" href="/assessment/baseline.php?student_id=<?= $studentId ?>" style="margin-left:.5rem;">Add it</a><?php endif; ?>
         <?php endif; ?>
     </p>
     <p style="margin:.3rem 0;">
@@ -123,7 +126,7 @@ require __DIR__ . '/../includes/header.php';
             <span class="pill att-pill att-present"><?= e(month_year_label($thisMonth)) ?> assessed ✓</span>
         <?php else: ?>
             <span class="pill pill-warn"><?= e(month_year_label($thisMonth)) ?> not assessed yet</span>
-            <a class="btn btn-ghost" href="/assessment/assess.php?student_id=<?= $studentId ?>" style="margin-left:.5rem;">Assess now</a>
+            <?php if ($canAssess): ?><a class="btn btn-ghost" href="/assessment/assess.php?student_id=<?= $studentId ?>" style="margin-left:.5rem;">Assess now</a><?php endif; ?>
         <?php endif; ?>
     </p>
 </div>
@@ -156,7 +159,7 @@ require __DIR__ . '/../includes/header.php';
             </tbody>
         </table>
         </div>
-        <p class="muted small" style="margin:.5rem 0 0;">Category averages out of the rating scale. The <a href="/assessment/progress.php?student_id=<?= $studentId ?>">full progress page</a> has the trend chart, per-indicator detail, and teacher comments.</p>
+        <p class="muted small" style="margin:.5rem 0 0;">Category averages out of the rating scale.<?php if ($canAssess): ?> The <a href="/assessment/progress.php?student_id=<?= $studentId ?>">full progress page</a> has the trend chart, per-indicator detail, and teacher comments.<?php endif; ?></p>
     <?php endif; ?>
 </div>
 

@@ -244,7 +244,7 @@ require __DIR__ . '/../includes/header.php';
     </table>
     <p class="muted small">
         Counts reflect each inquiry's current stage (a card at "School visited" is counted under that stage and every earlier one).
-        For a precise transition log see <a href="/crm/audit.php?action=status_changed">audit · status changes</a>.
+        <?php if ($user['role'] === 'admin'): ?>For a precise transition log see <a href="/crm/audit.php?action=status_changed">audit · status changes</a>.<?php endif; ?>
     </p>
 </section>
 

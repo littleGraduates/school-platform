@@ -538,7 +538,7 @@ require __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php foreach ($historyRequests as $r): ?>
                     <tr<?= $isAdmin ? ' id="leave-request-' . (int)$r['id'] . '"' : '' ?>>
-                        <td data-label="Staff"><a href="/staff/view.php?id=<?= (int)$r['user_id'] ?>"><?= e($r['user_name']) ?></a></td>
+                        <td data-label="Staff"><?php if (user_has_module($user, 'staff') && staff_can_view($user, (int)$r['user_id'])): ?><a href="/staff/view.php?id=<?= (int)$r['user_id'] ?>"><?= e($r['user_name']) ?></a><?php else: ?><?= e($r['user_name']) ?><?php endif; ?></td>
                         <td data-label="Type"><?= e(staff_leave_types()[$r['leave_type']] ?? $r['leave_type']) ?></td>
                         <td data-label="From"><?= e(date('D j M Y', strtotime($r['start_date']))) ?></td>
                         <td data-label="To"><?= e(date('D j M Y', strtotime($r['end_date']))) ?></td>
