@@ -12,9 +12,6 @@ require_once __DIR__ . '/api_cors.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
 
-const API_MAX_PIN_FAILURES = 5;
-const API_LOCK_MINUTES = 5;
-
 function api_boot(): void
 {
     api_handle_cors();
@@ -99,22 +96,6 @@ function api_require_module(array $user, string $module): void
     }
 }
 
-function api_client_ip(): string
-{
-    return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
-}
-
-/** Seconds until this user may try again from this IP (0 = allowed). */
-function api_login_locked_for(int $userId): int
-{
-    $st = db()->prepare('SELECT COUNT(*), MAX(failed_at) FROM api_login_failures
-                          WHERE user_id = :u AND ip = :ip AND failed_at > NOW() - INTERVAL ' . API_LOCK_MINUTES . ' MINUTE');
-    $st->execute([':u' => $userId, ':ip' => api_client_ip()]);
-    [$n, $last] = $st->fetch(PDO::FETCH_NUM);
-    if ((int)$n < API_MAX_PIN_FAILURES || !$last) return 0;
-    return max(1, strtotime((string)$last) + API_LOCK_MINUTES * 60 - time());
-}
-
 /** Verify a PIN and issue a device token. Returns [token, user] or throws. */
 function api_login(int $userId, string $pin, string $deviceName): array
 {
@@ -122,7 +103,7 @@ function api_login(int $userId, string $pin, string $deviceName): array
     if ($userId <= 0 || strlen($pin) < 4 || strlen($pin) > 6) {
         throw new InvalidArgumentException('Enter a 4–6 digit PIN.');
     }
-    $wait = api_login_locked_for($userId);
+    $wait = pin_locked_for($userId);
     if ($wait > 0) throw new RuntimeException('Too many tries. Wait ' . ceil($wait / 60) . ' min.');
 
     $st = db()->prepare('SELECT id, name, role, modules, pin_hash FROM users WHERE id = :id AND active = 1');
@@ -130,11 +111,10 @@ function api_login(int $userId, string $pin, string $deviceName): array
     $u = $st->fetch();
     if (!$u || !password_verify($pin, (string)$u['pin_hash'])) {
         usleep(random_int(120000, 280000));
-        db()->prepare('INSERT INTO api_login_failures (user_id, ip) VALUES (:u, :ip)')
-            ->execute([':u' => $userId, ':ip' => api_client_ip()]);
+        pin_failure_record($userId);
         throw new InvalidArgumentException('Wrong PIN.');
     }
-    db()->prepare('DELETE FROM api_login_failures WHERE user_id = :u')->execute([':u' => $userId]);
+    pin_failures_clear($userId);
 
     $token = bin2hex(random_bytes(32));
     db()->prepare('INSERT INTO api_tokens (user_id, token_hash, device_name, last_used_at) VALUES (:u, :h, :d, NOW())')

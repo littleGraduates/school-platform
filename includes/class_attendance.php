@@ -150,3 +150,40 @@ function class_attendance_rest_present(array $user, string $date): int
     }
     return class_attendance_save($user, $date, $marks);
 }
+
+/**
+ * One bell notification a day when a class teacher still has unmarked children
+ * after 11:00. Sundays are skipped because the school is closed. Best effort:
+ * a failure is logged and never blocks the page that called it.
+ *
+ * @return bool Whether a reminder was created.
+ */
+function class_attendance_remind(array $user, DateTimeImmutable $now): bool
+{
+    if ((int)$now->format('G') < 11 || $now->format('N') === '7' || !class_attendance_can_open($user)) return false;
+    try {
+        $uid = (int)$user['id'];
+        $today = $now->format('Y-m-d');
+        $sent = db()->prepare("SELECT 1 FROM notifications
+            WHERE user_id = :uid AND event_type = 'attendance_reminder'
+              AND created_at >= :today AND created_at < :tomorrow
+            LIMIT 1");
+        $sent->execute([':uid' => $uid, ':today' => $today, ':tomorrow' => $now->modify('+1 day')->format('Y-m-d')]);
+        if ($sent->fetchColumn()) return false;
+
+        $missing = class_attendance_counts(class_attendance_my_class($uid, $today))['unsaved'];
+        if ($missing === 0) return false;
+        require_once __DIR__ . '/notify.php';
+        notify(
+            $uid, 'attendance', 'attendance_reminder',
+            $missing . ' ' . ($missing === 1 ? 'child still needs' : 'children still need') . ' attendance for today',
+            'Tap to mark them now.',
+            '/students/attendance.php',
+            false  // a soft nudge: bell only, no email
+        );
+        return true;
+    } catch (Throwable $e) {
+        error_log('Attendance reminder failed: ' . $e->getMessage());
+        return false;
+    }
+}

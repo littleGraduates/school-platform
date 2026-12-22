@@ -2,6 +2,7 @@
 # Run from the private cPanel checkout. One fail-fast task; no fixture writes.
 deployment:
   tasks:
-    # Keep this existing cPanel checkout on the canonical GitHub URL.
-    - git -C "$HOME/repos/MontessoriTraineeTeacher" remote set-url origin https://github.com/littleGraduates/school-platform.git
+    # Keep this existing cPanel checkout on the canonical GitHub URL. An SSH address
+    # (git@github.com:...) is left alone, so a private repository can use a deploy key.
+    - git -C "$HOME/repos/MontessoriTraineeTeacher" remote get-url origin | grep -q '^git@' || git -C "$HOME/repos/MontessoriTraineeTeacher" remote set-url origin https://github.com/littleGraduates/school-platform.git
     - /bin/bash "$HOME/repos/MontessoriTraineeTeacher/.github/scripts/deploy-cpanel.sh"

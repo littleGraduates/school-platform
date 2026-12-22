@@ -73,6 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Pick a date from today onwards.';
         }
         if (!in_array($slot, visit_slots(), true)) $errors[] = 'Pick a time slot.';
+        elseif (!$errors && "$date $slot" <= date('Y-m-d H:i')) $errors[] = 'That time has already passed today. Pick a later slot or another day.';
 
         // A trusted proxy (the marketing site) forwards the real client IP plus
         // the shared secret, so per-parent rate limiting still holds for proxied

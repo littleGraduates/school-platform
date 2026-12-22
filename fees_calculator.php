@@ -11,6 +11,7 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/includes/auth.php';   // brings the database, for the fees set at /fees/config.php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/fees.php';
 

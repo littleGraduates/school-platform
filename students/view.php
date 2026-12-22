@@ -178,7 +178,7 @@ require __DIR__ . '/../includes/header.php';
         </div>
     </div>
     <div class="student-profile-actions">
-        <?php if (isset($siNav['events']) && si_students($user,$id)): ?>
+        <?php if (isset($navSi['events']) && si_students($user,$id)): ?>
         <a class="btn" href="/lg_si/index.php?tool=events&amp;student=<?= $id ?>">LG SI events</a>
         <?php endif; ?>
         <?php if ($canEdit): ?><a class="btn<?= !$canReport && !$approvalPrimary ? ' btn-primary' : '' ?>" href="/students/edit.php?id=<?= $id ?>">Edit details</a><?php endif; ?>
