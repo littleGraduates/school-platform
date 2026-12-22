@@ -114,7 +114,7 @@ try {
         $dstmt->execute([':id' => $id]);
         $recentDocs = $dstmt->fetchAll();
     }
-} catch (Throwable $e) { /* table may not yet exist — Phase 2 migration not run */ }
+} catch (Throwable $e) { log_caught($e); /* table may not yet exist — Phase 2 migration not run */ }
 
 $full = trim($s['first_name'] . ' ' . $s['last_name']);
 require_once __DIR__ . '/../includes/student_overview.php';

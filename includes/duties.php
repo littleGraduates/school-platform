@@ -293,6 +293,7 @@ function duty_template_user_ids(int $templateId): array
 
 function duty_assignee_ids(array $tpl): array
 {
+    if (isset($tpl['assignee_ids'])) return $tpl['assignee_ids']; // read by duty_templates()
     $audience = (string)($tpl['audience'] ?? 'users');
     $ids = $audience === 'users' ? duty_template_user_ids((int)$tpl['id']) : [];
     return duty_user_ids_for_audience($audience, $ids);
@@ -304,9 +305,21 @@ function duty_templates(bool $activeOnly = false): array
     if ($activeOnly) $sql .= " WHERE is_active = 1";
     $sql .= " ORDER BY frequency, sort_order, title";
     $rows = db()->query($sql)->fetchAll();
+    if (!$rows) return [];
+
+    $named = [];
+    foreach (db()->query('SELECT template_id, user_id FROM staff_duty_template_users') as $u) {
+        $named[(int)$u['template_id']][] = (int)$u['user_id'];
+    }
+    $staff = array_map('intval', array_column(duty_people(), 'id'));
+    $byAudience = [];
     foreach ($rows as &$r) {
-        $r['user_ids'] = duty_template_user_ids((int)$r['id']);
-        $r['assignee_count'] = count(duty_assignee_ids($r));
+        $r['user_ids'] = $named[(int)$r['id']] ?? [];
+        $audience = (string)($r['audience'] ?? 'users');
+        $r['assignee_ids'] = in_array($audience, ['all_teachers', 'all_non_teaching', 'all_staff'], true)
+            ? $byAudience[$audience] ??= duty_user_ids_for_audience($audience)
+            : array_values(array_intersect($staff, $r['user_ids']));
+        $r['assignee_count'] = count($r['assignee_ids']);
     }
     unset($r);
     return $rows;

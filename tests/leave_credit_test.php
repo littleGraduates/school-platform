@@ -277,7 +277,7 @@ staff_leave_sync_reset();
 $again = staff_leave_sync_credits();
 expect_same($again, 0, 'running the catch-up again writes nothing new');
 $creditCount = (int)db()->query(
-    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId"
+    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId AND credit_month < '2026-12-01'"
 )->fetchColumn();
 expect_same($creditCount, 1, 'November is still credited exactly once');
 
@@ -287,7 +287,7 @@ db()->prepare('UPDATE users SET active = 0 WHERE id = :u')->execute([':u' => $ac
 staff_leave_sync_reset();
 staff_leave_sync_credits();
 $whileInactive = (int)db()->query(
-    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId"
+    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId AND credit_month < '2026-12-01'"
 )->fetchColumn();
 expect_same($whileInactive, 0, 'a missed month is not credited after the person has become inactive');
 
@@ -295,7 +295,7 @@ db()->prepare('UPDATE users SET active = 1 WHERE id = :u')->execute([':u' => $ac
 staff_leave_sync_reset();
 staff_leave_sync_credits();
 $caughtUp = (int)db()->query(
-    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId"
+    "SELECT COUNT(*) FROM staff_leave_credits WHERE user_id = $activeId AND credit_month < '2026-12-01'"
 )->fetchColumn();
 expect_same($caughtUp, 1, 'the same missed month is filled once they are active again');
 
@@ -324,12 +324,25 @@ expect_same($splitCarry['credit_days'], 1.0, 'payslip includes the day added on 
 expect_same($splitCarry['paid_days'], 2.0, '1 carried and 1 new cover 2 of 3 leave days');
 expect_same($splitCarry['lop_days'], 1.0, 'the third leave day is loss of pay');
 
-// A fresh page view rewrites the paid / loss-of-pay split, then the balance
-// counts only the paid days.
-staff_leave_sync_reset();
+// Approving leave writes the paid / loss-of-pay split for its month, then the
+// balance counts only the paid days.
+staff_leave_resync_month($withCarry, 2026, 11);
 $afterLeave = staff_leave_balance_at($withCarry, '2026-11-13');
 expect_same($afterLeave['taken'], 2.0, 'only the paid days reduce the balance');
 expect_same($afterLeave['balance'], 0.0, '1 carried + 1 new − 2 paid = 0 left');
+
+// The first balance on a page also brings this month's split up to date.
+$now = add_user('Omana This Month', 'teacher', 1, '2026-06-01');
+staff_leave_ledger_add($now, date('Y-m-t', strtotime('first day of last month')), 'opening', 0, 'No leave carried forward', null);
+db()->prepare(
+    "INSERT INTO staff_leave_requests
+        (user_id, leave_type, start_date, end_date, days_count, status)
+     VALUES (:u, 'casual', :s, :e, 3, 'approved')"
+)->execute([':u' => $now, ':s' => date('Y-m-02'), ':e' => date('Y-m-04')]);
+staff_leave_sync_reset();
+staff_leave_sync_credits();
+$lop = (float)db()->query("SELECT lop_days FROM staff_leave_requests WHERE user_id = $now")->fetchColumn();
+expect_same($lop, 2.0, 'the catch-up corrects loss of pay on leave taken this month');
 
 $splitNone = staff_leave_month_split($noCarryUser, 2026, 11);
 expect_same([$splitNone['paid_days'], $splitNone['lop_days']], [1.0, 2.0], 'no carry: 1 paid and 2 loss of pay');

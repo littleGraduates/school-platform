@@ -294,7 +294,7 @@ if ($focusStaff) {
             return strcmp((string)$b['entry_date'], (string)$a['entry_date']);
         });
         $ledger = array_slice($ledger, 0, 24);
-    } catch (Throwable $e) { /* credits table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* credits table not migrated yet */ }
 }
 
 $leaveNumber = static fn($value): string => rtrim(rtrim(number_format((float)$value, 1), '0'), '.');
@@ -302,7 +302,7 @@ $leaveSummaryStaff = $focusStaff ?: staff_member((int)$user['id']);
 $leaveSummaryBalance = $focusStaff ? $balance : null;
 if ($leaveSummaryBalance === null && $leaveSummaryStaff) {
     try { $leaveSummaryBalance = staff_leave_balance_at((int)$leaveSummaryStaff['id']); }
-    catch (Throwable $e) { /* Keep the form usable if a balance is unavailable. */ }
+    catch (Throwable $e) { log_caught($e); /* Keep the form usable if a balance is unavailable. */ }
 }
 $leaveCredited = $leaveSummaryBalance ? max(0.0, (float)$leaveSummaryBalance['balance'] + (float)$leaveSummaryBalance['taken']) : 0.0;
 $leaveRemainingPercent = $leaveCredited > 0 ? max(0, min(100, round((float)$leaveSummaryBalance['balance'] / $leaveCredited * 100))) : 0;

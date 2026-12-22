@@ -530,7 +530,7 @@ function plan_submit(int $planId, array $user): void
             $ids = array_map(static fn($a) => (int)$a['id'], $admins);
             if ($ids) notify($ids, 'staff', 'weekly_plan_submitted', $title, $body, $link, false);
         }
-    } catch (Throwable $e) { /* best-effort */ }
+    } catch (Throwable $e) { log_caught($e); /* best-effort */ }
 }
 
 function plan_review(int $planId, array $admin, string $action, string $body = ''): void
@@ -595,7 +595,7 @@ function plan_review(int $planId, array $admin, string $action, string $body = '
                 '/plans/edit.php?week=' . rawurlencode((string)$plan['week_key']),
                 false);
         }
-    } catch (Throwable $e) { /* best-effort */ }
+    } catch (Throwable $e) { log_caught($e); /* best-effort */ }
 }
 
 /** Mark matching weekly_plan duty items done for this teacher/week. */
@@ -623,7 +623,7 @@ function plan_sync_duties(int $userId, string $weekKey): void
             ':a' => PLAN_DUTY_ACTION,
             ':w' => $weekKey,
         ]);
-    } catch (Throwable $e) { /* action_key / tables may lag */ }
+    } catch (Throwable $e) { log_caught($e); /* action_key / tables may lag */ }
 }
 
 // ---------- Media -----------------------------------------------------------

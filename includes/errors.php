@@ -34,6 +34,15 @@ register_shutdown_function(function (): void {
 });
 
 /**
+ * Note an error the page can carry on without, so that a part of a screen that
+ * stops working can be found in the server's error_log instead of going unseen.
+ */
+function log_caught(Throwable $e): void
+{
+    error_log('Caught ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+}
+
+/**
  * Emit the branded error page. Safe to call mid-render: if headers are
  * already out we can't change the status code, but appending the visible
  * message still beats a half-rendered page that just stops.

@@ -20,11 +20,15 @@ if ($month < 1 || $month > 12) $month = (int)date('n');
 
 $roster = staff_roster(true);
 
+$stmt = db()->prepare('SELECT * FROM staff_payslips WHERE period_year = :y AND period_month = :m');
+$stmt->execute([':y' => $year, ':m' => $month]);
+$payslips = array_column($stmt->fetchAll(), null, 'user_id');
+
 $rows = [];
 $totals = ['gross' => 0.0, 'lop' => 0.0, 'ded' => 0.0, 'net' => 0.0, 'issued' => 0];
 foreach ($roster as $s) {
     $uid    = (int)$s['id'];
-    $issued = staff_payslip($uid, $year, $month);
+    $issued = $payslips[$uid] ?? null;
     if ($issued) {
         $gross = (float)$issued['gross_earnings'];
         $lop   = (float)$issued['lop_amount'];
@@ -42,7 +46,7 @@ foreach ($roster as $s) {
     $rows[] = [
         'id' => $uid, 'name' => $s['name'],
         'gross' => $gross, 'lop' => $lop, 'ded' => $ded, 'net' => $net,
-        'issued' => (bool)$issued, 'has_pay' => $issued || staff_current_pay($uid, date('Y-m-t', strtotime("$year-$month-01"))),
+        'issued' => (bool)$issued, 'has_pay' => $issued || $d['has_pay'],
     ];
     $totals['gross'] += $gross; $totals['lop'] += $lop; $totals['ded'] += $ded; $totals['net'] += $net;
 }

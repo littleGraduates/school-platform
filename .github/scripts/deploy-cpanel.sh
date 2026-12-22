@@ -43,7 +43,7 @@ quarantine() {
 for relative in .git .github .cursor .codex .agents tests test docs node_modules \
     CLAUDE.md AGENTS.md README.md CICD.md DEPLOY.md .mcp.json .cpanel.yml \
     .gitignore install.php sql/odoo_dump build-id.txt deploy-status.json \
-    staff/smoke_timesheet.php; do
+    staff/smoke_timesheet.php crm/import_odoo.php tasks/debug-recurrences.php tasks/reset-opcache.php; do
   quarantine "$relative"
 done
 for module in inventory tasks assessment crm materials; do

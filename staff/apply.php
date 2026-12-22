@@ -275,7 +275,7 @@ function staff_apply_docs_on_file(int $userId): array
         $s = db()->prepare("SELECT kind, COUNT(*) AS n FROM staff_documents WHERE user_id = :u GROUP BY kind");
         $s->execute([':u' => $userId]);
         foreach ($s->fetchAll() as $r) $out[$r['kind']] = (int)$r['n'];
-    } catch (Throwable $e) { /* pre-migration */ }
+    } catch (Throwable $e) { log_caught($e); /* pre-migration */ }
     return $out;
 }
 

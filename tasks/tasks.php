@@ -183,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $q->execute([':id' => $id]);
                 $prevAssignee = $q->fetchColumn();
                 $prevAssignee = $prevAssignee === false || $prevAssignee === null ? null : (int)$prevAssignee;
-            } catch (Throwable $e) { /* swallow */ }
+            } catch (Throwable $e) { log_caught($e); }
 
             $stmt = db()->prepare("
                 UPDATE tasks SET title=:t, description=:d, column_id=:col, priority=:p,

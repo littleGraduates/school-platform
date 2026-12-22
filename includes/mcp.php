@@ -185,9 +185,7 @@ function mcp_audit_log(?int $tokenId, string $tool, array $args, bool $ok,
                    : json_encode($beforeImage, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ':ip' => hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '')),
         ]);
-    } catch (Throwable $e) {
-        // Never let a logging failure take down the call it was logging.
-    }
+    } catch (Throwable $e) { log_caught($e); /* Never let a logging failure take down the call it was logging. */ }
 }
 
 // ---- Request recorder ----------------------------------------------------
@@ -263,9 +261,7 @@ function mcp_debug_record(string $method, string $path, array $headers,
             ':n'  => $note !== '' ? mb_substr($note, 0, 255) : null,
             ':ip' => hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '')),
         ]);
-    } catch (Throwable $e) {
-        // Diagnostics must never be the reason a request fails.
-    }
+    } catch (Throwable $e) { log_caught($e); /* Diagnostics must never be the reason a request fails. */ }
 }
 
 /** Strip anything secret out of a URL before it is written down. */
@@ -343,7 +339,7 @@ function mcp_debug_recent(int $limit = 50): array
 
 function mcp_debug_clear(): void
 {
-    try { db()->exec("DELETE FROM mcp_debug_log"); } catch (Throwable $e) {}
+    try { db()->exec("DELETE FROM mcp_debug_log"); } catch (Throwable $e) { log_caught($e); }
 }
 
 /** Every request header, however the SAPI chooses to expose them. */

@@ -53,7 +53,7 @@ try {
         ORDER  BY f.updated_at DESC, ic.first_name
         LIMIT  200
     ")->fetchAll();
-} catch (Throwable $e) { /* CRM tables may not exist on bare installs — ignore */ }
+} catch (Throwable $e) { log_caught($e); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();

@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mediaN = 0;
             try {
                 $mediaN = (int)db()->query("SELECT COUNT(*) FROM mm_daily_media WHERE check_id = " . (int)$checkId)->fetchColumn();
-            } catch (Throwable $e) {}
+            } catch (Throwable $e) { log_caught($e); }
             $sum = mm_daily_summary($today);
             echo json_encode([
                 'ok'      => true,
@@ -199,6 +199,7 @@ require __DIR__ . '/../includes/header.php';
         <p class="muted"><time datetime="<?= e($today) ?>"><?= e(date('D, j M')) ?></time> · <span id="mmProgress"><?= (int)$summary['checked'] ?>/<?= (int)$summary['total_active'] ?> checked today</span></p>
     </div>
 </div>
+<?php if ($canMonthly) echo mm_views_nav('today'); ?>
 <details class="mm-tools" id="mmTools">
     <summary><span><strong>Shelf, search and tools</strong><span class="mm-filter-summary"><?= e($loc !== '' ? $loc : 'All shelves') ?><?= $q !== '' ? ' · Search: ' . e($q) : '' ?></span></span><span aria-hidden="true">⌄</span></summary>
 <form class="filters no-print" method="get" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;">
@@ -215,11 +216,6 @@ require __DIR__ . '/../includes/header.php';
     <nav class="head-actions" aria-label="Materials tools">
         <?php if ($isAdmin): ?>
             <a class="btn" href="/duties/admin.php?view=edit&amp;preset=materials_check">Assign someone</a>
-        <?php endif; ?>
-        <?php if ($canMonthly): ?>
-            <a class="btn btn-ghost" href="daily_history.php">Audit history</a>
-            <a class="btn btn-ghost" href="daily_trends.php">Trends</a>
-            <a class="btn btn-ghost" href="index.php">Monthly board</a>
         <?php endif; ?>
         <a class="btn btn-ghost" href="/duties/index.php">My duties</a>
     </nav>

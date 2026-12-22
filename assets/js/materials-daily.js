@@ -408,7 +408,11 @@
         var restored = 0;
         list.forEach(function (rec) {
             var tr = document.getElementById('m' + rec.material_id);
-            if (!tr) { obDel(rec.id); return; }
+            if (!tr) {
+                // Filtered out, not gone: keep it until its shelf is shown.
+                if (Date.now() - rec.ts > 60 * 86400000) obDel(rec.id);
+                return;
+            }
             var f = rec.blob;
             if (f && !f.name) {
                 try { f = new File([rec.blob], rec.name || 'photo.jpg', { type: rec.type || 'image/jpeg' }); } catch (e) {}

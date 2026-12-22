@@ -49,12 +49,12 @@ try {
         SELECT log_type, COUNT(*) n FROM logbook_entries
         WHERE occurred_at >= CURDATE() GROUP BY log_type
     ") as $r) $todayCounts[$r['log_type']] = (int)$r['n'];
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $students = [];
 try {
     $students = $pdo->query("SELECT id, first_name, last_name FROM students WHERE COALESCE(is_active,1)=1 ORDER BY first_name, last_name")->fetchAll();
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $pageTitle = 'Logbook';
 require __DIR__ . '/../includes/header.php';

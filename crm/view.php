@@ -483,7 +483,7 @@ try {
     $ap = db()->prepare("SELECT * FROM crm_appointments WHERE family_id = :id ORDER BY scheduled_at DESC LIMIT 10");
     $ap->execute([':id' => $id]);
     $appointments = $ap->fetchAll();
-} catch (Throwable $e) { /* table not migrated yet */ }
+} catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
 if ($appointments): ?>
     <div class="card" style="border-left: 4px solid #2c6ecb;">
         <h3 style="margin-top:0;">🗓️ School visits</h3>

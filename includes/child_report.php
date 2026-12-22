@@ -62,7 +62,7 @@ function child_report_data(int $studentId): ?array
         $s = db()->prepare("SELECT * FROM student_baselines WHERE student_id = :s");
         $s->execute([':s' => $studentId]);
         $d['baseline'] = $s->fetch() ?: null;
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 
     // Per-category monthly averages.
     try {
@@ -81,7 +81,7 @@ function child_report_data(int $studentId): ?array
         $d['categories'] = array_keys($cats);
         usort($d['months'], 'compare_month_year');
         sort($d['categories']);
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 
     // Overall average per month, across that month's categories.
     foreach ($d['catAvg'] as $m => $byCat) {
@@ -142,7 +142,7 @@ function child_report_data(int $studentId): ?array
             }
         }
         usort($d['months'], 'compare_month_year');
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 
     // Teacher comments, per month → per category ('' = overall).
     try {
@@ -169,7 +169,7 @@ function child_report_data(int $studentId): ?array
             $m = compare_month_year($b['month'], $a['month']);
             return $m !== 0 ? $m : strcmp($a['category'], $b['category']);
         });
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 
     // Attendance tally.
     try {
@@ -179,7 +179,7 @@ function child_report_data(int $studentId): ?array
         ");
         $s->execute([':s' => $studentId]);
         foreach ($s->fetchAll() as $r) $d['attendance'][(string)$r['status']] = (int)$r['n'];
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 
     return $d;
 }

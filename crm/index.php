@@ -255,7 +255,7 @@ try {
     $tst = db()->prepare("SELECT COUNT(*) FROM inquiry_families WHERE status = ?");
     $tst->execute([CRM_TEACHER_ENQUIRY_STAGE]);
     $teacherAppCount = (int)$tst->fetchColumn();
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // Batch-load substitution vars for the WhatsApp template picker so the
 // kanban doesn't go N+1 (one parent + child lookup per card).

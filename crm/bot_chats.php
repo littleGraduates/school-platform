@@ -124,7 +124,7 @@ if ($ready && $phone !== '') {
                                 WHERE family_id = :f ORDER BY scheduled_at DESC LIMIT 5");
             $a->execute([':f' => (int) $lead['id']]);
             $appts = $a->fetchAll();
-        } catch (Throwable $e) { /* no appointments table */ }
+        } catch (Throwable $e) { log_caught($e); /* no appointments table */ }
     }
     $name = $lead ? (string) $lead['primary_name'] : '';
     foreach ($msgs as $m) { if ($name === '' && $m['contact_name']) $name = (string) $m['contact_name']; }

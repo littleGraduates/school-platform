@@ -121,17 +121,17 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <h1>Materials dashboard</h1>
+        <h1>Materials results</h1>
         <p class="muted"><strong><?= e(mm_period_label($period)) ?></strong> · tiles refresh live every 30s</p>
     </div>
     <div class="head-actions">
-        <a class="btn btn-ghost" href="index.php?period=<?= e($period) ?>">Audit board</a>
         <a class="btn" href="share.php?period=<?= e($period) ?>">Share with Kreedo</a>
         <a class="btn" href="gdrive_push.php?period=<?= e($period) ?>">Google Drive</a>
         <a class="btn" href="replacement.php?period=<?= e($period) ?>&format=csv">CSV</a>
         <a class="btn btn-primary" href="export.php?period=<?= e($period) ?>" title="Report + every photo and video, foldered by shelf">Export ZIP (with photos/videos)</a>
     </div>
 </div>
+<?= mm_views_nav('results', $period) ?>
 
 <form class="filters no-print" method="get" style="margin-bottom:1rem;">
     <label>Month

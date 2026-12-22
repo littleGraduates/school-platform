@@ -285,7 +285,7 @@ function crm_tags_for_families(array $familyIds): array
         foreach ($rows as $r) {
             $out[(int)$r['family_id']][] = ['id' => (int)$r['id'], 'name' => $r['name'], 'color' => $r['color']];
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
     return $out;
 }
 
@@ -479,7 +479,7 @@ function crm_mark_intro_sent(int $familyId, string $stageCode): void
     try {
         db()->prepare("INSERT IGNORE INTO crm_stage_intros_sent (family_id, stage_code) VALUES (:f, :c)")
             ->execute([':f' => $familyId, ':c' => $stageCode]);
-    } catch (Throwable $e) { /* tracker write best-effort */ }
+    } catch (Throwable $e) { log_caught($e); /* tracker write best-effort */ }
 }
 
 /**
@@ -1059,7 +1059,7 @@ function crm_bot_summary_text(PDO $pdo, string $phone, string $reason = '', stri
             $st = $pdo->prepare("SELECT wa_summary FROM inquiry_families WHERE id = :id");
             $st->execute([':id' => (int) $lead['id']]);
             $summary = trim((string) $st->fetchColumn());
-        } catch (Throwable $e) { /* wa_summary column missing (older schema) */ }
+        } catch (Throwable $e) { log_caught($e); /* wa_summary column missing (older schema) */ }
     }
     $recent = $pdo->prepare("SELECT direction, kind, body, contact_name FROM crm_bot_messages
                              WHERE phone_last10 = :l AND kind <> 'handover'
@@ -1258,11 +1258,7 @@ function crm_views_nav(string $active): string
         'visits'   => ['Visits',  '/crm/calendar.php'],
         'reports'  => ['Reports', '/crm/dashboard.php'],
     ];
-    $html = '<nav class="admissions-board-views admissions-views" aria-label="Admissions views">';
-    foreach ($views as $key => [$label, $href]) {
-        $html .= '<a href="' . $href . '"' . ($key === $active ? ' aria-current="page"' : '') . '>' . $label . '</a>';
-    }
-    return $html . '</nav>';
+    return page_views_nav('Admissions views', $views, $active);
 }
 
 /**

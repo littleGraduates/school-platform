@@ -575,7 +575,7 @@ function transport_student_for_token(string $token): ?int
     try {
         db()->prepare('UPDATE transport_parent_links SET last_accessed_at = NOW() WHERE id = :id')
             ->execute([':id' => (int)$row['id']]);
-    } catch (Throwable $e) { /* best-effort */ }
+    } catch (Throwable $e) { log_caught($e); /* best-effort */ }
     return (int)$row['student_id'];
 }
 

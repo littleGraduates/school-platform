@@ -83,7 +83,7 @@ function daycare_child_attendance(string $date): array
         ");
         $s->execute([':d' => $date]);
         foreach ($s->fetchAll() as $r) $out[(int)$r['student_id']] = $r;
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
     return $out;
 }
 
@@ -98,7 +98,7 @@ function daycare_staff_attendance(string $date): array
         ");
         $s->execute([':d' => $date]);
         foreach ($s->fetchAll() as $r) $out[(int)$r['user_id']] = $r;
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
     return $out;
 }
 

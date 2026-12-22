@@ -49,7 +49,7 @@ Historical: this repo originally hosted only the Montessori assessment side (imp
 │   ├── custom_indicators.php, admin.php
 ├── tasks/                # Task manager module
 │   ├── index.php, tasks.php, calendar.php
-│   ├── admin.php, debug-recurrences.php, reset-opcache.php
+│   ├── admin.php
 ├── students/             # Student management module
 │   ├── index.php (list + search), view.php (profile)
 │   ├── edit.php (add/edit + parents inline)

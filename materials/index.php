@@ -14,7 +14,8 @@
  * requestSubmit, which read as "I marked it but it didn't save").
  *
  *   GET ?period=YYYY-MM   audit month (defaults to this month)
- *   GET ?q= / ?loc=       filter
+ *   GET ?q= / ?loc=       filter; loc=all shows every shelf. With no filter the
+ *                         page opens on the next shelf that is not finished.
  *   GET ?only=pending     materials not yet marked this month
  *   GET ?only=replace     materials flagged for replacement
  *   POST op=bulk_mark     save every changed row in one go
@@ -194,13 +195,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---- Filters ----------------------------------------------------------------
 $q    = trim((string)($_GET['q'] ?? ''));
-$loc  = trim((string)($_GET['loc'] ?? ''));
 $only = (string)($_GET['only'] ?? '');
+$loc  = trim((string)($_GET['loc'] ?? ($q === '' && $only === '' ? mm_next_shelf($period) : 'all')));
+if ($loc === '') $loc = 'all';
 
 $where  = ['m.is_active = 1'];
 $params = [':p' => $period];
 if ($q !== '')   { $where[] = 'm.name LIKE :q';    $params[':q']   = '%' . $q . '%'; }
-if ($loc !== '') { $where[] = 'm.location = :loc'; $params[':loc'] = $loc; }
+if ($loc !== 'all') { $where[] = 'm.location = :loc'; $params[':loc'] = $loc; }
 if ($only === 'pending') $where[] = 'c.id IS NULL';
 if ($only === 'replace') $where[] = 'c.needs_replacement = 1';
 $whereSql = implode(' AND ', $where);
@@ -237,6 +239,8 @@ $stat->execute([':p1' => $period, ':p2' => $period]);
 $counts = $stat->fetch();
 
 $locations = db()->query("SELECT location FROM mm_materials WHERE is_active = 1 GROUP BY location ORDER BY MIN(sort_order)")->fetchAll(PDO::FETCH_COLUMN);
+$shelfAt   = array_search($loc, $locations, true);
+$nextShelf = $shelfAt === false ? null : ($locations[$shelfAt + 1] ?? null);
 $periods   = mm_period_options();
 
 $TONE_BG = ['ok' => '#dff1d3;color:#2d6526', 'warn' => '#fcebc6;color:#6c4612', 'bad' => '#fbdcd8;color:#8b1c14'];
@@ -287,7 +291,7 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <h1>Material condition audit</h1>
+        <h1>Monthly materials check</h1>
         <p class="muted">
             <strong><?= e(mm_period_label($period)) ?></strong> ·
             <?= (int)$counts['marked'] ?>/<?= (int)$counts['total'] ?> checked ·
@@ -295,12 +299,10 @@ require __DIR__ . '/../includes/header.php';
         </p>
     </div>
     <div class="head-actions">
-        <a class="btn btn-ghost" href="daily.php">Daily check</a>
-        <a class="btn btn-ghost" href="dashboard.php?period=<?= e($period) ?>">Dashboard</a>
-        <a class="btn btn-ghost" href="manage.php">Manage materials</a>
         <a class="btn btn-primary" href="replacement.php?period=<?= e($period) ?>">Replacement list →</a>
     </div>
 </div>
+<?= mm_views_nav('month', $period) ?>
 
 <form class="filters no-print" method="get" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;">
     <label>Month
@@ -312,7 +314,7 @@ require __DIR__ . '/../includes/header.php';
     </label>
     <input type="search" name="q" placeholder="Search material…" value="<?= e($q) ?>">
     <select name="loc">
-        <option value="">All shelves</option>
+        <option value="all">All shelves</option>
         <?php foreach ($locations as $l): ?>
             <option value="<?= e($l) ?>" <?= $l === $loc ? 'selected' : '' ?>><?= e($l) ?></option>
         <?php endforeach; ?>
@@ -329,6 +331,8 @@ require __DIR__ . '/../includes/header.php';
 <?php if (!$materials): ?>
     <div class="empty"><p>No materials match. <a href="index.php?period=<?= e($period) ?>">Clear filters</a>.</p></div>
 <?php else: ?>
+
+<p class="card small" id="otherShelves" hidden><strong></strong> from another shelf still on this phone. <a href="index.php?period=<?= e($period) ?>&amp;loc=all">Open all shelves to send</a></p>
 
 <form method="post" id="bulkForm" autocomplete="off">
     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
@@ -438,6 +442,9 @@ require __DIR__ . '/../includes/header.php';
         <button class="btn btn-primary" type="submit">Save all changes</button>
         <span id="pendingCount" class="muted small">All changes saved automatically.</span>
         <span id="uploadCount" class="small" style="color:#2d6ba0;"></span>
+        <?php if ($nextShelf !== null): ?>
+            <a class="btn" style="margin-left:auto;" href="index.php?period=<?= e($period) ?>&amp;loc=<?= e(urlencode($nextShelf)) ?>">Next: <?= e($nextShelf) ?> →</a>
+        <?php endif; ?>
     </div>
 </form>
 
@@ -972,11 +979,17 @@ require __DIR__ . '/../includes/header.php';
     // back and re-queues — a photo that never uploaded is visible on its row
     // and sends itself the moment the connection allows.
     obAll().then(function (list) {
-        var restored = 0;
+        var restored = 0, elsewhere = 0;
         list.forEach(function (rec) {
             if (rec.period !== PERIOD) return;   // other months restore on their own board
             var tr = document.getElementById('m' + rec.material_id);
-            if (!tr) { obDel(rec.id); return; }  // material gone — drop the orphan
+            if (!tr) {
+                // Usually on another shelf than the one shown: keep it for that page.
+                // Only a photo nobody could send for two months is given up on.
+                if (Date.now() - rec.ts > 60 * 86400000) obDel(rec.id);
+                else elsewhere++;
+                return;
+            }
             var f = rec.blob;
             if (f && !f.name) { try { f = new File([rec.blob], rec.name || 'photo.jpg', { type: rec.type || 'image/jpeg' }); } catch (e) {} }
             var item = { tr: tr, file: f, tries: 0, obId: rec.id };
@@ -991,6 +1004,18 @@ require __DIR__ . '/../includes/header.php';
             restored++;
         });
         if (restored > 0) { pumpUploads(); refreshUploadBar(); }
+        // Marks and notes that never reached the server wait for their shelf too.
+        try {
+            for (var i = 0; i < localStorage.length; i++) {
+                var key = localStorage.key(i), prefix = 'mmdraft:' + PERIOD + ':';
+                if (key.indexOf(prefix) === 0 && !document.getElementById('m' + key.slice(prefix.length))) elsewhere++;
+            }
+        } catch (e) {}
+        if (elsewhere > 0) {
+            var note = document.getElementById('otherShelves');
+            note.querySelector('strong').textContent = elsewhere + (elsewhere === 1 ? ' unsent change' : ' unsent changes');
+            note.hidden = false;
+        }
     });
 
     function uploadFiles(tr, input) {

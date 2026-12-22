@@ -35,7 +35,7 @@ try {
     $st = db()->prepare("SELECT COUNT(*) FROM inquiry_families WHERE created_at >= :ms");
     $st->execute([':ms' => $monthStart]);
     $newThisMonth = (int)$st->fetchColumn();
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // Conversion: of inquiries that CLOSED (enrolled or lost), what share enrolled?
 $convRate = null; $nEnrolled = 0; $nLost = 0;
@@ -50,7 +50,7 @@ try {
     $nLost     = (int)$r['n_lost'];
     $closed    = $nEnrolled + $nLost;
     if ($closed > 0) $convRate = round(100 * $nEnrolled / $closed);
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // Median days from inquiry to enrolment (MySQL has no MEDIAN — fetch + sort).
 $medianDays = null;
@@ -63,10 +63,10 @@ try {
         ORDER BY d
     ")->fetchAll(PDO::FETCH_COLUMN);
     if ($days) $medianDays = (int)$days[intdiv(count($days) - 1, 2)];
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $projection = ['weighted' => 0.0, 'count' => 0];
-try { $projection = crm_revenue_projection(); } catch (Throwable $e) {}
+try { $projection = crm_revenue_projection(); } catch (Throwable $e) { log_caught($e); }
 
 // ---- Funnel: open inquiries per stage ------------------------------------------
 $funnelLabels = []; $funnelCounts = []; $funnelCodes = [];
@@ -82,7 +82,7 @@ try {
         $funnelLabels[] = is_array($meta) ? (string)($meta['label'] ?? $code) : (string)$meta;
         $funnelCounts[] = $byStatus[$code] ?? 0;
     }
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // ---- Trend: created vs enrolled per month ---------------------------------------
 $trendLabels = []; $trendCreated = []; $trendEnrolled = [];
@@ -112,7 +112,7 @@ try {
         $trendEnrolled[] = $enrolled[$ym] ?? 0;
         $cursor->modify('+1 month');
     }
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // ---- Sources ---------------------------------------------------------------------
 $srcLabels = []; $srcCounts = [];
@@ -124,7 +124,7 @@ try {
         GROUP BY src ORDER BY n DESC LIMIT 8
     ")->fetchAll();
     foreach ($rows as $r) { $srcLabels[] = $r['src']; $srcCounts[] = (int)$r['n']; }
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 // ---- Lost reasons -------------------------------------------------------------
 $lostLabels = []; $lostCounts = [];
@@ -138,7 +138,7 @@ try {
         $lostLabels[] = crm_lost_reason_label($r['reason'] === 'unspecified' ? null : $r['reason']) ?: 'Unspecified';
         $lostCounts[] = (int)$r['n'];
     }
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $pageTitle = 'Admissions dashboard';
 require __DIR__ . '/../includes/header.php';

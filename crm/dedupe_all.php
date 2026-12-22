@@ -103,9 +103,7 @@ try {
                     try {
                         $pdo->prepare("UPDATE $tbl SET family_id = :k WHERE family_id = :d")
                             ->execute([':k' => $kid, ':d' => $did]);
-                    } catch (Throwable $e) {
-                        // Table may not exist on this install — skip.
-                    }
+                    } catch (Throwable $e) { log_caught($e); /* Table may not exist on this install — skip. */ }
                 }
                 // Backfill identity fields the keeper is missing.
                 $pdo->prepare("

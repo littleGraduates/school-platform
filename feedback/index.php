@@ -47,9 +47,7 @@ try {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
-} catch (Throwable $e) {
-    // Table not migrated yet — show an empty state rather than a 500.
-}
+} catch (Throwable $e) { log_caught($e); /* Table not migrated yet — show an empty state rather than a 500. */ }
 
 // Status counts for the filter chips.
 $counts = [];
@@ -57,7 +55,7 @@ try {
     foreach ($pdo->query("SELECT status, COUNT(*) n FROM parent_feedback GROUP BY status") as $r) {
         $counts[$r['status']] = (int)$r['n'];
     }
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $pageTitle = 'Parent feedback';
 require __DIR__ . '/../includes/header.php';

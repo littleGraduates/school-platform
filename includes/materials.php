@@ -704,7 +704,7 @@ function mm_daily_sync_duties(int $userId, string $date): void
             ':w' => duty_period_key('weekly', $when),
             ':m' => duty_period_key('monthly', $when),
         ]);
-    } catch (Throwable $e) { /* action_key column may not exist yet */ }
+    } catch (Throwable $e) { log_caught($e); /* action_key column may not exist yet */ }
 }
 
 /** Existing daily marks for a date, keyed by material_id — for change detection on bulk save. */
@@ -867,4 +867,33 @@ function mm_daily_trend_weekly(int $weeks = 8): array
     ");
     $st->execute(array_merge($badCodes, [$weeks]));
     return $st->fetchAll();
+}
+
+/** The tab row shared by the materials pages. $period keeps the chosen month. */
+function mm_views_nav(string $active, string $period = ''): string
+{
+    $month = $period !== '' ? '?period=' . urlencode($period) : '';
+    return page_views_nav('Materials views', [
+        'today'   => ['Today', '/materials/daily.php'],
+        'month'   => ['Month', '/materials/index.php' . $month],
+        'results' => ['Results', '/materials/dashboard.php' . $month],
+        'history' => ['History', '/materials/daily_history.php'],
+        'manage'  => ['List', '/materials/manage.php'],
+    ], $active);
+}
+
+/** The first shelf that still has unchecked materials this month, else the first shelf. */
+function mm_next_shelf(string $period): string
+{
+    $st = db()->prepare("
+        SELECT m.location
+        FROM mm_materials m
+        LEFT JOIN mm_condition_checks c ON c.material_id = m.id AND c.period = :p
+        WHERE m.is_active = 1
+        GROUP BY m.location
+        ORDER BY SUM(c.id IS NULL) = 0, MIN(m.sort_order), m.location
+        LIMIT 1
+    ");
+    $st->execute([':p' => $period]);
+    return (string)$st->fetchColumn();
 }

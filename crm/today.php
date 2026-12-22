@@ -152,14 +152,14 @@ try {
     $apptUpcoming = $pdo->query("$apptSelect WHERE DATE(a.scheduled_at) > CURDATE()
         AND DATE(a.scheduled_at) <= CURDATE() + INTERVAL 7 DAY AND a.status = 'booked'
         ORDER BY a.scheduled_at ASC")->fetchAll();
-} catch (Throwable $e) { /* table not migrated yet */ }
+} catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
 
 // Bot messages staff still need to check (crm/bot_chats.php, migrate_081).
 $botToCheck = 0;
 try {
     $botToCheck = (int)$pdo->query("SELECT COUNT(DISTINCT phone_last10) FROM crm_bot_messages
         WHERE flag_reason IS NOT NULL AND reviewed_at IS NULL")->fetchColumn();
-} catch (Throwable $e) { /* table not migrated yet */ }
+} catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
 
 $pageTitle = "Calls and visits — Admissions";
 $bodyClass = 'page-admission-calls';

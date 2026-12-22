@@ -103,11 +103,11 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="page-head">
     <div>
-        <h1>Manage materials</h1>
+        <h1>Material list</h1>
         <p class="muted">Add new materials, rename shelves/groups, retire what's gone.</p>
     </div>
-    <div class="head-actions"><a class="btn btn-ghost" href="index.php">← Audit board</a></div>
 </div>
+<?= mm_views_nav('manage') ?>
 
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:1rem; margin-bottom:1rem;">
 <section class="card">

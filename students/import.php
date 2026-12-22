@@ -127,7 +127,7 @@ function parse_date(string $s): ?string
                 $d = new DateTime('1899-12-30');
                 $d->modify('+' . (int)$n . ' days');
                 return $d->format('Y-m-d');
-            } catch (Throwable) { /* fall through */ }
+            } catch (Throwable $e) { log_caught($e); /* fall through */ }
         }
     }
 
