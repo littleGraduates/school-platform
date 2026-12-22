@@ -66,6 +66,15 @@ jobs:
           ASSESSMENT_TEST_PASSWORD: test
         run: php tests/assessment_rating_test.php
 
+      - name: Leave credits, balances and loss of pay
+        env:
+          LEAVE_TEST_DSN: mysql:host=127.0.0.1;dbname=mtt_leave_test;charset=utf8mb4
+          LEAVE_TEST_USER: root
+          LEAVE_TEST_PASSWORD: test
+        run: |
+          mysql -h 127.0.0.1 -u root -ptest -e "CREATE DATABASE mtt_leave_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          php tests/leave_credit_test.php
+
       - name: Open every page as every kind of user
         env:
           SWEEP_DB: lg_sweep

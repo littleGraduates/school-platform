@@ -59,6 +59,8 @@
 }
 
 * { box-sizing: border-box; }
+/* The hidden attribute wins over any display a class sets. */
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
     margin: 0;
@@ -73,7 +75,7 @@ a {
 }
 /* Controls and navigation have their own visible shape or active state. */
 nav a, a.btn, a.brand, .tabs a, .student-tabs a, a.app-card,
-a.admin-tile, a.student-card, a.month-tile, a.phone-btn, a.log-chip {
+a.admin-tile, a.student-card, a.phone-btn, a.log-chip {
     text-decoration: none;
 }
 a:hover { text-decoration: underline; }
@@ -109,10 +111,6 @@ p { margin: 0 0 1em; }
     color: #fff; font-weight: 600; font-size: .85rem;
     display: inline-flex; align-items: center; justify-content: center;
 }
-.who-name { font-weight: 600; font-size: .9rem; }
-.who-role { color: var(--muted); font-size: .75rem; text-transform: capitalize; }
-.who-out { font-size: .85rem; color: var(--ink-soft); padding: .35rem .6rem; border-radius: 999px; }
-.who-out:hover { background: var(--line-soft); text-decoration: none; }
 
 /* ------- notification bell ------- */
 .bell {
@@ -122,12 +120,6 @@ p { margin: 0 0 1em; }
     transition: background .15s ease;
 }
 .bell:hover { background: var(--line-soft); text-decoration: none; }
-.bell-badge {
-    position: absolute; top: 2px; right: 2px;
-    min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
-    background: var(--accent); color: #fff;
-    font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center;
-}
 
 /* ------- notification list ------- */
 .notif-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .35rem; }
@@ -198,10 +190,6 @@ p { margin: 0 0 1em; }
 
 /* ------- landing (login) ------- */
 body.landing { background: var(--bg); }
-.landing-main { max-width: 1000px; margin: 0 auto; padding: 1.5rem 1rem 4rem; text-align: center; }
-.landing-title { font-size: 2rem; margin-top: 1rem; }
-.landing-sub   { color: var(--muted); margin-bottom: 2rem; }
-.topbar-date { font-size: .9rem; }
 .profile-grid {
     list-style: none; padding: 0; margin: 0;
     display: grid; gap: 1rem;
@@ -235,7 +223,6 @@ body.landing { background: var(--bg); }
        full opacity here whenever the overlay isn't hidden. */
     opacity: 1;
 }
-.pin-overlay[hidden] { display: none; }
 .pin-modal {
     width: 320px; max-width: 100%; padding: 1.5rem 1.2rem 1.2rem;
     background: var(--bg-card); border-radius: 18px; position: relative;
@@ -379,7 +366,6 @@ body.landing { background: var(--bg); }
 .ye-detail { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
 .ye-detail input, .ye-detail select { padding: .35rem .55rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-card); }
 .ye-detail input[type=text] { flex: 1 1 180px; min-width: 0; }
-.ye-detail[hidden] { display: none !important; }
 
 .ye-grid-2 { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; margin-top: .5rem; }
 @media (max-width: 720px) { .ye-grid-2 { grid-template-columns: 1fr; } }
@@ -596,62 +582,8 @@ details.att-notes[open] > summary { display: none; }
     font: inherit; color: var(--ink);
 }
 textarea:focus, input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); outline-offset: 0; }
-.month-switch { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.month-switch label { display: flex; align-items: center; gap: .35rem; }
 
 /* ------- month calendar tile picker (assess.php) ------- */
-.month-card { padding: 1rem 1.2rem; margin-bottom: 1rem; }
-.month-card .card-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; margin-bottom: .8rem; }
-.month-card .card-head h2 { font-size: 1.05rem; margin: 0; }
-.month-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-    gap: .5rem;
-}
-.month-tile {
-    position: relative;
-    display: flex; flex-direction: column; gap: .25rem;
-    padding: .7rem .75rem .65rem;
-    border: 1px solid var(--line); border-radius: var(--radius-sm);
-    background: var(--bg-card); color: var(--ink);
-    text-decoration: none; font-size: .9rem;
-    transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
-}
-.month-tile:hover {
-    text-decoration: none;
-    transform: translateY(-1px);
-    border-color: var(--ink-soft);
-    box-shadow: 0 2px 6px rgba(40,30,20,0.08);
-}
-.month-tile.is-empty { background: var(--bg-card); }
-.month-tile.is-used  { background: var(--ok-50); border-color: var(--ok); }
-.month-tile.is-used .month-name { color: var(--ok-ink); }
-.month-tile.is-active {
-    background: var(--ink); border-color: var(--ink); color: #fff;
-    box-shadow: 0 4px 10px rgba(40,30,20,0.18);
-}
-.month-tile.is-active .month-name { color: #fff; }
-.month-tile.is-active .month-icon.used  { color: #fff; }
-.month-tile.is-active .month-icon.empty, .month-tile.is-active .month-status { color: #fff; }
-.month-name { font-weight: 600; line-height: 1.1; }
-.month-status { font-size: .85rem; line-height: 1; color: var(--muted); }
-.month-icon.used  { color: var(--ok-ink); font-weight: 700; }
-.month-icon.empty { color: var(--muted); font-weight: 700; }
-.month-today {
-    position: absolute; top: 4px; right: 6px;
-    font-size: .6rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: .04em;
-    color: var(--warn);
-}
-.month-tile.is-active .month-today { color: #f5b342; }
-
-.legend-dot {
-    display: inline-block; width: 10px; height: 10px; border-radius: 3px;
-    vertical-align: middle; margin-right: .15rem; margin-left: .25rem;
-    border: 1px solid var(--line); background: var(--bg-card);
-}
-.legend-dot.is-used   { background: var(--ok-50); border-color: var(--ok); }
-.legend-dot.is-active { background: var(--ink); border-color: var(--ink); }
 
 /* ------- progress page ------- */
 .card {
@@ -861,8 +793,6 @@ a.admin-tile:hover {
 .phone-btn-save:hover { background: #ffe6bb; }
 
 /* Tighter on kanban cards where space is tight. */
-.crm-card-phone { margin: .2rem 0 .35rem; font-size: .85rem; }
-.crm-card-phone .phone-btn { font-size: .68rem; padding: 0 .4rem; }
 /* "Move to" stage picker on every card — primary UX on mobile, optional
    alternative to drag on desktop. */
 .crm-card-move { margin-top: .45rem; }
@@ -910,7 +840,6 @@ a.admin-tile:hover {
 @media (min-width: 600px) {
     .wa-modal-backdrop { align-items: center; padding: 1rem; }
 }
-.wa-modal-backdrop[hidden] { display: none; }
 .wa-modal {
     background: var(--bg-card); width: 100%; max-width: 520px;
     border-radius: var(--radius) var(--radius) 0 0;
@@ -1028,7 +957,6 @@ a.admin-tile:hover {
 /* ------- responsive tweaks ------- */
 @media (max-width: 640px) {
     .topbar { padding: .5rem .8rem; }
-    .topbar nav .who-name, .topbar nav .who-role { display: none; }
     .grid-form { grid-template-columns: 1fr; }
     h1 { font-size: 1.4rem; }
 }
@@ -1047,14 +975,6 @@ a.admin-tile:hover {
 .page-head-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
 .flash-info { background: #e7f1fa; border-color: #b8d1ea; color: #1f3e63; }
-
-.filter-bar {
-    display: flex; gap: .75rem; flex-wrap: wrap; align-items: flex-end;
-    background: var(--bg-card); padding: .8rem 1rem; border: 1px solid var(--line);
-    border-radius: var(--radius); margin-bottom: 1rem;
-}
-.filter-bar .field { flex: 1 1 160px; min-width: 0; }
-.filter-bar .actions { display: flex; gap: .5rem; align-items: center; }
 
 .data-table { width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .data-table th, .data-table td { padding: .55rem .7rem; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: middle; }
@@ -1090,12 +1010,6 @@ a.admin-tile:hover {
 .danger-zone { border-left: 4px solid #c53b2c; }
 
 /* ------- login.css landing helper ------- */
-.login-card {
-    max-width: 360px; margin: 1.5rem auto; padding: 1.2rem; background: var(--bg-card);
-    border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-    display: flex; flex-direction: column; gap: .8rem;
-}
-.login-card label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; font-size: .85rem; color: var(--ink-soft); }
 
 /* ============================================================================
    App Store-style dashboard grid — modules render as colored-icon cards.
@@ -1165,8 +1079,6 @@ a.admin-tile:hover {
 }
 .app-stats .pill.pill-warn { background: #fff4e1; color: #92400e; }
 
-.app-empty { grid-column: 1 / -1; }
-
 /* Logbook app icon gradient */
 .app-icon-logbook { background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%); }
 
@@ -1205,19 +1117,6 @@ a.admin-tile:hover {
 /* ============================================================================
    Quick check-in card on the home dashboard
    ============================================================================ */
-.checkin-card {
-    background: linear-gradient(135deg, #fdf4e3 0%, #fff8f0 100%);
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--accent-2);
-    margin-bottom: 1.2rem;
-}
-.checkin-body {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 1rem; flex-wrap: wrap;
-}
-.checkin-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
-.checkin-status { font-size: 1.05rem; margin-top: .15rem; }
-.checkin-action { margin: 0; }
 .btn-big {
     padding: .75rem 1.5rem;
     font-size: 1rem;
@@ -1333,30 +1232,6 @@ a.admin-tile:hover {
 .inv-low td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 
 /* Admissions pipeline: search + owner-filter bar above the kanban. */
-.crm-pipe-filter { display: flex; flex-direction: column; gap: .6rem; padding: .75rem 1rem; }
-.crm-pipe-search { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
-.crm-pipe-search input[type="search"] {
-    flex: 1 1 280px; min-width: 200px;
-    padding: .5rem .65rem; border: 1px solid var(--line);
-    border-radius: var(--radius-sm); background: #fff; font: inherit; color: var(--ink);
-}
-.crm-pipe-chips { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.crm-pipe-chip {
-    display: inline-flex; align-items: center; gap: .35rem;
-    padding: .3rem .7rem; border-radius: 999px;
-    border: 1px solid var(--line); background: #fff;
-    color: var(--ink-soft); font-size: .85rem; font-weight: 500;
-    text-decoration: none;
-}
-.crm-pipe-chip:hover { background: var(--line-soft); text-decoration: none; }
-.crm-pipe-chip.on   { background: var(--ink); color: #fff; border-color: var(--ink); }
-.crm-pipe-chip .pill { background: rgba(255,255,255,.18); color: inherit; font-size: .75rem; padding: 0 .4rem; }
-.crm-pipe-chip:not(.on) .pill { background: var(--line-soft); color: var(--ink-soft); }
-.crm-pipe-owner-select {
-    padding: .35rem .55rem; border: 1px solid var(--line);
-    border-radius: var(--radius-sm); background: #fff; font: inherit; font-size: .85rem;
-    color: var(--ink-soft);
-}
 .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
@@ -1372,7 +1247,6 @@ a.admin-tile:hover {
 }
 .crm-card-owner-select:focus { outline: 2px solid var(--info-ink); outline-offset: 1px; }
 .crm-card-owner-select:disabled { opacity: .6; }
-
 
 /* External-app integrations (wacrm, n8n, postiz) */
 .app-icon-wacrm { background: linear-gradient(135deg, #25d366 0%, #128c7e 100%); }
@@ -1425,24 +1299,12 @@ a.admin-tile:hover {
 .more-menu { position: relative; display: inline-block; }
 .more-menu > summary { list-style: none; cursor: pointer; }
 .more-menu > summary::-webkit-details-marker { display: none; }
-.more-menu .more-menu-list {
-    position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
-    min-width: 200px; background: #fff; border: 1px solid var(--line, #e3d5c5);
-    border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12);
-    display: flex; flex-direction: column; padding: .3rem;
-}
-.more-menu .more-menu-list a {
-    padding: .55rem .8rem; border-radius: 6px; text-decoration: none;
-    color: var(--ink, #2b2b2b); font-size: .92rem;
-}
-.more-menu .more-menu-list a:hover { background: var(--wash, #f6efe6); }
 
 /* Phase 1: teacher nav More menu — summary styled like a nav link. */
 .topbar nav .more-menu > summary {
     color: var(--ink-soft); cursor: pointer; user-select: none;
 }
 .topbar nav .more-menu > summary:hover { color: var(--accent); }
-.topbar nav .more-menu .more-menu-list a { color: var(--ink, #2b2b2b); }
 
 /* Phase 2: per-child record tab strip — one child, one record. */
 .student-tabs {
@@ -1545,7 +1407,6 @@ h3 { font-size: 16px; font-weight: 600; }
     color: var(--ink); background: var(--bg-soft);
 }
 .bell { min-width: var(--tap); min-height: var(--tap); }
-.bell-badge { background: var(--ink-soft); }
 .notif-row.is-unread { border-left-color: var(--info-ink); background: var(--bg-card); }
 .page-head h1 { margin: 0 0 .15rem; }
 .page-head .muted { font-size: .9rem; }
@@ -1649,14 +1510,14 @@ table.att-summary tbody td, table.data-table tbody td, table.admin-table tbody t
 }
 table.att-summary tbody tr:hover, table.data-table tbody tr:hover,
 table.admin-table tbody tr:hover { background: var(--bg-soft); }
-.score, .tile-value, .att-summary td, .amount, .stat-value { font-variant-numeric: tabular-nums; }
+.score, .tile-value, .att-summary td, .amount { font-variant-numeric: tabular-nums; }
 
 .admin-tile {
     background: var(--bg-card); border: 1px solid var(--line);
     border-radius: var(--radius); padding: 18px; box-shadow: none;
     display: flex; flex-direction: column; gap: .15rem; position: relative; overflow: hidden;
 }
-.admin-tile .tile-label, .checkin-label {
+.admin-tile .tile-label {
     font-size: 12px; font-weight: 700; color: var(--muted);
     text-transform: uppercase; letter-spacing: .06em;
 }
@@ -1680,11 +1541,6 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
 .app-icon-tasks, .app-icon-duties, .app-icon-duties_admin,
 .app-icon-plans, .app-icon-recruitment { color: var(--info-ink); background: var(--info-50); }
 .app-icon-expenses { color: var(--warn-ink); background: var(--warn-50); }
-.checkin-card { background: var(--bg-card); border-color: var(--line); }
-.checkin-status { font-size: 16px; margin-top: .15rem; }
-.more-menu .more-menu-list { border-radius: var(--radius-sm); border-color: var(--line); box-shadow: var(--shadow-lg); }
-.more-menu .more-menu-list a { border-radius: var(--radius-xs); }
-.more-menu .more-menu-list a:hover { background: var(--bg-soft); color: var(--ink); }
 .flash { border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 1rem; font-weight: 500; border: 1px solid var(--line); }
 .flash-ok { background: var(--ok-50); color: var(--ok-ink); border-color: var(--ok); }
 .flash-error { background: var(--danger-50); color: var(--danger); border-color: var(--danger); }
@@ -1692,9 +1548,6 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
 .flash-info { background: var(--info-50); color: var(--info-ink); border-color: var(--info-ink); }
 
 /* ----- Transport trip screen ----- */
-.transport-trip-stop.is-due { border-color: #f0a020; box-shadow: 0 0 0 2px #fde2b0; }
-.transport-trip-stop.is-finished { opacity: .7; }
-.transport-trip-stop .btn { min-height: 44px; }
 .transport-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .transport-actions .btn { flex: 1 1 auto; justify-content: center; }
 .transport-actions .btn-ghost { border-color: var(--line, #e5ddd2); }
@@ -1873,51 +1726,14 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .assessment-period-form .btn { min-height:46px; }
 @media(max-width:480px) { .assessment-period { padding:1rem; } .assessment-period-field { flex-basis:100%; max-width:none; } .assessment-period-form .btn-primary { flex:1; } }
 
-
 /* ----- Phone menu: the top nav folds behind a "Menu" button ----- */
-.nav-toggle, .nav-toggle-btn { display: none; }
 @media (max-width: 760px) {
     .topbar { flex-wrap: wrap; row-gap: 0; }
-    .nav-toggle { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
     .brand-mark { font-size: 1rem; }
-    .nav-toggle-btn {
-        display: inline-flex; align-items: center; gap: .45rem;
-        padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 999px;
-        background: var(--bg-card); color: var(--ink); font-weight: 700;
-        cursor: pointer; user-select: none; min-height: 44px;
-    }
-    .nav-toggle-bars, .nav-toggle-bars::before, .nav-toggle-bars::after {
-        display: block; width: 16px; height: 2px; border-radius: 2px;
-        background: var(--ink-soft); position: relative; content: "";
-    }
-    .nav-toggle-bars::before { position: absolute; top: -5px; }
-    .nav-toggle-bars::after  { position: absolute; top: 5px; }
-    .nav-toggle:focus-visible + .nav-toggle-btn { outline: 2px solid var(--info-ink); outline-offset: 2px; }
 
     .topbar nav { display: none; }
-    .nav-toggle:checked ~ nav {
-        display: grid; grid-template-columns: 1fr 1fr; gap: .25rem;
-        width: 100%; padding: .6rem 0 .4rem; margin-top: .5rem;
-        border-top: 1px solid var(--line);
-    }
-    .nav-toggle:checked ~ nav > a,
-    .nav-toggle:checked ~ nav > .more-menu > summary {
-        display: flex; align-items: center; min-height: 44px;
-        padding: .5rem .7rem; background: var(--bg-card);
-        border: 1px solid var(--line-soft); border-radius: var(--radius-sm);
-    }
     /* Teacher nav's "More" list opens inline instead of floating. */
-    .nav-toggle:checked ~ nav > .more-menu { grid-column: 1 / -1; }
-    .nav-toggle:checked ~ nav .more-menu .more-menu-list {
-        position: static; box-shadow: none; display: grid;
-        grid-template-columns: 1fr 1fr; gap: .25rem; margin-top: .25rem;
-    }
     /* Bell, avatar and log out share the last row. */
-    .nav-toggle:checked ~ nav > .bell { justify-content: center; }
-    .nav-toggle:checked ~ nav > .who { justify-content: flex-start; gap: .6rem; padding: .3rem .5rem; }
-    .nav-toggle:checked ~ nav .who-name,
-    .nav-toggle:checked ~ nav .who-role { display: inline; }
-    .nav-toggle:checked ~ nav > .who-out { grid-column: 1 / -1; justify-content: center; }
 }
 
 /* Wide screens: the logo keeps its room when the admin nav wraps to two rows. */
@@ -2022,7 +1838,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .workspace-search-result strong { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .workspace-search-result small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .workspace-search-help { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
-.workspace-sidebar [hidden], .workspace-topbar [hidden], .workspace-tabs [hidden] { display: none; }
 @media (max-width: 900px) {
     .has-workspace-nav { padding-left: 0; }
     .has-workspace-nav > main.container { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
@@ -2239,7 +2054,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .calm-login .profile-meta { min-width:0; }
 .calm-login .profile-name { overflow-wrap:anywhere; }
 .calm-login .profile-role { font-size:12px; }
-.calm-login [hidden] { display:none !important; }
 .login-help { margin:28px 0 0; color:var(--muted); font-size:13px; }
 .login-art { position:relative; align-self:stretch; min-height:650px; overflow:hidden; border-radius:28px; background:#F8F6F2; }
 .login-art img { display:block; position:absolute; bottom:0; left:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; }
@@ -2389,7 +2203,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 /* Classroom tools: focused daily tasks, preserving native form fallbacks. */
 .attendance-workspace, .observation-workspace { max-width:1080px; margin:0 auto; }
 .observation-workspace { max-width:940px; }
-.attendance-workspace [hidden], .observation-workspace [hidden] { display:none !important; }
 .classroom-page-heading { display:flex; align-items:center; gap:12px; margin:0 0 18px; }
 .classroom-page-heading > div { flex:1; min-width:0; }
 .classroom-page-heading h1 { font-size:25px; letter-spacing:-.035em; margin:0 0 3px; line-height:1.2; }
@@ -2539,7 +2352,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 }
 /* Daily materials: the existing sheet is the no-JavaScript fallback. */
 .material-daily{max-width:1040px;margin:0 auto;min-width:0}
-.material-daily [hidden]{display:none!important}
 .material-daily .head-actions{display:flex;flex-wrap:wrap;gap:8px}
 .material-daily .btn{min-height:44px}
 .material-daily .page-head h1{font-size:28px;font-weight:800;letter-spacing:-.02em}
@@ -3049,43 +2861,16 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 
 /* Admissions pipeline: actual stages, compact cards, secondary actions on demand. */
 .admissions-board-workspace { min-width:0; max-width:1600px; margin:0 auto; }
-.admissions-board-workspace [hidden] { display:none !important; }
 .admissions-board-heading { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:16px; }
 .admissions-board-heading > div:first-child { flex:1 1 300px; min-width:0; }
 .admissions-board-heading h1 { font-size:28px; letter-spacing:-.035em; margin:0 0 5px; line-height:1.2; }
 .admissions-board-heading p { font-size:12px; line-height:1.45; color:var(--muted); margin:0; }
 .admissions-board-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .admissions-board-actions > .btn { min-height:44px; font-size:13px; }
-.admissions-board-views { display:flex; gap:3px; padding:4px; border-radius:13px; background:var(--bg-sunk); }
-.admissions-board-views a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 13px; border-radius:10px; color:var(--ink-soft); font-size:12px; font-weight:600; text-decoration:none; }
-.admissions-board-views a[aria-current="page"] { color:var(--ink); background:var(--bg-card); font-weight:700; }
-.admissions-board-views a:hover { background:var(--bg-card); }
-.admissions-board-toolbar { display:flex; align-items:flex-start; gap:10px; margin-bottom:14px; }
-.admissions-board-toolbar > details { border:1px solid var(--line); border-radius:14px; background:var(--bg-card); min-width:0; }
-.admissions-board-filters { flex:1; }
-.admissions-board-tools { flex:0 0 180px; }
-.admissions-board-toolbar > details > summary { min-height:46px; padding:12px 14px; font-size:13px; font-weight:600; cursor:pointer; }
-.admissions-board-toolbar > details > summary > span { margin-left:9px; color:var(--muted); font-size:12px; font-weight:400; overflow-wrap:anywhere; }
-.admissions-board-tools > nav { display:grid; padding:0 8px 8px; }
-.admissions-board-tools > nav > a { display:flex; align-items:center; min-height:44px; padding:8px; font-size:12px; border-radius:9px; text-decoration:none; }
-.admissions-board-tools > nav > a:hover { background:var(--bg-soft); }
-.page-admissions-board .crm-pipe-filter { padding:0 14px 14px; gap:12px; margin:0; }
-.page-admissions-board .crm-pipe-search { display:flex; gap:8px; margin:0; }
-.page-admissions-board .crm-pipe-search > label { width:100%; font-size:12px; font-weight:600; }
-.page-admissions-board .crm-pipe-search input[type="search"] { flex:1 1 250px; width:auto; min-width:0; font-size:14px; }
-.page-admissions-board .crm-pipe-search .btn, .admissions-owner-filter .btn { min-height:44px; font-size:12px; }
-.admissions-owner-filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; }
-.admissions-owner-filter label { font-size:12px; font-weight:600; }
-.page-admissions-board .crm-pipe-owner-select { min-height:44px; max-width:280px; flex:1; font-size:13px; }
-.page-admissions-board .crm-pipe-chip { min-height:44px; padding:9px 12px; font-size:12px; }
-.page-admissions-board .crm-pipe-hint { font-size:11px; color:var(--muted); line-height:1.5; margin:0; }
-.admissions-board-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
-.admissions-board-kpis > div, .admissions-board-kpis > a { padding:14px 16px; border:1px solid var(--line); border-radius:16px; background:var(--bg-card); color:var(--ink); text-decoration:none; min-width:0; }
-.admissions-board-kpis > a:hover { border-color:var(--muted); }
-.admissions-board-kpis span { display:block; font-size:12px; color:var(--muted); font-weight:600; }
-.admissions-board-kpis strong { display:block; font-size:25px; line-height:1.25; letter-spacing:-.035em; font-weight:800; margin:4px 0; }
-.admissions-board-kpis small { display:block; font-size:10px; color:var(--muted); line-height:1.4; }
-.admissions-board-help { font-size:11px; color:var(--muted); margin:0 0 8px; }
+.page-views { display:flex; width:fit-content; max-width:100%; gap:3px; padding:4px; border-radius:13px; background:var(--bg-sunk); }
+.page-views a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 13px; border-radius:10px; color:var(--ink-soft); font-size:12px; font-weight:600; text-decoration:none; }
+.page-views a[aria-current="page"] { color:var(--ink); background:var(--bg-card); font-weight:700; }
+.page-views a:hover { background:var(--bg-card); }
 .page-admissions-board .crm-board { display:flex; align-items:flex-start; gap:14px; overflow-x:auto; overflow-y:visible; max-width:100%; margin:0 0 18px; padding:0 0 12px; scroll-padding-left:0; overscroll-behavior-x:contain; }
 .page-admissions-board .crm-board:focus-visible { outline:2px solid var(--info-ink); outline-offset:4px; }
 .page-admissions-board .crm-col { flex:0 0 250px; min-width:0; padding:10px; border:0; border-radius:18px; background:var(--bg-sunk); opacity:1; }
@@ -3109,26 +2894,15 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .admissions-priority { flex-shrink:0; padding:2px 6px; border-radius:99px; background:var(--neutral-50); color:var(--ink-soft); font-size:10px; font-weight:700; }
 .admissions-priority-high { background:var(--warn-50); color:var(--warn-ink); }
 .admissions-priority-urgent { background:var(--danger-50); color:var(--danger); }
-.admissions-card-children p { margin:0 0 3px; font-size:12px; color:var(--ink-soft); line-height:1.4; overflow-wrap:anywhere; }
-.admissions-card-children small { font-size:10px; color:var(--muted); }
-.admissions-card-next { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:9px 0 3px; }
-.admissions-source { max-width:100%; padding:2px 7px; border-radius:6px; background:var(--bg-soft); color:var(--ink-soft); font-size:10px; font-weight:700; overflow-wrap:anywhere; }
-.admissions-card-next > span:not(.admissions-source) { font-size:10px; font-weight:600; color:var(--muted); }
-.admissions-card-lost { margin:8px 0 0; font-size:11px; color:var(--danger); line-height:1.4; }
 .admissions-card-actions { margin:3px 0 0; }
 .admissions-card-actions > summary { min-height:44px; padding:12px 0; font-size:11px; font-weight:600; cursor:pointer; }
 .admissions-card-actions > summary > span { margin-left:6px; color:var(--muted); font-size:10px; font-weight:400; overflow-wrap:anywhere; }
 .admissions-card-action-body { padding:0 0 12px; border-top:1px solid var(--line-soft); }
 .admissions-card-detail { font-size:11px; color:var(--muted); line-height:1.45; margin:8px 0; }
 .page-admissions-board .crm-tag-pill { background:var(--neutral-50) !important; color:var(--ink-soft); border-color:var(--line); }
-.page-admissions-board .crm-card-phone .phone-actions { display:flex; flex-wrap:wrap; gap:5px; }
-.page-admissions-board .crm-card-phone .phone-btn, .page-admissions-board .crm-card-phone .phone-text { display:inline-flex; align-items:center; min-height:44px; padding:8px; font-size:11px; }
-.page-admissions-board .crm-card-phone .phone-btn { border:1px solid var(--line); border-radius:10px; background:var(--bg-card); color:var(--ink-soft); }
-.page-admissions-board .crm-card-phone .phone-text { width:100%; padding-left:0; }
 .page-admissions-board .crm-card-move { display:grid; gap:10px; margin-top:12px; }
 .page-admissions-board .crm-card-move label { display:grid; gap:5px; color:var(--ink-soft); font-size:11px; font-weight:600; }
 .page-admissions-board .crm-card-status-select, .page-admissions-board .crm-card-owner-select { width:100%; min-height:44px; font-size:12px; background:var(--bg-card); border:1px solid var(--line); border-radius:11px; color:var(--ink); }
-.admissions-card-record { display:flex; align-items:center; min-height:44px; margin-top:5px; font-size:11px; font-weight:600; text-decoration:none; }
 .admissions-board-empty { padding:24px; margin-bottom:20px; border:1px solid var(--line); border-radius:20px; background:var(--bg-card); }
 .admissions-board-empty h2 { font-size:18px; }
 .admissions-board-empty p { margin:8px 0 14px; color:var(--muted); font-size:13px; }
@@ -3140,54 +2914,18 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .admissions-future-list li { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; padding:8px 10px; border-radius:8px; background:var(--bg, #f8fafc); }
 .admissions-future-list li a { font-weight:600; }
 .admissions-future-list li span { color:var(--muted); font-size:13px; }
-.admissions-board-insights { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items:start; gap:14px; }
-.admissions-insight { min-width:0; padding:18px; border:1px solid var(--line); border-radius:18px; background:var(--bg-card); }
-.admissions-insight h2 { margin:0 0 8px; font-size:14px; font-weight:700; line-height:1.3; }
-.admissions-insight p { margin:7px 0; font-size:12px; color:var(--muted); line-height:1.5; }
-.admissions-source-bar { display:flex; height:12px; border-radius:10px; overflow:hidden; margin:12px 0; }
-.admissions-source-bar > span { background:var(--info-ink); }
-.admissions-source-bar > span:nth-child(4n+2) { background:var(--ok); }
-.admissions-source-bar > span:nth-child(4n+3) { background:var(--warn); }
-.admissions-source-bar > span:nth-child(4n+4) { background:var(--muted); }
-.admissions-source-mix ul { list-style:none; padding:0; margin:0; }
-.admissions-source-mix li { display:flex; justify-content:space-between; gap:10px; padding:5px 0; font-size:11px; }
-.admissions-source-mix li strong { font-weight:600; overflow-wrap:anywhere; }
-.admissions-source-mix li span { flex-shrink:0; color:var(--muted); }
-.admissions-insight .admissions-insight-value { font-size:26px; font-weight:800; color:var(--ink); letter-spacing:-.035em; line-height:1.2; margin:10px 0; }
-.admissions-projection dl { margin:14px 0; }
-.admissions-projection dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; font-size:11px; }
-.admissions-projection dt { color:var(--muted); }
-.admissions-projection dd { margin:0; font-weight:700; }
-.admissions-insight .admissions-insight-scope { padding-top:10px; border-top:1px solid var(--line-soft); font-size:10px; }
-.admissions-insight-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.admissions-insight-heading > a { display:inline-flex; align-items:center; min-height:44px; font-size:11px; white-space:nowrap; text-decoration:none; }
-.admissions-followups .followup-list { display:block; padding:0; margin:0; list-style:none; }
-.admissions-followups .followup-list li { display:block; padding:7px 0 12px; border-bottom:1px solid var(--line-soft); }
-.admissions-followups .followup-list li:last-child { border:0; }
-.admissions-followups .followup-list a { display:flex; align-items:center; min-height:44px; font-size:12px; font-weight:600; }
-.admissions-followups .followup-list span { display:block; font-size:10px; color:var(--muted); line-height:1.4; }
 @media (max-width:700px) {
     .page-admissions-board > main.container { padding-left:20px; padding-right:20px; }
     .admissions-board-heading h1 { font-size:26px; }
     .admissions-board-heading p { font-size:11px; }
     .admissions-board-actions { width:100%; }
-    .admissions-board-views { width:100%; }
-    .admissions-board-views > a { flex:1; font-size:11px; padding:8px; }
+    .page-views { width:100%; }
+    .page-views > a { flex:1; font-size:11px; padding:8px; }
     .admissions-board-actions > .btn { margin-left:auto; }
-    .admissions-board-toolbar { flex-wrap:wrap; }
-    .admissions-board-filters { flex:1 1 200px; }
-    .admissions-board-tools { flex:1 1 110px; }
-    .admissions-board-kpis { gap:8px; }
-    .admissions-board-kpis > div, .admissions-board-kpis > a { padding:10px; border-radius:14px; }
-    .admissions-board-kpis span { font-size:10px; }
-    .admissions-board-kpis strong { font-size:22px; }
-    .admissions-board-kpis small { font-size:9px; }
-    .page-admissions-board .crm-pipe-owner-select { max-width:100%; min-width:140px; }
     .page-admissions-board .crm-board { gap:12px; padding-left:0; padding-right:0; scroll-padding-left:0; }
     .page-admissions-board .crm-col { flex:0 0 min(82vw,290px); max-width:none; }
     .page-admissions-board .crm-card-name > a { font-size:14px; }
     .page-admissions-board .crm-card-status-select, .page-admissions-board .crm-card-owner-select { font-size:16px; }
-    .admissions-board-insights { grid-template-columns:minmax(0,1fr); }
 }
 
 /* Calm Classroom: admin payroll overview. Existing payroll rules are unchanged. */
@@ -3481,7 +3219,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 
 /* Fee tools use configured rates; student billing remains in its own module. */
 .fees-hub { max-width:1200px; margin:0 auto; min-width:0; }
-.fees-hub [hidden] { display:none !important; }
 .fees-hub-heading { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:18px; }
 .fees-hub-heading h1 { margin:0 0 5px; font-size:28px; line-height:1.2; font-weight:800; letter-spacing:-.035em; }
 .fees-hub-heading p { margin:0; color:var(--muted); font-size:13px; }
@@ -3764,7 +3501,8 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 /* ---- Admissions home (crm/home.php) ------------------------------------- */
 .adm-home { display:flex; flex-direction:column; gap:16px; }
 .adm-home .admissions-board-heading { margin-bottom:0; }
-.admissions-views { flex-wrap:wrap; }
+.page-views { flex-wrap:wrap; }
+.page-head + .page-views, .mm-page-head + .page-views { margin-bottom:16px; }
 .adm-home-search { display:flex; gap:8px; }
 .adm-home-search input[type=search] { flex:1; min-height:44px; padding:10px 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg-card); font:inherit; }
 .adm-home-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
@@ -3825,15 +3563,15 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 @media(max-width:700px){
  .adm-home { gap:12px; }
  .adm-home .admissions-board-actions { width:100%; }
- .adm-home .admissions-views { width:100%; overflow-x:auto; flex-wrap:nowrap; }
- .adm-home .admissions-views a { flex:1 0 auto; padding:8px 10px; }
+ .adm-home .page-views { width:100%; overflow-x:auto; flex-wrap:nowrap; }
+ .adm-home .page-views a { flex:1 0 auto; padding:8px 10px; }
  .adm-kpi { padding:12px; }
  .adm-kpi strong { font-size:28px; }
  .adm-tools-grid { grid-template-columns:1fr; }
  .adm-todo-item { padding-right:0; }
 }
 .adm-views-row { display:flex; justify-content:flex-start; margin:0 0 14px; }
-.adm-views-row .admissions-views { max-width:100%; overflow-x:auto; flex-wrap:nowrap; }
+.adm-views-row .page-views { max-width:100%; overflow-x:auto; flex-wrap:nowrap; }
 
 /* ---- Simplified Admissions board ------------------------------------------ */
 .adm-board-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:14px; }
@@ -3851,7 +3589,6 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .adm-card-next .is-due { color:var(--danger); font-weight:700; }
 .adm-card-btns { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px; }
 .adm-card-btns .phone-text, .adm-card-btns .phone-btn-save { display:none; }
-.adm-card-btns .wa-tpl-btn, .adm-card-btns .wa-template-btn { display:none; }
 .adm-card-move { margin-left:auto; }
 .adm-card-move > summary { font-size:12px; }
 .adm-card-move[open] { flex-basis:100%; margin-left:0; }

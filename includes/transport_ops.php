@@ -147,7 +147,7 @@ function transport_after_locations(int $tripId, array $last): void
 {
     try {
         transport_purge_old_coordinates();
-    } catch (Throwable $e) { /* location table is older than this setting */ }
+    } catch (Throwable $e) { log_caught($e); /* location table is older than this setting */ }
     $limit = transport_speed_limit_kmh();
     if ($limit <= 0 || !isset($last['spd']) || $last['spd'] === null) return;
     $kmh = transport_speed_kmh((float)$last['spd']);
@@ -162,7 +162,7 @@ function transport_after_locations(int $tripId, array $last): void
         $where = trim((string)($trip['route_name'] ?? ''));
         $body = $who . ' is at ' . $kmh . ' km/h' . ($where !== '' ? ' on ' . $where : '') . '.';
         transport_message_insert(null, 'alert', $body, $tripId);
-    } catch (Throwable $e) { /* messages table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* messages table not migrated yet */ }
 }
 
 function transport_message_insert(?int $userId, string $kind, string $body, ?int $tripId): array
@@ -303,7 +303,7 @@ function transport_parent_set_absence(int $studentId, string $scope, string $rea
     $body = $first . ': ' . transport_absence_label($scope) . ($reason !== '' ? '. ' . $reason : '.');
     try {
         transport_message_insert(null, 'alert', $body, null);
-    } catch (Throwable $e) { /* the notice itself is already saved */ }
+    } catch (Throwable $e) { log_caught($e); /* the notice itself is already saved */ }
 }
 
 /** Extra parent-page fields. Never another child's name or a stop note. */
@@ -326,7 +326,7 @@ function transport_parent_extras(int $studentId, string $date, ?array $row): arr
                 'label'  => transport_absence_label((string)$a['scope']),
             ];
         }
-    } catch (Throwable $e) { /* table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
 
     if (!$row) return $extra;
     if (($row['stop_status'] ?? '') === 'absent' || $extra['absence']) $extra['seat'] = 'Not riding';
@@ -341,7 +341,7 @@ function transport_parent_extras(int $studentId, string $date, ?array $row): arr
         if (transport_trip_live_position($row) !== null) {
             $extra['speed_kmh'] = transport_latest_speed_kmh((int)$row['id']);
         }
-    } catch (Throwable $e) { /* pin column not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* pin column not migrated yet */ }
     return $extra;
 }
 
@@ -372,7 +372,7 @@ function transport_roster(string $date, string $query = ''): array
                                 WHERE t.trip_date = :d AND (ts.handover_pin IS NULL OR ts.handover_pin = '')");
         $open->execute([':d' => $date]);
         foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $id) transport_fill_handover_pins((int)$id);
-    } catch (Throwable $e) { /* pin column not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* pin column not migrated yet */ }
 
     $st = db()->prepare("SELECT s.id AS student_id, s.first_name, s.last_name, s.grade,
                                 r.name AS route_name, t.id AS trip_id, t.status AS trip_status,
@@ -403,7 +403,7 @@ function transport_roster(string $date, string $query = ''): array
                               WHERE absence_date = :d AND scope IN ('morning','both')");
         $ab->execute([':d' => $date]);
         foreach ($ab->fetchAll() as $a) $absences[(int)$a['student_id']] = true;
-    } catch (Throwable $e) { /* table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
 
     $q = mb_strtolower(trim($query));
     $children = [];
@@ -575,7 +575,7 @@ function transport_overview(string $date): array
                 'tone'   => 'danger',
             ];
         }
-    } catch (Throwable $e) { /* desk tables not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* desk tables not migrated yet */ }
 
     return [
         'date'    => $date,
@@ -625,7 +625,7 @@ function transport_reports(string $date): array
         $q = db()->prepare("SELECT COUNT(*) FROM transport_messages WHERE kind = 'sos' AND created_at BETWEEN :a AND :b");
         $q->execute([':a' => $start . ' 00:00:00', ':b' => $end . ' 23:59:59']);
         $sos = (int)$q->fetchColumn();
-    } catch (Throwable $e) { /* table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* table not migrated yet */ }
     return [
         'from'         => $start,
         'to'           => $end,

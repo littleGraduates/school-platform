@@ -1,6 +1,8 @@
 <?php
 // PDO wrapper. Single shared connection per request.
 
+require_once __DIR__ . '/errors.php';
+
 function db(): PDO
 {
     static $pdo = null;
@@ -24,8 +26,6 @@ function db(): PDO
     $offset = (new DateTime('now', new DateTimeZone(date_default_timezone_get())))->format('P');
     try {
         $pdo->exec("SET time_zone = '{$offset}'");
-    } catch (Throwable $e) {
-        // If the server rejects the offset, fall back silently.
-    }
+    } catch (Throwable $e) { log_caught($e); /* If the server rejects the offset, fall back silently. */ }
     return $pdo;
 }

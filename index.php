@@ -35,7 +35,7 @@ $hasTransport = user_has_module($user, 'transport');
 try {
     require_once __DIR__ . '/includes/plans.php';
     if (plan_tables_ready() && plan_can_access($user)) $hasPlans = true;
-} catch (Throwable $e) { /* plans helpers may lag migration */ }
+} catch (Throwable $e) { log_caught($e); /* plans helpers may lag migration */ }
 
 // Quick-checkin: anyone on the staff roster (Admin → role teacher /
 // non-teaching / admin, or the Staff module).
@@ -46,7 +46,7 @@ if ($inStaffRoster) {
         $stmt = db()->prepare("SELECT * FROM staff_attendance WHERE user_id = :u AND att_date = :d");
         $stmt->execute([':u' => (int)$user['id'], ':d' => date('Y-m-d')]);
         $todayAttendance = $stmt->fetch() ?: null;
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 // Persona homes take precedence over single-module shortcuts. All apps remains
@@ -114,7 +114,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
             JOIN inquiry_families f ON f.id = t.family_id
             WHERE t.follow_up_at IS NOT NULL AND t.follow_up_at <= NOW()
               AND f.status IN ($homeOpenParams)", $homeOpenStatuses);
-    } catch (Throwable $e) { /* Admissions summary remains unavailable. */ }
+    } catch (Throwable $e) { log_caught($e); /* Admissions summary remains unavailable. */ }
     $homeStaff = $homeOne("SELECT COUNT(*) AS total,
             SUM(a.check_in IS NOT NULL) AS checked_in,
             SUM(a.status = 'leave') AS on_leave
@@ -295,7 +295,7 @@ if ($hasTasks) {
             'today'   => (int)($r['due_today']  ?? 0),
             'overdue' => (int)($r['overdue']    ?? 0),
         ];
-    } catch (Throwable $e) { /* table may not exist yet — leave zeros */ }
+    } catch (Throwable $e) { log_caught($e); /* table may not exist yet — leave zeros */ }
 }
 
 $studentsStats = ['total' => 0, 'active' => 0];
@@ -304,7 +304,7 @@ if ($hasStudents) {
         $studentsStats['total']  = (int)db()->query("SELECT COUNT(*) FROM students")->fetchColumn();
         // is_active was added by migrate_002 — if it's missing the COALESCE keeps the count correct.
         $studentsStats['active'] = (int)db()->query("SELECT COUNT(*) FROM students WHERE COALESCE(is_active, 1) = 1")->fetchColumn();
-    } catch (Throwable $e) { /* table may be in mid-migration */ }
+    } catch (Throwable $e) { log_caught($e); /* table may be in mid-migration */ }
 }
 
 $crmStats = ['open' => 0, 'weighted' => 0.0];
@@ -317,7 +317,7 @@ if ($hasCrm) {
         )->fetchColumn();
         $proj = crm_revenue_projection();
         $crmStats['weighted'] = $proj['weighted'];
-    } catch (Throwable $e) { /* tables may not exist yet */ }
+    } catch (Throwable $e) { log_caught($e); /* tables may not exist yet */ }
 }
 
 $recruitStats = ['open' => 0, 'interviews_7d' => 0];
@@ -332,7 +332,7 @@ if ($hasRecruit) {
             SELECT COUNT(*) FROM recruit_interviews
             WHERE occurred_at >= NOW() AND occurred_at <= DATE_ADD(NOW(), INTERVAL 7 DAY)
         ")->fetchColumn();
-    } catch (Throwable $e) { /* tables may not exist yet */ }
+    } catch (Throwable $e) { log_caught($e); /* tables may not exist yet */ }
 }
 
 $admTotal = 19000; $monthlyTotal = 8200;
@@ -342,7 +342,7 @@ if ($hasFees) {
         $fs = fee_structure();
         $admTotal     = array_sum(array_column($fs['admission'], 'amount'));
         $monthlyTotal = $fs['schoolFeeMonthly'] + $fs['monthlyBilling'];
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 $expensesStats = ['this_month' => 0, 'pending' => 0, 'total' => 0.0];
@@ -375,7 +375,7 @@ if ($hasExpenses) {
             'pending'    => (int)($r['n_pending']   ?? 0),
             'total'      => (float)($r['total_month'] ?? 0),
         ];
-    } catch (Throwable $e) { /* table may not exist yet — leave zeros */ }
+    } catch (Throwable $e) { log_caught($e); /* table may not exist yet — leave zeros */ }
 }
 
 $mttStats = ['students' => 0, 'pending_this_month' => 0];
@@ -408,7 +408,7 @@ if ($hasMontess) {
             $stmt->execute([':u' => $user['id'], ':m' => $month, ':u2' => $user['id']]);
         }
         $mttStats['pending_this_month'] = (int)$stmt->fetchColumn();
-    } catch (Throwable $e) { /* tables may not exist yet */ }
+    } catch (Throwable $e) { log_caught($e); /* tables may not exist yet */ }
 }
 
 $pageTitle = 'All apps — ' . app_name();
@@ -428,7 +428,7 @@ if ($hasStaff) {
     try {
         $staffStats['pending_leave'] = (int)db()->query("SELECT COUNT(*) FROM staff_leave_requests WHERE status='pending'")->fetchColumn();
         $staffStats['open_msgs']     = (int)db()->query("SELECT COUNT(*) FROM staff_messages WHERE status IN ('open','acknowledged')")->fetchColumn();
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 // App catalog — each entry: icon SVG, gradient class, subtitle, stats builder.
@@ -480,7 +480,7 @@ if ($hasStaff) {
                               WHERE user_id = :u AND status = 'pending'");
         $st->execute([':u' => (int)$user['id']]);
         $myPendingLeave = (int)$st->fetchColumn();
-    } catch (Throwable $e) { /* pre-migration */ }
+    } catch (Throwable $e) { log_caught($e); /* pre-migration */ }
     $apps[] = ['key' => 'staff', 'name' => 'My leave', 'subtitle' => 'Balance · Apply · History',
                'href' => '/staff/leave.php',
                'stats' => $myPendingLeave > 0
@@ -517,7 +517,7 @@ if ($hasFees) {
 }
 if ($hasLogbook) {
     $logToday = 0;
-    try { $logToday = (int)db()->query("SELECT COUNT(*) FROM logbook_entries WHERE occurred_at >= CURDATE()")->fetchColumn(); } catch (Throwable $e) {}
+    try { $logToday = (int)db()->query("SELECT COUNT(*) FROM logbook_entries WHERE occurred_at >= CURDATE()")->fetchColumn(); } catch (Throwable $e) { log_caught($e); }
     $stats = [];
     if ($logToday > 0) $stats[] = ['label' => $logToday . ' today', 'tone' => ''];
     $apps[] = ['key' => 'logbook', 'name' => 'Logbook', 'subtitle' => 'Visitors · Incidents · Observations', 'href' => '/logbook/index.php', 'stats' => $stats];
@@ -571,7 +571,7 @@ if ($hasTransport) {
         $st->execute();
         $onRoad = (int)$st->fetchColumn();
         if ($onRoad > 0) $stats[] = ['label' => $onRoad . ' on the road', 'tone' => 'warn'];
-    } catch (Throwable $e) { /* transport tables may lag migration */ }
+    } catch (Throwable $e) { log_caught($e); /* transport tables may lag migration */ }
     $apps[] = ['key' => 'transport', 'name' => 'Transport', 'subtitle' => 'Daily cab · Pickup order · Parent alerts', 'href' => '/transport/index.php', 'stats' => $stats];
 }
 if ($hasDaycare) {

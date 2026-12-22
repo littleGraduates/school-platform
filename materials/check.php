@@ -128,7 +128,7 @@ require __DIR__ . '/../includes/header.php';
         <h1><?= e($material['name']) ?></h1>
         <p class="muted"><?= e($material['location']) ?> · condition for <strong><?= e(mm_period_label($period)) ?></strong></p>
     </div>
-    <div class="head-actions"><a class="btn btn-ghost" href="index.php?period=<?= e($period) ?>">← Back</a></div>
+    <div class="head-actions"><a class="btn btn-ghost" href="index.php?period=<?= e($period) ?>&amp;loc=<?= e(urlencode($material['location'])) ?>#m<?= (int)$id ?>">← Back</a></div>
 </div>
 
 <section class="card" style="margin-bottom:1rem;">

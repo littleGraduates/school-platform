@@ -56,7 +56,7 @@ if ($inquiryId > 0) {
                 if (array_key_exists($g, $fs['grades'])) $prefill['grade'] = $g;
             }
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 $childName   = trim((string)($_GET['child_name']   ?? $prefill['child_name']));

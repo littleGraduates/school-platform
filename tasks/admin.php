@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':d'  => !empty($row['is_done']) ? 1 : 0,
                         ':id' => (int)$id,
                     ]);
-                } catch (PDOException $e) { /* keep going */ }
+                } catch (PDOException $e) { log_caught($e); /* keep going */ }
             }
             flash_set('ok', 'Columns updated.');
         }

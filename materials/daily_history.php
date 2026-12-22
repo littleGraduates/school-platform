@@ -58,10 +58,10 @@ require __DIR__ . '/../includes/header.php';
         <p class="muted">Every past day's daily check, permanently kept. Nothing here is ever cleared.</p>
     </div>
     <div class="head-actions">
-        <a class="btn btn-ghost" href="daily.php">Today's check</a>
-        <a class="btn btn-ghost" href="daily_trends.php">Trends</a>
+        <a class="btn btn-ghost" href="daily_trends.php">Recurring problems</a>
     </div>
 </div>
+<?= mm_views_nav('history') ?>
 
 <form class="filters no-print" method="get" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;">
     <label>Date

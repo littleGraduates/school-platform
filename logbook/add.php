@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $students = [];
 try {
     $students = $pdo->query("SELECT id, first_name, last_name, grade FROM students WHERE COALESCE(is_active,1)=1 ORDER BY first_name, last_name")->fetchAll();
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $pageTitle = 'New log entry';
 require __DIR__ . '/../includes/header.php';

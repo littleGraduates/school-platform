@@ -65,7 +65,7 @@ if ($inquiryId > 0) {
                 if (array_key_exists($g, $fs['grades'])) $prefill['grade'] = $g;
             }
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 // Form values (GET so the URL is shareable / bookmarkable).

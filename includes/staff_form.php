@@ -89,7 +89,7 @@ function staff_by_form_token(string $token): ?array
     try {
         db()->prepare("UPDATE staff_form_tokens SET last_accessed_at = NOW() WHERE id = :id")
             ->execute([':id' => (int)$row['token_id']]);
-    } catch (Throwable $e) { /* swallow */ }
+    } catch (Throwable $e) { log_caught($e); }
 
     return $row;
 }
@@ -100,7 +100,7 @@ function staff_bump_form_token_saved(int $token_id): void
     try {
         db()->prepare("UPDATE staff_form_tokens SET last_saved_at = NOW() WHERE id = :id")
             ->execute([':id' => $token_id]);
-    } catch (Throwable $e) { /* swallow */ }
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 /** Absolute public URL for a staff application-form token. */

@@ -38,10 +38,10 @@ require __DIR__ . '/../includes/header.php';
         <p class="muted">Materials and shelves that keep needing attention or repair — last <?= (int)$days ?> days.</p>
     </div>
     <div class="head-actions">
-        <a class="btn btn-ghost" href="daily.php">Today's check</a>
-        <a class="btn btn-ghost" href="daily_history.php">Audit history</a>
+        <a class="btn btn-ghost" href="daily_history.php">← History</a>
     </div>
 </div>
+<?= mm_views_nav('history') ?>
 
 <form class="filters no-print" method="get" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;">
     <label>Window

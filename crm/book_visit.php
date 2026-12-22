@@ -177,9 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                       . date('l, M j \a\t g:i a', strtotime($when))
                       . '. We\'re near Little Flower Church, Pottakuzhi, Kaloor: https://maps.app.goo.gl/EQ45HcH7gcGzt2Ny9 — see you soon 😊';
                 wacrm_send_to_lead($phone, $text, $wa['wa_template'], $wa['wa_template_lang'], $vars);
-            } catch (Throwable $e) {
-                // Booking still stands even if the confirmation can't send.
-            }
+            } catch (Throwable $e) { log_caught($e); /* Booking still stands even if the confirmation can't send. */ }
 
             // JSON for the proxy; PRG redirect for the standalone HTML page.
             if (visit_wants_json()) visit_json(['ok' => true, 'booked_at' => $when]);

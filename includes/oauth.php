@@ -574,9 +574,7 @@ function oauth_gc(): void
         db()->exec("DELETE FROM oauth_auth_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)");
         db()->exec("DELETE FROM oauth_tokens
                      WHERE COALESCE(refresh_expires_at, expires_at) < DATE_SUB(NOW(), INTERVAL 7 DAY)");
-    } catch (Throwable $e) {
-        // Housekeeping must never break a live request.
-    }
+    } catch (Throwable $e) { log_caught($e); /* Housekeeping must never break a live request. */ }
 }
 
 // ------------------------------------------------------------------ metadata

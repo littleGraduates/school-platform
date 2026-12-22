@@ -33,7 +33,7 @@ try {
     $in = $attendance['check_in'] ?? null;
     $out = $attendance['check_out'] ?? null;
     $shiftLabel = staff_shift_label(staff_shift($uid));
-} catch (Throwable $e) { /* Own staff tables may not yet be provisioned. */ }
+} catch (Throwable $e) { log_caught($e); /* Own staff tables may not yet be provisioned. */ }
 
 $myClass = $canClass ? class_attendance_my_class($uid, $today) : [];
 $classCounts = class_attendance_counts($myClass);

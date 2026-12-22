@@ -151,7 +151,7 @@ function mark_read(int $userId, int $notifId): void
     try {
         $stmt = db()->prepare("UPDATE notifications SET read_at = NOW() WHERE id = :id AND user_id = :uid AND read_at IS NULL");
         $stmt->execute([':id' => $notifId, ':uid' => $userId]);
-    } catch (Throwable $e) { /* swallow */ }
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 function unread_count(int $userId): int
@@ -228,7 +228,7 @@ function _notify_mark_email(int $notifId, string $status): void
             WHERE id = :id
         ");
         $stmt->execute([':s' => $status, ':s2' => $status, ':id' => $notifId]);
-    } catch (Throwable $e) { /* swallow */ }
+    } catch (Throwable $e) { log_caught($e); }
 }
 
 function _notify_header_safe(string $s): string

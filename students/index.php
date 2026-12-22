@@ -1,6 +1,9 @@
 <?php
 /**
- * students/index.php — students list with search + grade/teacher/active filters.
+ * students/index.php — the children, in three views that share one page:
+ *   (default)      list with search and filters
+ *   view=edit      the same filtered children as an editable table
+ *   view=numbers   whole-school figures and charts
  *
  * Visible to anyone with the `students` module OR the `montessori` module
  * (assessment teachers see the same list so they can find a student fast).
@@ -17,6 +20,10 @@ if (!user_has_module($user, 'students') && !user_has_module($user, 'montessori')
     echo 'Forbidden — you do not have access to the students module.';
     exit;
 }
+
+$canEdit = $user['role'] === 'admin' || user_has_module($user, 'students');
+$view = $_GET['view'] ?? 'list';
+if (!$canEdit || !in_array($view, ['edit', 'numbers'], true)) $view = 'list';
 
 // ---------- Filters --------------------------------------------------------
 $q          = trim($_GET['q'] ?? '');
@@ -48,6 +55,23 @@ $STATUSES_LEFT = ['withdrawn', 'graduated', 'on_break'];
 // withdrawn / on_break — those rows are typically inactive too).
 if ($statusIn === 'intake_pending' || $statusIn === 'left') {
     $activeIn = 'all';
+}
+
+// Teachers list for the filter dropdown.
+$teachers = db()->query("
+    SELECT id, name FROM users
+    WHERE active = 1
+      AND (role = 'admin' OR FIND_IN_SET('montessori', modules) > 0)
+    ORDER BY name
+")->fetchAll();
+
+if ($view === 'edit') {
+    require_once __DIR__ . '/../includes/students_edit_all.php';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_check();
+        students_edit_save(is_array($_POST['rows'] ?? null) ? $_POST['rows'] : [], array_map('intval', array_column($teachers, 'id')));
+        redirect('/students/index.php?' . http_build_query($_GET));
+    }
 }
 
 $where  = [];
@@ -98,6 +122,7 @@ $sql = "
     SELECT s.id, s.admission_number, s.first_name, s.last_name, s.grade, s.section, s.gender,
            s.dob, s.joining_date, s.photo_path, s.is_active, s.teacher_id,
            s.academic_year, s.enrollment_status, s.withdrawal_reason,
+           s.emergency_contact_name, s.emergency_contact_phone, s.home_address, s.permanent_address,
            u.name AS teacher_name
     FROM students s
     LEFT JOIN users u ON u.id = s.teacher_id
@@ -108,14 +133,6 @@ $sql = "
 $stmt = db()->prepare($sql);
 $stmt->execute($params);
 $students = $stmt->fetchAll();
-
-// Teachers list for the filter dropdown.
-$teachers = db()->query("
-    SELECT id, name FROM users
-    WHERE active = 1
-      AND (role = 'admin' OR FIND_IN_SET('montessori', modules) > 0)
-    ORDER BY name
-")->fetchAll();
 
 // Grade totals retain every other filter and the same permission scope. The
 // selected grade is deliberately omitted so neighboring tabs remain useful.
@@ -128,13 +145,16 @@ $gradeCountStatement->execute($gradeCountParams);
 $gradeCounts = grade_buckets(0);
 foreach ($gradeCountStatement->fetchAll() as $countRow) $gradeCounts[$countRow['grade']] = (int)$countRow['total'];
 
-$canEdit = $user['role'] === 'admin' || user_has_module($user, 'students');
 $showLearning = user_has_module($user, 'montessori');
 require_once __DIR__ . '/../includes/student_overview.php';
-$studentOverview = student_overview_batch($user, $students);
+$studentOverview = $view === 'list' ? student_overview_batch($user, $students) : [];
 $visibleClasses = [];
 foreach ($students as $student) $visibleClasses[$student['grade'] . '|' . ($student['section'] ?? '')] = true;
-$listParams = ['q' => $q, 'grade' => $gradeFilter, 'teacher_id' => $teacherIn, 'year' => $yearIn, 'status' => $statusIn, 'active' => $activeIn];
+$listParams = ['q' => $q, 'grade' => $gradeFilter, 'teacher_id' => $teacherIn, 'year' => $yearIn, 'status' => $statusIn, 'active' => $activeIn] + ($view === 'edit' ? ['view' => 'edit'] : []);
+$viewHref = static function (string $key) use ($listParams): string {
+    if ($key === 'numbers') return '/students/index.php?view=numbers';
+    return '/students/index.php?' . http_build_query(['view' => $key === 'edit' ? 'edit' : null] + $listParams);
+};
 $gradeHref = static function (string $grade) use ($listParams): string {
     return '/students/index.php?' . http_build_query(array_merge($listParams, ['grade' => $grade]));
 };
@@ -149,7 +169,7 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="students-page">
     <div class="students-heading">
-        <div><h1>Students</h1><p><?= count($students) ?> matching <?= count($students) === 1 ? 'child' : 'children' ?> · <?= e($yearIn === '' || $yearIn === 'all' ? 'All academic years' : $yearIn) ?><?php if ($visibleClasses): ?> · <?= count($visibleClasses) ?> <?= count($visibleClasses) === 1 ? 'class' : 'classes' ?><?php endif; ?></p></div>
+        <div><h1>Students</h1><p><?php if ($view === 'numbers'): ?>The whole school at a glance<?php else: ?><?= count($students) ?> matching <?= count($students) === 1 ? 'child' : 'children' ?> · <?= e($yearIn === '' || $yearIn === 'all' ? 'All academic years' : $yearIn) ?><?php if ($visibleClasses): ?> · <?= count($visibleClasses) ?> <?= count($visibleClasses) === 1 ? 'class' : 'classes' ?><?php endif; ?><?php endif; ?></p></div>
         <div class="students-page-actions">
             <?php if ($canEdit): ?>
                 <a class="btn students-desktop-tool" href="/students/import.php">Import</a>
@@ -159,8 +179,6 @@ require __DIR__ . '/../includes/header.php';
             <details class="students-tools"><summary class="btn">More <span aria-hidden="true">⌄</span></summary><div>
                 <a href="/students/attendance.php">Mark attendance</a>
                 <?php if ($canEdit): ?>
-                    <a href="/students/dashboard.php">Dashboard</a>
-                    <a href="/students/grid.php">Edit all (grid)</a>
                     <?php if ($user['role'] === 'admin'): ?><a href="<?= e($exportHref) ?>">Export to Excel</a><?php endif; ?>
                     <a href="/students/import.php">Import from Excel</a>
                     <a href="/students/fees_report.php">Fees report</a>
@@ -171,7 +189,15 @@ require __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
+    <?php if ($canEdit) echo page_views_nav('Views of the children', [
+        'list'    => ['List', $viewHref('list')],
+        'edit'    => ['Edit all', $viewHref('edit')],
+        'numbers' => ['Numbers', $viewHref('numbers')],
+    ], $view); ?>
+
+    <?php if ($view === 'numbers'): require __DIR__ . '/../includes/students_numbers.php'; else: ?>
     <form method="get" class="students-filter-form" id="studentsFilterForm">
+        <?php if ($view === 'edit'): ?><input type="hidden" name="view" value="edit"><?php endif; ?>
         <div class="students-search-row">
             <label class="students-search" for="q"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="sr-only">Search children by name or admission number</span><input id="q" type="search" name="q" value="<?= e($q) ?>" placeholder="Name or admission number" autocomplete="off"></label>
             <button class="btn" type="submit">Search</button>
@@ -185,7 +211,7 @@ require __DIR__ . '/../includes/header.php';
                 <div class="field"><label for="status">Enrollment</label><select id="status" name="status"><option value="enrolled" <?= $statusIn === 'enrolled' ? 'selected' : '' ?>>Currently enrolled</option><option value="left" <?= $statusIn === 'left' ? 'selected' : '' ?>>Left (withdrawn / graduated)</option><option value="all" <?= $statusIn === 'all' ? 'selected' : '' ?>>Any status</option><?php foreach (ENROLLMENT_STATUSES as $code => $label): ?><option value="<?= e($code) ?>" <?= $statusIn === $code ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
                 <div class="field"><label for="active">Active records</label><select id="active" name="active"><option value="active" <?= $activeIn === 'active' ? 'selected' : '' ?>>Active</option><option value="inactive" <?= $activeIn === 'inactive' ? 'selected' : '' ?>>Inactive</option><option value="all" <?= !in_array($activeIn, ['active', 'inactive'], true) ? 'selected' : '' ?>>All records</option></select></div>
             </div>
-            <div class="students-filter-actions"><button class="btn" type="submit">Apply filters</button><a class="btn" href="/students/index.php">Reset filters</a></div>
+            <div class="students-filter-actions"><button class="btn" type="submit">Apply filters</button><a class="btn" href="/students/index.php<?= $view === 'edit' ? '?view=edit' : '' ?>">Reset filters</a></div>
         </details>
     </form>
 
@@ -196,7 +222,8 @@ require __DIR__ . '/../includes/header.php';
     <p class="students-filter-context">Grade counts use your other filters.<?= $gradeFilter !== '' ? ' Showing ' . e($gradeFilter) . '.' : '' ?></p>
 
     <?php if (!$students): ?>
-        <div class="students-empty"><img class="school-spot" src="/assets/img/school-day.svg" alt=""><h2>No children match these filters</h2><p>Try another grade or clear your filters to see more children.</p><a class="btn" href="/students/index.php">Reset filters</a><?php if ($canEdit): ?> <a class="students-text-link" href="/students/add.php">Add a child</a><?php endif; ?></div>
+        <div class="students-empty"><img class="school-spot" src="/assets/img/school-day.svg" alt=""><h2>No children match these filters</h2><p>Try another grade or clear your filters to see more children.</p><a class="btn" href="/students/index.php<?= $view === 'edit' ? '?view=edit' : '' ?>">Reset filters</a><?php if ($canEdit): ?> <a class="students-text-link" href="/students/add.php">Add a child</a><?php endif; ?></div>
+    <?php elseif ($view === 'edit'): students_edit_render($students, $teachers, $validGrades, $availableYears); ?>
     <?php else: ?>
         <div class="students-table-wrap">
             <table class="students-table">
@@ -250,6 +277,7 @@ require __DIR__ . '/../includes/header.php';
             </table>
             <div class="students-table-foot"><span>Showing all <?= count($students) ?> matching <?= count($students) === 1 ? 'child' : 'children' ?></span><span>Attendance uses saved days, excludes holidays and includes late arrivals as present.</span></div>
         </div>
+    <?php endif; ?>
     <?php endif; ?>
 </div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

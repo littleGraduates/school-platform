@@ -356,7 +356,7 @@ require __DIR__ . '/../includes/header.php';
             ");
             $nst->execute([':f' => $bf, ':k' => $bp]);
             $notes = $nst->fetchAll();
-        } catch (Throwable $e) {}
+        } catch (Throwable $e) { log_caught($e); }
         $pendingN = 0;
         foreach ($rows as $r) {
             if (($r['status'] ?? '') === 'pending') $pendingN++;

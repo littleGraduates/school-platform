@@ -1,6 +1,8 @@
 <?php
 // View + domain helpers — shared across modules.
 
+require_once __DIR__ . '/errors.php';
+
 // Grade levels are config-driven (grade_levels table, managed at /grades.php).
 // Required here rather than page by page so every page that already pulls in
 // functions.php gets grade_names() / grade_label() / grade_sql_order() for free.
@@ -27,9 +29,7 @@ function app_setting(string $key, ?string $default = null): ?string
         try {
             $rows = db()->query("SELECT setting_key, setting_value FROM app_settings")->fetchAll();
             foreach ($rows as $r) $cache[$r['setting_key']] = $r['setting_value'];
-        } catch (Throwable $e) {
-            // app_settings table doesn't exist yet (pre-migration) — fall through.
-        }
+        } catch (Throwable $e) { log_caught($e); /* app_settings table doesn't exist yet (pre-migration) — fall through. */ }
     }
     return array_key_exists($key, $cache) && $cache[$key] !== null
         ? $cache[$key]
@@ -673,9 +673,7 @@ function academic_year_for_start_date(?string $date): string
     if ($date) {
         try {
             return current_academic_year(new DateTime($date));
-        } catch (Throwable $e) {
-            // fall through to default
-        }
+        } catch (Throwable $e) { log_caught($e); /* fall through to default */ }
     }
     $years = academic_years_in_use();
     return $years[0] ?? current_academic_year();
@@ -1049,4 +1047,18 @@ function sniff_mime_type(string $tmpPath): ?string
         return mime_content_type($tmpPath) ?: null;
     }
     return null;
+}
+
+/**
+ * The row of tabs on a page that has several views.
+ *
+ * @param array<string, array{0: string, 1: string}> $views key => [label, link]
+ */
+function page_views_nav(string $label, array $views, string $active): string
+{
+    $html = '<nav class="page-views" aria-label="' . e($label) . '">';
+    foreach ($views as $key => [$text, $href]) {
+        $html .= '<a href="' . e($href) . '"' . ($key === $active ? ' aria-current="page"' : '') . '>' . e($text) . '</a>';
+    }
+    return $html . '</nav>';
 }

@@ -89,15 +89,6 @@ a:hover { text-decoration: underline; }
     color: #fff; display: grid; place-items: center;
     font-family: var(--display); font-weight: 600; font-size: 12px;
 }
-.who-name { font-size: 12px; font-weight: 600; line-height: 1.1; }
-.who-role { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); line-height: 1.1; }
-.who-out {
-    margin-left: 4px; font-size: 12px; color: var(--magenta-deep);
-    text-decoration: none; font-weight: 600;
-    padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
-    background: #fff;
-}
-.who-out:hover { background: var(--blush); text-decoration: none; }
 
 /* ---------- Main / containers ------------------------------ */
 .container, main.container { max-width: 1440px; margin: 0 auto; padding: 16px 24px 40px; }
@@ -140,8 +131,6 @@ h2 { font-weight: 600; font-size: 17px; }
 .btn:active { transform: scale(.97); }
 .btn-primary { background: var(--magenta); color: #fff; border-color: var(--magenta); }
 .btn-primary:hover { filter: brightness(1.04); background: var(--magenta); color: #fff; }
-.btn-done    { background: var(--green); color: #fff; border-color: var(--green); }
-.btn-delay   { background: var(--ink); color: #fff; border-color: var(--ink); }
 .btn-ghost   { background: transparent; color: var(--ink-soft); }
 .link-btn {
     background: none; border: none; color: var(--magenta-deep);
@@ -152,9 +141,6 @@ h2 { font-weight: 600; font-size: 17px; }
 /* =========================================================
    LANDING / LOGIN — profile cards + numpad modal
    ========================================================= */
-.landing-main { max-width: 980px; margin: 0 auto; padding: 36px 18px 80px; }
-.landing-title { font-family: var(--display); font-weight: 600; font-size: clamp(34px, 6vw, 56px); margin: 6px 0 4px; letter-spacing: -0.02em; }
-.landing-sub   { color: var(--ink-soft); margin: 0 0 28px; font-size: 18px; }
 
 .profile-grid {
     list-style: none; padding: 0; margin: 0;
@@ -208,7 +194,6 @@ h2 { font-weight: 600; font-size: 17px; }
     transform: translateY(12px); transition: transform .2s ease;
 }
 .pin-overlay.is-open .pin-modal { transform: translateY(0); }
-.pin-modal.shake { animation: shake .35s ease; }
 @keyframes shake {
     20%,60% { transform: translateX(-8px); }
     40%,80% { transform: translateX(8px); }
@@ -268,10 +253,6 @@ h2 { font-weight: 600; font-size: 17px; }
 @media (min-width: 720px) {
     .hero { grid-template-columns: 1fr auto; align-items: center; gap: 18px; }
 }
-.hero-eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 4px; }
-.hero-title   { font-family: var(--display); font-weight: 600; font-size: clamp(20px, 3vw, 26px); letter-spacing: -0.02em; margin: 0; }
-.hero-sub     { color: var(--ink-soft); margin: 2px 0 0; font-size: 13px; }
-.hero-stats   { display: flex; gap: 8px; flex-wrap: wrap; }
 .stat {
     flex: 1; min-width: 80px;
     padding: 8px 12px; border-radius: 12px;
@@ -280,9 +261,6 @@ h2 { font-weight: 600; font-size: 17px; }
 }
 .stat .n { font-family: var(--display); font-weight: 700; font-size: 22px; line-height: 1; }
 .stat .l { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); margin-top: 3px; }
-.stat-p { background: var(--blush); }
-.stat-d { background: var(--sage); }
-.stat-x { background: var(--cream-2); }
 
 .actionbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 8px; flex-wrap: wrap; }
 
@@ -309,9 +287,6 @@ h2 { font-weight: 600; font-size: 17px; }
     font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
     padding: 2px 8px; border-radius: 999px;
 }
-.pill-todo        { background: var(--blush);   color: var(--magenta-deep); }
-.pill-in_progress { background: var(--cream-2); color: var(--ink); }
-.pill-done        { background: var(--sage);    color: var(--green-deep); }
 .task-priority {
     font-size: 10px; font-weight: 600; letter-spacing: .08em;
     padding: 2px 8px; border-radius: 999px;
@@ -392,7 +367,7 @@ h2 { font-weight: 600; font-size: 17px; }
     display: flex; flex-direction: column; gap: 3px;
     border: 0; padding: 0; margin: 0;
 }
-.field > label, .field-label {
+.field > label {
     font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
     color: var(--ink-soft); font-weight: 600;
 }

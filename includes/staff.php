@@ -551,7 +551,7 @@ function staff_leave_credit_start(): string
     $start = date('Y-m-01');
     try {
         staff_leave_setting_put('staff_leave_credit_start', $start);
-    } catch (Throwable $e) { /* settings table not migrated yet */ }
+    } catch (Throwable $e) { log_caught($e); /* settings table not migrated yet */ }
     return $start;
 }
 
@@ -683,37 +683,50 @@ function staff_leave_sync_credits(): int
         $ins   = db()->prepare(
             'INSERT IGNORE INTO staff_leave_credits (user_id, credit_month, days) VALUES (:u, :m, :d)'
         );
-        $have = db()->prepare(
-            'SELECT credit_month FROM staff_leave_credits WHERE user_id = :u AND credit_month > :a'
+        // Everybody's opening, joining date and credits are read in one query
+        // each: this runs on the first balance of every request, so a query
+        // per person here is paid for on every page that shows a balance.
+        $openings = [];
+        $s = db()->prepare(
+            "SELECT user_id, MAX(entry_date) FROM staff_leave_ledger
+              WHERE kind = 'opening' AND entry_date <= :d GROUP BY user_id"
         );
+        $s->execute([':d' => $today]);
+        foreach ($s->fetchAll(PDO::FETCH_NUM) as [$uid, $date]) $openings[(int)$uid] = (string)$date;
+        $joinedOn = db()->query('SELECT id, DATE(created_at) FROM users')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $got = [];
+        $s = db()->prepare('SELECT user_id, credit_month FROM staff_leave_credits WHERE credit_month >= :f');
+        $s->execute([':f' => $floor]);
+        foreach ($s->fetchAll(PDO::FETCH_NUM) as [$uid, $month]) $got[(int)$uid][(string)$month] = true;
+
         $n = 0;
         foreach (staff_roster(true) as $person) {
             $uid = (int)$person['id'];
-            $open = staff_leave_opening($uid, $today);
-            if ($open) {
-                $after = (string)$open['entry_date'];
+            if (isset($openings[$uid])) {
+                $after = $openings[$uid];
             } else {
-                $joined = staff_leave_joined_on($uid);
-                $anchor = ($joined !== '' && $joined > '2000-01-01') ? $joined : $floor;
+                $joined = (string)($joinedOn[$uid] ?? '');
+                $anchor = $joined > '2000-01-01' ? $joined : $floor;
                 $after  = date('Y-m-d', strtotime($anchor . ' -1 day'));
             }
-            $have->execute([':u' => $uid, ':a' => $after]);
-            $got = [];
-            foreach ($have->fetchAll() as $row) {
-                $got[(string)$row['credit_month']] = true;
-            }
             foreach (staff_leave_credit_months($floor, $after, $today) as $month) {
-                if (isset($got[$month])) continue;
+                if (isset($got[$uid][$month])) continue;
                 $ins->execute([':u' => $uid, ':m' => $month, ':d' => $rate]);
                 if ($ins->rowCount() > 0) $n++;
             }
         }
         // Keep this month's paid / loss-of-pay split on each request in step
         // with the balance, including for people who did not get a credit.
-        $year = (int)date('Y');
-        $month = (int)date('n');
+        // Only somebody with approved leave this month has a split to keep.
+        $s = db()->prepare(
+            "SELECT DISTINCT user_id FROM staff_leave_requests
+              WHERE status = 'approved' AND start_date BETWEEN :s AND :e"
+        );
+        $s->execute([':s' => date('Y-m-01'), ':e' => date('Y-m-t')]);
+        $onLeave = array_flip(array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN)));
         foreach (staff_roster(false) as $person) {
-            staff_leave_resync_month((int)$person['id'], $year, $month);
+            if (!isset($onLeave[(int)$person['id']])) continue;
+            staff_leave_resync_month((int)$person['id'], (int)date('Y'), (int)date('n'));
         }
         return $n;
     } catch (Throwable $e) {
@@ -1157,9 +1170,7 @@ function staff_photo_id_map(): array
         ") as $r) {
             $map[(int)$r['user_id']] = (int)$r['id'];
         }
-    } catch (Throwable $e) {
-        // Pre-migration DB — no photos yet.
-    }
+    } catch (Throwable $e) { log_caught($e); /* Pre-migration DB — no photos yet. */ }
     return $map;
 }
 

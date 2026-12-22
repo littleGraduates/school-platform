@@ -167,7 +167,7 @@ require __DIR__ . '/../includes/header.php';
     <form method="get" class="row" style="align-items:end;">
         <div class="field">
             <label>Range</label>
-            <select name="range" onchange="document.getElementById('custom-range').hidden = (this.value !== 'custom'); ">
+            <select name="range" onchange="document.querySelectorAll('.custom-range').forEach(f => f.hidden = this.value !== 'custom')">
                 <option value="30"     <?= $range === '30'     ? 'selected' : '' ?>>Last 30 days</option>
                 <option value="60"     <?= $range === '60'     ? 'selected' : '' ?>>Last 60 days</option>
                 <option value="90"     <?= $range === '90'     ? 'selected' : '' ?>>Last 90 days</option>
@@ -176,11 +176,11 @@ require __DIR__ . '/../includes/header.php';
                 <option value="custom" <?= $range === 'custom' ? 'selected' : '' ?>>Custom…</option>
             </select>
         </div>
-        <div class="field" id="custom-range" <?= $range !== 'custom' ? 'hidden' : '' ?>>
+        <div class="field custom-range" <?= $range !== 'custom' ? 'hidden' : '' ?>>
             <label>From</label>
             <input type="date" name="from" value="<?= e($_GET['from'] ?? $from) ?>">
         </div>
-        <div class="field" <?= $range !== 'custom' ? 'hidden' : '' ?>>
+        <div class="field custom-range" <?= $range !== 'custom' ? 'hidden' : '' ?>>
             <label>To</label>
             <input type="date" name="to"   value="<?= e($_GET['to']   ?? $today->format('Y-m-d')) ?>">
         </div>

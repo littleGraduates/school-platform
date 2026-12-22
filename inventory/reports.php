@@ -33,7 +33,7 @@ try {
         GROUP BY category
         ORDER BY value DESC, n DESC
     ")->fetchAll();
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $pageTitle = 'Inventory reports';
 require __DIR__ . '/../includes/header.php';

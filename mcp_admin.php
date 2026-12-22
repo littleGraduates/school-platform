@@ -139,7 +139,7 @@ try {
     $debugOn    = mcp_debug_active();
     $debugUntil = (int)app_setting('mcp_debug_until', '0');
     $debugRows  = mcp_debug_recent(40);
-} catch (Throwable $e) { /* migration 060 not applied yet */ }
+} catch (Throwable $e) { log_caught($e); /* migration 060 not applied yet */ }
 
 $pageTitle  = 'MCP API';
 $wideLayout = true;

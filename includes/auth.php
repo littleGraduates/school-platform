@@ -121,7 +121,7 @@ function remember_clear(): void
         [$selector] = explode(':', $raw, 2);
         try {
             db()->prepare("DELETE FROM auth_tokens WHERE selector = :s")->execute([':s' => $selector]);
-        } catch (Throwable $e) { /* best effort */ }
+        } catch (Throwable $e) { log_caught($e); /* best effort */ }
     }
     setcookie(REMEMBER_COOKIE, '', [
         'expires' => time() - 42000, 'path' => '/',

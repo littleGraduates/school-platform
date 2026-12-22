@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $c = db()->prepare("SELECT COUNT(*) FROM students WHERE grade = :g");
                 $c->execute([':g' => $row['name']]);
                 $used = (int)$c->fetchColumn();
-            } catch (Throwable $e) {}
+            } catch (Throwable $e) { log_caught($e); }
             if ($used > 0) {
                 flash_set('error', "“{$row['label']}” still has $used student"
                     . ($used === 1 ? '' : 's') . " — deactivate it instead of deleting.");
@@ -131,7 +131,7 @@ try {
         SELECT grade, COUNT(*) n FROM students
         WHERE COALESCE(is_active,1) = 1 GROUP BY grade
     ") as $r) $counts[(string)$r['grade']] = (int)$r['n'];
-} catch (Throwable $e) {}
+} catch (Throwable $e) { log_caught($e); }
 
 $allNames  = grade_names(false);
 $pageTitle = 'Grades';

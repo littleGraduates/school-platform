@@ -4,10 +4,10 @@
 Run it with tests/sweep/run.sh, which also makes the school it opens.
 Usage: sweep.py http://127.0.0.1:8000 '{"admin": 1, "teacher": 2}' server.log
 
-Fails when a page crashes or raises a PHP warning, or when a link leads to a
-page that is missing or forbidden for the person who was shown it. Warnings
-come from the server's log, because a page that breaks half-way has already
-answered 200. Only sends GETs.
+Fails when a page crashes, raises a PHP warning or hides an error, or when a
+link leads to a page that is missing or forbidden for the person who was shown
+it. Errors come from the server's log, because a page that breaks half-way has
+already answered 200. Only sends GETs.
 """
 import collections
 import html
@@ -24,8 +24,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 HOST = url.urlsplit(sys.argv[1]).netloc
 PEOPLE = json.loads(sys.argv[2])
 SERVER_LOG = sys.argv[3]
-SKIP = re.compile(r'^/(logout|install|migrate|includes|scripts|tests|docs|sql|uploads|\.|assets|oauth|.*smoke_|.*reset-opcache)')
-LOGGED = re.compile(r'(?:PHP (?:Warning|Notice|Deprecated|Fatal error|Parse error)|Uncaught ).*')
+SKIP = re.compile(r'^/(logout|install|migrate|includes|scripts|tests|docs|sql|uploads|\.|assets|oauth|.*smoke_)')
+LOGGED = re.compile(r'(?:PHP (?:Warning|Notice|Deprecated|Fatal error|Parse error)|Uncaught |Caught ).*')
 # Links that change only one of these still open a different screen.
 SCREENS = ('view', 'tab', 'op', 'type', 'status', 'mode', 'period')
 PER_SCREEN = 2

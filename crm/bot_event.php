@@ -234,7 +234,7 @@ try {
                     ->execute([':f' => $leadId, ':b' =>
                         'Asked to visit on WhatsApp — no date booked yet. Call to fix a time, or send the booking link.']);
             }
-        } catch (Throwable $e) { /* appointments table not migrated — skip the reminder */ }
+        } catch (Throwable $e) { log_caught($e); /* appointments table not migrated — skip the reminder */ }
     }
 
     // 7. The bot is confused: a second "unclear" message within 30 minutes
