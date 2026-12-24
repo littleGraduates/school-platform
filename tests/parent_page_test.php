@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/parent_page.php';
+require_once __DIR__ . '/../includes/school_posts.php';
 require_once __DIR__ . '/../includes/api_today.php';
 
 $cfg = app_config()['db'];
@@ -45,15 +46,15 @@ try {
     };
 
     // ---- Calendar ----
-    $save = static fn(array $in, int $id = 0): int => school_calendar_save($in + ['kind' => 'holiday', 'title' => 'Closed', 'starts_on' => $day(10), 'for_parents' => 1], (int)$admin['id'], $id);
-    refused(static fn() => $save(['title' => ' ']), 'name', 'a date needs a name');
+    $save = static fn(array $in, int $id = 0): int => school_calendar_save($in + ['kind' => 'holiday', 'title' => 'Closed', 'starts_on' => $day(10)], (int)$admin['id'], $id);
+    refused(static fn() => $save(['title' => ' ']), 'heading', 'a date needs a heading');
     refused(static fn() => $save(['starts_on' => '2026-02-30']), 'date', 'an impossible date is refused');
     refused(static fn() => $save(['ends_on' => $day(9)]), 'before', 'the last day cannot come first');
     refused(static fn() => $save(['grade' => 'No such class']), 'class', 'an unknown class is refused');
     $whole = $save(['ends_on' => $day(12)]);
     $other = $grade === 'Nursery' ? 'UKG' : 'Nursery';
     $save(['title' => 'Other class only', 'starts_on' => $day(20), 'grade' => $other]);
-    $save(['kind' => 'event', 'title' => 'Staff training', 'starts_on' => $day(11), 'for_parents' => 0]);
+    $save(['kind' => 'event', 'title' => 'Staff training', 'starts_on' => $day(11), 'staff_only' => '1']);
     check($row($a, $day(11))['default_status'] === 'holiday' && $row($a, $day(11))['default_note'] === 'Closed', 'the register offers Holiday during a holiday');
     check($row($a, $day(13))['default_status'] === 'present', 'and not the day after');
     check($row($a, $day(20))['default_status'] === 'present', "another class's holiday changes nothing");
@@ -72,9 +73,21 @@ try {
     parent_page_save([$a, $b], (int)$admin['id'], $a);
     check(count(parent_page_open($link['token'])) === 2, 'unticking a child removes them');
     $second = parent_page_save([$c], (int)$admin['id']);
-    refused(static fn() => parent_page_save([$a, $c], (int)$admin['id']), 'two separate pages', 'two families are not merged by accident');
-    parent_page_turn_off((int)$second['id']);
-    check(parent_page_open($second['token']) === [], 'a link that is off shows nothing');
+    $pdo->prepare('UPDATE parent_page_links SET last_opened_at = IF(id = ?, NOW(), NULL)')->execute([(int)$second['id']]);
+    $pdo->exec('SAVEPOINT before_merge');
+    $one = parent_page_save([$a, $c], (int)$admin['id'], $a);
+    $shown = array_map('intval', array_column(parent_page_open($one['token']), 'id'));
+    check($one['token'] === $second['token'] && count($shown) === 2 && array_diff([$a, $c], $shown) === [], 'two pages become one, at the address a parent already opened');
+    check(parent_page_open($link['token']) === [] , 'the other address stops, and an unticked child is not carried over');
+    $pdo->exec('ROLLBACK TO before_merge');
+    $one = parent_page_save([$c, $a], (int)$admin['id'], $c);
+    check(count(parent_page_open($one['token'])) === 3, "everyone on the sibling's page comes along");
+    $pdo->exec('ROLLBACK TO before_merge');
+    parent_page_mark_sent((int)$second['id']);
+    parent_page_replace((int)$second['id'], (int)$admin['id']);
+    $new = parent_page_links_by_child()[$c];
+    check(parent_page_open($second['token']) === [], 'a replaced link shows nothing');
+    check(array_column(parent_page_open($new['token']), 'id') == [$c] && $new['sent_at'] === null, 'and the family gets a new one, not sent yet');
     $pdo->prepare("UPDATE students SET enrollment_status = 'withdrawn' WHERE id = ?")->execute([$b]);
     check(array_column(parent_page_open($link['token']), 'id') == [$a], 'a child who has left drops off the page');
     refused(static fn() => parent_page_save([$b], (int)$admin['id']), 'enrolled', 'a child who has left cannot get a page');
@@ -82,7 +95,22 @@ try {
 
     $pdo->prepare("UPDATE student_parents SET phone = '98-111 22333' WHERE student_id = ?")->execute([$a]);
     $pdo->prepare("UPDATE student_parents SET phone = '+91 9811122333' WHERE student_id = ?")->execute([$c]);
+
+    $all = parent_pages_ensure((int)$admin['id']);
+    $kid = static function (int $id) use (&$all): array { return array_values(array_filter($all, static fn(array $f): bool => in_array($id, array_column($f['children'], 'id'), true)))[0]; };
+    $waiting = array_filter($all, static fn(array $f): bool => $f['link'] === null && !$f['sibling'] && count($f['children']) === 1);
+    check($waiting === [], 'every enrolled child gets a page by themselves');
+    $pdo->exec('DELETE FROM parent_page_links');
+    $all = parent_pages_ensure((int)$admin['id']);
+    check($kid($a)['link'] === null && $kid($a) === $kid($c) && $kid($b)['link'] !== null, 'likely siblings wait for an answer');
     check(parent_page_likely_siblings($c) === [$a], 'the same phone number suggests a sibling');
+    parent_page_save([$a], (int)$admin['id']);
+    $all = parent_pages_ensure((int)$admin['id']);
+    check($kid($c)['link'] === null && $kid($c)['sibling']['id'] === $a, 'and are asked about again when one has a page');
+    parent_page_save([$c], (int)$admin['id']);
+    $all = parent_pages_ensure((int)$admin['id']);
+    check($kid($a)['link'] !== null && $kid($c)['link'] !== null && $kid($a) !== $kid($c), 'after "No, separate" nobody asks again');
+    $link = $kid($a)['link'];
 
     // ---- Leave ----
     refused(static fn() => child_leave_create($a, $day(-1), '', 'x', null), 'past', 'leave cannot start in the past');
@@ -124,6 +152,34 @@ try {
     child_leave_cancel($leave, $a);
     check($stop() === 'pending' && $off() === 0, 'cancelling puts the child back on the cab');
 
+    // ---- Messages ----
+    $pdo->exec('DELETE FROM school_calendar');
+    $write = static fn(array $in, int $id = 0): int => school_calendar_save($in + ['kind' => 'message', 'title' => 'Picnic', 'notes' => 'Bring a hat.'], (int)$admin['id'], $id);
+    refused(static fn() => $write(['notes' => " \n "]), 'Write the message', 'an empty message is refused');
+    $n = $write(['staff_only' => '1', 'starts_on' => $day(3)]);
+    check($write([]) === $n, 'a double tap posts once, and a message has no date and no staff-only');
+    $write(['title' => 'Other class', 'grade' => $other]);
+    $write(['kind' => 'holiday', 'title' => 'Only a date', 'notes' => '', 'starts_on' => $day(4)]);
+    $lid = (int)$link['id'];
+    $shown = school_posts_for($grade, $lid, $today);
+    check(array_column($shown, 'title') === ['Picnic'] && !$shown[0]['seen'], 'a family sees its own class, and dates without text are not messages');
+    $both = $write(['kind' => 'holiday', 'title' => 'Closed', 'notes' => 'Water repair.', 'starts_on' => $day(5)]);
+    check(count(school_posts_for($grade, $lid, $today)) === 2 && $row($a, $day(5))['default_status'] === 'holiday', 'one post is both a message and a holiday in the register');
+    check(count(school_posts_for($grade, $lid, $day(6))) === 1, 'the message goes when its date has passed');
+    school_calendar_delete($both);
+    $families = parent_page_families();
+    $before = school_post_reach(school_calendar_get($n), $families);
+    school_posts_mark_seen($shown, $lid);
+    school_posts_mark_seen($shown, $lid);
+    $after = school_post_reach(school_calendar_get($n), $families);
+    check(count($before['seen']) === 0 && count($after['seen']) === 1 && count($after['waiting']) === count($before['waiting']) - 1, 'opening the page counts as seen, once');
+    $write(['title' => 'Picnic moved'], $n);
+    check(school_posts_for($grade, $lid, $today)[0]['title'] === 'Picnic moved', 'a correction reaches the page');
+    check(!str_contains(school_post_text(school_calendar_get($n)), 'parent.php'), 'the group message never carries a private link');
+    $pdo->prepare('UPDATE school_calendar SET created_at = NOW() - INTERVAL 91 DAY WHERE id = ?')->execute([$n]);
+    check(school_posts_for($grade, $lid, $today) === [], 'old messages leave the page');
+    check(school_post_html("<b>Hi</b>\nSee https://a.in/x?p=1&q=2.") === '&lt;b&gt;Hi&lt;/b&gt;<br>' . "\n" . 'See <a href="https://a.in/x?p=1&amp;q=2" target="_blank" rel="noopener noreferrer">https://a.in/x?p=1&amp;q=2</a>.', 'message text is escaped and links work');
+
     // ---- What a parent reads ----
     $child = ['first_name' => 'Asha', 'grade' => $grade];
     $says = static fn(array $h, ?string $l, ?string $s, string $d = '2026-12-24'): string => parent_page_today($child, $h, $l, $s, $d)[1];
@@ -132,6 +188,10 @@ try {
     check($says(['' => 'Christmas'], null, 'present') === 'Asha is at school today.', 'the saved mark wins');
     check(str_contains($says([], null, null, '2026-12-27'), 'Sunday'), 'Sunday is explained');
     echo "Parent page tests passed\n";
+} catch (Throwable $e) {
+    // The site's own error handler would end with success, and CI would pass.
+    fwrite(STDERR, $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine() . "\n");
+    exit(1);
 } finally {
-    $pdo->rollBack();
+    if ($pdo->inTransaction()) $pdo->rollBack();
 }
