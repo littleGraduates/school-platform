@@ -127,7 +127,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
     $homeTrips = $homeOne("SELECT COUNT(*) AS total, SUM(status = 'running') AS running,
         SUM(status = 'completed') AS completed, SUM(status = 'scheduled') AS scheduled
         FROM transport_trips WHERE trip_date = :day", [':day' => $homeDate]);
-    $homeTasks = $homeRows("SELECT t.id, t.title, t.due_date FROM tasks t
+    $homeTasks = !$hasTasks ? null : $homeRows("SELECT t.id, t.title, t.due_date FROM tasks t
         JOIN task_columns c ON c.id = t.column_id
         WHERE c.is_done = 0 AND t.deleted_at IS NULL AND t.due_date >= :day
         ORDER BY t.due_date, t.id LIMIT 3", [':day' => $homeDate]);
@@ -232,6 +232,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
                 <?php else: ?><?= (int)$homeTrips['running'] ?> running · <?= (int)$homeTrips['scheduled'] ?> scheduled · <?= (int)$homeTrips['completed'] ?> done · <?= (int)$homeTrips['total'] ?> total<?php endif; ?>
                 </span><?= $navIcon('arrow') ?>
             </a>
+            <?php if ($hasTasks): ?>
             <div>
                 <a href="/tasks/tasks.php">
                     <?= $navIcon('list') ?>
@@ -245,6 +246,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
                     </a>
                 <?php endforeach; ?>
             </div>
+            <?php endif; ?>
         </div>
     </div>
     <?php
@@ -626,7 +628,7 @@ foreach (external_apps_registry() as $extKey => $extMeta) {
 $GROUPS = [
     'children' => ['label' => 'Children', 'keys' => ['students', 'attendance', 'assessment', 'daycare', 'logbook', 'plans']],
     'communications' => ['label' => 'Admissions & communication', 'keys' => ['admissions', 'wacrm', 'postiz']],
-    'people' => ['label' => 'People & tasks', 'keys' => ['id_cards', 'staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
+    'people' => ['label' => 'People & duties', 'keys' => ['id_cards', 'staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
     'ops' => ['label' => 'Operations', 'keys' => ['inventory', 'materials', 'transport', 'n8n']],
     'money' => ['label' => 'Money', 'keys' => ['money', 'fees', 'expenses']],
 ];
@@ -642,7 +644,7 @@ foreach ($apps as $app) {
 <?php if ($apps): ?>
     <div class="directory-search" hidden>
         <?= $navIcon('search') ?>
-        <input id="app-filter" type="search" placeholder="Find an app or task" aria-label="Find an app or task" autocomplete="off">
+        <input id="app-filter" type="search" placeholder="Find an app" aria-label="Find an app" autocomplete="off">
         <button type="button" aria-label="Clear app search" hidden><?= $navIcon('close') ?></button>
     </div>
     <p role="status" class="directory-result"></p>

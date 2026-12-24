@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/errors.php';   // friendly 500s — must load first
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/modules.php';
 
 function app_config(): array
 {
@@ -332,10 +333,15 @@ function require_admin(): array
 /**
  * Gate a page on a module. Admins implicitly have access to all modules.
  * Non-admins must have the module in their `modules` SET on users.
+ * A tool that is switched off for the school sends everyone back home.
  */
 function require_module(string $module): array
 {
     $u = require_login();
+    if (!module_is_on($module)) {
+        flash_set('error', module_names([$module]) . ' is switched off. Its records are kept, and an admin can switch it on again.');
+        redirect('/index.php');
+    }
     if ($u['role'] === 'admin') return $u;
     if (in_array($module, $u['modules'], true)) return $u;
     http_response_code(403);
@@ -345,6 +351,7 @@ function require_module(string $module): array
 
 function user_has_module(array $user, string $module): bool
 {
+    if (!module_is_on($module)) return false;
     if (($user['role'] ?? '') === 'admin') return true;
     return in_array($module, $user['modules'] ?? [], true);
 }

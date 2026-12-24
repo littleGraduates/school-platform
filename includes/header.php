@@ -97,7 +97,7 @@ if ($user) {
             $navDaily[] = $navModuleLinks['montessori'];
         }
         if ($navIsTeacher) $navDaily = array_merge($navDaily, $navTakeModules(['plans', 'materials']));
-        $navDaily[] = ['Tasks and duties', '/duties/index.php', 'check'];
+        $navDaily[] = ['My duties', '/duties/index.php', 'check'];
         $navDaily[] = ['My leave', '/staff/leave.php', 'calendar'];
         $navUsedLinks = array_column($navDaily, 1);
         $navMore = array_values(array_filter($navModuleLinks, static function (array $navLink) use ($navUsedLinks): bool { return !in_array($navLink[1], $navUsedLinks, true); }));

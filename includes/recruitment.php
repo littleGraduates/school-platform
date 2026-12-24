@@ -223,9 +223,10 @@ function recruit_promote_to_staff(int $candidateId, int $byUserId, array $opts =
 
     $insUser = $pdo->prepare("
         INSERT INTO users (name, pin_hash, role, modules, active)
-        VALUES (:n, :p, :r, '', 0)
+        VALUES (:n, :p, :r, :m, 0)
     ");
-    $insUser->execute([':n' => $fullName, ':p' => $unusableHash, ':r' => $role]);
+    $insUser->execute([':n' => $fullName, ':p' => $unusableHash, ':r' => $role,
+        ':m' => implode(',', $role === 'admin' ? [] : (role_tools($role) ?? []))]);
     $newUserId = (int)$pdo->lastInsertId();
 
     $pdo->prepare("

@@ -123,6 +123,8 @@ See [CICD.md](CICD.md) for the one-time cPanel + GitHub setup. After it's wired 
 - Sessions store `user_id` / `user_name` / `user_role` / `user_modules`.
 - `current_user()` / `require_login()` / `require_admin()` / `require_module($name)` enforce access.
 - Admins implicitly have access to every module regardless of their `modules` set.
+- `/role_tools.php` holds the usual tools of each role: new people start with them, and existing people change only when an admin ticks them.
+- The Tasks module is switched off since December 2026 (`app_settings.tasks_enabled`). An admin can switch it on again at the bottom of `/role_tools.php`; its tables are kept.
 
 ## Roadmap
 

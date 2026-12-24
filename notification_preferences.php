@@ -114,12 +114,17 @@ require __DIR__ . '/includes/header.php';
     <h2 class="section-h-spaced">Categories</h2>
     <p class="muted small">Mute whole categories without listing every event. In-app bell entries still appear but stop emailing.</p>
     <div class="row">
+        <?php $tasksWanted = !isset($prefs['tasks_enabled']) || $prefs['tasks_enabled']; ?>
+        <?php if (!module_is_on('tasks')): ?>
+        <input type="hidden" name="tasks_enabled" value="<?= $tasksWanted ? '1' : '' ?>">
+        <?php else: ?>
         <div class="field">
             <label class="checkbox">
-                <input type="checkbox" name="tasks_enabled" value="1" <?= !isset($prefs['tasks_enabled']) || $prefs['tasks_enabled'] ? 'checked' : '' ?>>
+                <input type="checkbox" name="tasks_enabled" value="1" <?= $tasksWanted ? 'checked' : '' ?>>
                 <span>Tasks (assignments, due today, overdue)</span>
             </label>
         </div>
+        <?php endif; ?>
         <div class="field">
             <label class="checkbox">
                 <input type="checkbox" name="attendance_enabled" value="1" <?= !isset($prefs['attendance_enabled']) || $prefs['attendance_enabled'] ? 'checked' : '' ?>>

@@ -27,7 +27,7 @@ function modules_from_post(array $post): string
 {
     $picked = $post['modules'] ?? [];
     if (!is_array($picked)) $picked = [];
-    $valid = array_intersect($picked, ['tasks', 'montessori', 'students', 'crm', 'recruitment', 'staff', 'expenses', 'fees', 'logbook', 'inventory', 'materials', 'wacrm', 'n8n', 'postiz', 'daycare', 'plans', 'transport']);
+    $valid = array_intersect($picked, array_keys(module_catalog()));
     return implode(',', $valid);
 }
 
@@ -216,6 +216,10 @@ $activeIds=db()->query('SELECT id FROM students WHERE COALESCE(is_active,1)=1')-
 $feeDue=array_sum(array_column(fa_positions(db(),date('Y-m-d'),$activeIds),'due'))/100;
 $money     = fn(float $v) => '₹' . number_format($v, 2);
 
+// Tools ticked for a new person, by role. Admins see everything without ticks.
+$newUserTools = [];
+foreach (tool_roles() as $r) $newUserTools[$r] = role_tools($r) ?? ($r === 'teacher' ? ['montessori'] : []);
+
 $pageTitle = 'Admin — Users';
 require __DIR__ . '/includes/header.php';
 ?>
@@ -225,7 +229,8 @@ require __DIR__ . '/includes/header.php';
     <p class="muted">Manage who can sign in and which modules they see.
         Module-specific admin lives inside each module
         (<a href="/assessment/admin.php">Assessment admin</a> ·
-         <a href="/tasks/admin.php">Tasks admin</a> · <a href="/lg_si/access.php">LG SI access</a>).</p>
+         <?php if (module_is_on('tasks')): ?><a href="/tasks/admin.php">Tasks admin</a> · <?php endif; ?><a href="/lg_si/access.php">LG SI access</a>).</p>
+    <p><a class="btn" href="/role_tools.php">Choose tools for each role</a></p>
 </div>
 
 <ul class="admin-tiles" role="list">
@@ -285,6 +290,7 @@ require __DIR__ . '/includes/header.php';
             <span class="tile-sub">Indicators &amp; rating</span>
         </a>
     </li>
+    <?php if (module_is_on('tasks')): ?>
     <li>
         <a class="admin-tile tile-nav" href="/tasks/admin.php">
             <span class="tile-label">Tasks</span>
@@ -292,6 +298,7 @@ require __DIR__ . '/includes/header.php';
             <span class="tile-sub">Columns &amp; recurrences</span>
         </a>
     </li>
+    <?php endif; ?>
     <li>
         <a class="admin-tile tile-nav" href="/notifications.php">
             <span class="tile-label">Notifications</span>
@@ -408,7 +415,7 @@ require __DIR__ . '/includes/header.php';
             </div>
             <div class="field">
                 <label>Role</label>
-                <select name="role">
+                <select name="role" id="new-user-role" data-tools="<?= e((string)json_encode($newUserTools)) ?>">
                     <?php foreach (assignable_roles() as $r): ?>
                         <option value="<?= e($r) ?>"><?= e(role_label($r)) ?></option>
                     <?php endforeach; ?>
@@ -416,29 +423,27 @@ require __DIR__ . '/includes/header.php';
             </div>
             <div class="field">
                 <label>Modules</label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="montessori" checked><span>Assessment</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="tasks"><span>Tasks</span></label>
-                <label class="checkbox" title="Child roster and daily class attendance"><input type="checkbox" name="modules[]" value="students"><span>Students</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="crm"><span>Admissions</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="recruitment"><span>Recruitment</span></label>
-                <label class="checkbox" title="Staff roster, daily attendance, leave, payroll"><input type="checkbox" name="modules[]" value="staff"><span>Staff</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="expenses"><span>Expenses</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="fees"><span>Fees</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="logbook"><span>Logbook</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="inventory"><span>Inventory</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="materials"><span>Materials</span></label>
-                <label class="checkbox" title="Daycare attendance — standalone check-in/out sheet for daycare children and staff"><input type="checkbox" name="modules[]" value="daycare"><span>Daycare</span></label>
-                <label class="checkbox" title="Weekly Plans — Mon–Sat lesson plans, materials, note to Principal"><input type="checkbox" name="modules[]" value="plans"><span>Weekly Plans</span></label>
-                <label class="checkbox" title="Transport — daily cab trips, pickup order, WhatsApp alerts to parents"><input type="checkbox" name="modules[]" value="transport"><span>Transport</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="wacrm"><span>WACRM</span></label>
-                <label class="checkbox"><input type="checkbox" name="modules[]" value="n8n"><span>n8n</span></label>
-                <label class="checkbox" title="Social media — Postiz post scheduler (external app)"><input type="checkbox" name="modules[]" value="postiz"><span>Social media</span></label>
+                <?php foreach (modules_available() as $m => [$mName, $mAbout]): ?>
+                <label class="checkbox" title="<?= e($mAbout) ?>"><input type="checkbox" name="modules[]" value="<?= e($m) ?>" <?= in_array($m, $newUserTools['teacher'], true) ? 'checked' : '' ?>><span><?= e($mName) ?></span></label>
+                <?php endforeach; ?>
             </div>
         </div>
         <div class="actions">
             <button class="btn btn-primary">Add user</button>
         </div>
     </form>
+    <script>
+    // Picking a role ticks that role's usual tools.
+    (function () {
+        var role = document.getElementById('new-user-role');
+        var tools = JSON.parse(role.dataset.tools);
+        role.addEventListener('change', function () {
+            role.form.querySelectorAll('input[name="modules[]"]').forEach(function (box) {
+                box.checked = (tools[role.value] || []).indexOf(box.value) !== -1;
+            });
+        });
+    })();
+    </script>
 </details>
 
 <h2 class="section-h-spaced">Active &amp; inactive</h2>
@@ -461,23 +466,6 @@ require __DIR__ . '/includes/header.php';
     <?php foreach ($users as $u):
         $fid     = 'u-edit-' . (int)$u['id'];
         $mods    = user_modules_from_row($u);
-        $hasA    = in_array('montessori', $mods, true);
-        $hasT    = in_array('tasks', $mods, true);
-        $hasS    = in_array('students', $mods, true);
-        $hasC    = in_array('crm', $mods, true);
-        $hasR    = in_array('recruitment', $mods, true);
-        $hasSt   = in_array('staff', $mods, true);
-        $hasE    = in_array('expenses', $mods, true);
-        $hasF    = in_array('fees', $mods, true);
-        $hasL    = in_array('logbook', $mods, true);
-        $hasInv  = in_array('inventory', $mods, true);
-        $hasMat  = in_array('materials', $mods, true);
-        $hasDay  = in_array('daycare',   $mods, true);
-        $hasPlans= in_array('plans',     $mods, true);
-        $hasTrans= in_array('transport', $mods, true);
-        $hasWa   = in_array('wacrm',     $mods, true);
-        $hasN8n  = in_array('n8n',       $mods, true);
-        $hasPz   = in_array('postiz',    $mods, true);
     ?>
         <li class="team-row" style="--card: <?= e(user_color((int)$u['id'])) ?>;">
             <div class="team-dot"><?= e(user_initials($u['name'])) ?></div>
@@ -487,7 +475,7 @@ require __DIR__ . '/includes/header.php';
                     <?= e(role_label($u['role'])) ?>
                     · <?= $u['active'] ? 'active' : 'inactive' ?>
                     <?php if ($u['role'] !== 'admin'): ?>
-                        · modules: <?= $mods ? e(implode(', ', $mods)) : '<em>none</em>' ?>
+                        · tools: <?= ($shown = array_values(array_filter($mods, 'module_is_on'))) ? e(module_names($shown)) : '<em>none</em>' ?>
                     <?php else: ?>
                         · <em>all modules (admin)</em>
                     <?php endif; ?>
@@ -501,74 +489,15 @@ require __DIR__ . '/includes/header.php';
                         <option value="<?= e($r) ?>" <?= $u['role'] === $r ? 'selected' : '' ?>><?= e(role_label($r)) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <label class="checkbox" title="Assessment module">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="montessori" <?= $hasA ? 'checked' : '' ?>>
-                    <span>Assess</span>
+                <?php foreach (module_catalog() as $m => [$mName, $mAbout]): ?>
+                <?php if (!module_is_on($m)): if (in_array($m, $mods, true)): /* keep the grant for when it is switched on again */ ?>
+                <input form="<?= $fid ?>" type="hidden" name="modules[]" value="<?= e($m) ?>">
+                <?php endif; continue; endif; ?>
+                <label class="checkbox" title="<?= e($mAbout) ?>">
+                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="<?= e($m) ?>" <?= in_array($m, $mods, true) ? 'checked' : '' ?>>
+                    <span><?= e($mName) ?></span>
                 </label>
-                <label class="checkbox" title="Tasks module">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="tasks" <?= $hasT ? 'checked' : '' ?>>
-                    <span>Tasks</span>
-                </label>
-                <label class="checkbox" title="Child roster and daily class attendance">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="students" <?= $hasS ? 'checked' : '' ?>>
-                    <span>Students</span>
-                </label>
-                <label class="checkbox" title="Admissions / CRM module">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="crm" <?= $hasC ? 'checked' : '' ?>>
-                    <span>Admiss.</span>
-                </label>
-                <label class="checkbox" title="Recruitment / staff hiring module">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="recruitment" <?= $hasR ? 'checked' : '' ?>>
-                    <span>Recruit</span>
-                </label>
-                <label class="checkbox" title="Staff management (attendance, leave, docs, messages)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="staff" <?= $hasSt ? 'checked' : '' ?>>
-                    <span>Staff</span>
-                </label>
-                <label class="checkbox" title="Expenses module">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="expenses" <?= $hasE ? 'checked' : '' ?>>
-                    <span>Expenses</span>
-                </label>
-                <label class="checkbox" title="Fees module (accounts, calculator and parent fee guide)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="fees" <?= $hasF ? 'checked' : '' ?>>
-                    <span>Fees</span>
-                </label>
-                <label class="checkbox" title="Logbook module (visitor, incident, observation, pickup logs)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="logbook" <?= $hasL ? 'checked' : '' ?>>
-                    <span>Logbook</span>
-                </label>
-                <label class="checkbox" title="Inventory module (stock of materials, supplies, equipment)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="inventory" <?= $hasInv ? 'checked' : '' ?>>
-                    <span>Inventory</span>
-                </label>
-                <label class="checkbox" title="Materials — Montessori material condition audit + Kreedo replacement list">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="materials" <?= $hasMat ? 'checked' : '' ?>>
-                    <span>Materials</span>
-                </label>
-                <label class="checkbox" title="Daycare attendance — standalone check-in/out sheet for daycare children and staff">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="daycare" <?= $hasDay ? 'checked' : '' ?>>
-                    <span>Daycare</span>
-                </label>
-                <label class="checkbox" title="Weekly Plans — Mon–Sat lesson plans, materials, note to Principal">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="plans" <?= $hasPlans ? 'checked' : '' ?>>
-                    <span>Plans</span>
-                </label>
-                <label class="checkbox" title="Transport — daily cab trips, pickup order, WhatsApp alerts to parents">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="transport" <?= $hasTrans ? 'checked' : '' ?>>
-                    <span>Transport</span>
-                </label>
-                <label class="checkbox" title="WACRM — WhatsApp CRM workspace (external app)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="wacrm" <?= $hasWa ? 'checked' : '' ?>>
-                    <span>WACRM</span>
-                </label>
-                <label class="checkbox" title="n8n — workflow automation (external app)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="n8n" <?= $hasN8n ? 'checked' : '' ?>>
-                    <span>n8n</span>
-                </label>
-                <label class="checkbox" title="Social media — Postiz post scheduler (external app)">
-                    <input form="<?= $fid ?>" type="checkbox" name="modules[]" value="postiz" <?= $hasPz ? 'checked' : '' ?>>
-                    <span>Social media</span>
-                </label>
+                <?php endforeach; ?>
                 <label class="checkbox" title="Active">
                     <input form="<?= $fid ?>" type="checkbox" name="active" value="1" <?= $u['active'] ? 'checked' : '' ?>>
                     <span>Active</span>

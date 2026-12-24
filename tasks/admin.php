@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 $me = require_admin();
+require_module('tasks');
 
 function pin_is_in_use(string $pin, ?int $excludeUserId = null): bool
 {
