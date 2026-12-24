@@ -262,5 +262,22 @@ class FailureReport(unittest.TestCase):
         self.assertIn('never started', text)
 
 
+class StuckDeployment(unittest.TestCase):
+    def stuck(self, *tasks):
+        data = {'data': [{'deploy_id': i, 'repository_root': root, 'timestamps': times}
+                         for i, (root, times) in enumerate(tasks, 1)]}
+        return subprocess.run(['jq', '-r', '--arg', 'root', '/r', '--argjson', 'since', '100', '-f',
+            str(Path(__file__).with_name('stuck-deployment.jq'))], input=json.dumps(data),
+            capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_only_an_old_failed_newest_deployment_is_removed(self):
+        done, failed = {'queued': '50.1', 'succeeded': '51'}, {'queued': '60.2', 'failed': '61'}
+        self.assertEqual(self.stuck(('/r', done), ('/r', failed)), '2')
+        self.assertEqual(self.stuck(('/r', failed), ('/r', {'queued': 120})), '')
+        self.assertEqual(self.stuck(('/r', {'queued': 90, 'active': 91})), '')
+        self.assertEqual(self.stuck(('/r', done), ('/other', failed)), '')
+        self.assertEqual(self.stuck(), '')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
