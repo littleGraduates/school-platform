@@ -30,6 +30,11 @@ for file in schema seeds; do
   mysql -h 127.0.0.1 -u "$DB_USER" "$DB" < "$SITE/sql/$file.sql"
 done
 (cd "$SITE" && php migrate.php) > "$SITE.log" 2>&1 || { cat "$SITE.log"; exit 1; }
+# Every deployment runs this against the live site before copying anything.
+PREFLIGHT="$(mktemp -d)"
+php "$ROOT/.github/scripts/prepare-fee-plans.php" "$SITE" "$PREFLIGHT" | grep -qx 'Fee plans ready' ||
+  { rm -rf "$PREFLIGHT"; echo 'The deployment preflight failed, so a deployment would stop.'; exit 1; }
+rm -rf "$PREFLIGHT"
 PEOPLE="$(php "$SITE/tests/sweep/seed.php")"
 
 cd "$SITE"

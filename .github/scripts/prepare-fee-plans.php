@@ -7,7 +7,19 @@ $site=realpath($argv[1]);
 $dir=realpath($argv[2]);
 if (!$site || !$dir || str_starts_with($dir.'/', $site.'/') || (fileperms($dir)&0077)) exit(1);
 umask(0077);
-require_once $site.'/includes/db.php';
+// Take only the settings from the live site. Loading its code as well as this
+// checkout's declares the same functions twice, which stops the deployment.
+$config=(require $site.'/includes/config.php')['db'];
+function db(): PDO {
+    global $config;
+    static $pdo=null;
+    return $pdo ??= new PDO("mysql:host={$config['host']};dbname={$config['name']};charset={$config['charset']}",$config['user'],$config['password'],[
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES=>false,
+        PDO::MYSQL_ATTR_INIT_COMMAND=>"SET time_zone = '".date('P')."'",
+    ]);
+}
 $source=dirname(__DIR__,2);
 require_once $source.'/includes/functions.php';
 require_once $source.'/includes/fees.php';
