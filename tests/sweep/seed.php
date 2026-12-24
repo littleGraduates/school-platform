@@ -101,16 +101,20 @@ $trip = add('transport_trips', ['route_id' => $route, 'trip_date' => $day('today
 foreach ([0, 3, 6] as $i) add('transport_trip_stops', ['trip_id' => $trip, 'student_id' => $children[$i], 'stop_order' => $i]);
 
 // ---- Calendar, leave and one parent page with two children. ----------------
-add('school_calendar', ['kind' => 'holiday', 'title' => "Founder's day & more", 'starts_on' => $day('+5 day'), 'ends_on' => $day('+6 day')]);
-add('school_calendar', ['kind' => 'holiday', 'title' => 'UKG trip rest day', 'starts_on' => $day('today'), 'ends_on' => $day('today'), 'grade' => 'UKG']);
+add('school_calendar', ['kind' => 'holiday', 'title' => "Founder's day & more", 'starts_on' => $day('+5 day'), 'ends_on' => $day('+6 day'), 'notes' => '']);
+add('school_calendar', ['kind' => 'holiday', 'title' => 'UKG trip rest day', 'starts_on' => $day('today'), 'ends_on' => $day('today'), 'grade' => 'UKG', 'notes' => '']);
 add('school_calendar', ['kind' => 'meeting', 'title' => 'Parent meeting', 'starts_on' => $day('+9 day'), 'ends_on' => $day('+9 day'), 'starts_at' => '10:30:00', 'grade' => 'LKG', 'notes' => 'Bring the diary']);
-add('school_calendar', ['kind' => 'event', 'title' => 'Staff training', 'starts_on' => $day('-9 day'), 'ends_on' => $day('-9 day'), 'for_parents' => 0]);
+add('school_calendar', ['kind' => 'event', 'title' => 'Staff training', 'starts_on' => $day('-9 day'), 'ends_on' => $day('-9 day'), 'for_parents' => 0, 'notes' => '']);
 $page = add('parent_page_links', ['token' => bin2hex(random_bytes(32)), 'created_by_user_id' => $ids[0]]);
 foreach ([6, 9] as $i) add('parent_page_children', ['link_id' => $page, 'student_id' => $children[$i]]);
 add('child_leave_requests', ['student_id' => $children[10], 'starts_on' => $day('today'), 'ends_on' => $day('+2 day'), 'reason' => "Fever & cold, says 'mum'"]);
 add('child_leave_requests', ['student_id' => $children[6], 'link_id' => $page, 'starts_on' => $day('+3 day'), 'ends_on' => $day('+3 day')]);
 add('app_settings', ['setting_key' => 'parent_page_whatsapp', 'setting_value' => '9000000000']);
 add('app_settings', ['setting_key' => 'parent_page_fees', 'setting_value' => '1']);
+
+$post = add('school_calendar', ['kind' => 'message', 'title' => "Sports day & kids' picnic", 'notes' => "Come in <white>.\nDetails: https://example.com/day?a=1&b=2.", 'created_by_user_id' => $ids[0]]);
+add('school_calendar', ['kind' => 'message', 'title' => 'LKG only', 'notes' => 'Bring a leaf.', 'grade' => 'LKG']);
+add('school_post_seen', ['post_id' => $post, 'link_id' => $page]);
 
 // ---- Office. ----------------------------------------------------------------
 $stages = $pdo->query('SELECT code FROM crm_stages ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);

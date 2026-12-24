@@ -82,7 +82,7 @@ if ($user) {
             'Operations' => 'box', 'Money' => 'money', 'More' => 'more'];
         $navGroups = [
             'Today' => [['Home', '/index.php', 'home'], ['Inbox', '/notifications.php', 'inbox'], ['All apps', '/index.php?all=1', 'grid']],
-            'Children' => array_merge($navTakeModules(['students']), [['Attendance', '/students/attendance.php', 'check'], ['School calendar', '/calendar.php', 'calendar'], ['Parent pages', '/students/parent_links.php', 'chat']], $navTakeModules(['montessori', 'plans', 'logbook', 'daycare'])),
+            'Children' => array_merge($navTakeModules(['students']), [['Attendance', '/students/attendance.php', 'check'], ['Parents', '/parents.php', 'chat']], $navTakeModules(['montessori', 'plans', 'logbook', 'daycare'])),
             'Admissions' => $navTakeModules(['crm', 'wacrm', 'postiz']),
             'People' => array_merge($navTakeModules(['staff']), [['ID cards', '/id_cards/index.php', 'id-card'], ['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $navTakeModules(['recruitment', 'tasks']), [['My duties', '/duties/index.php', 'check']]),
             'Operations' => $navTakeModules(['transport', 'materials', 'inventory', 'n8n']),
@@ -100,7 +100,7 @@ if ($user) {
         if ($navIsTeacher) $navDaily = array_merge($navDaily, $navTakeModules(['plans', 'materials']));
         $navDaily[] = ['My duties', '/duties/index.php', 'check'];
         $navDaily[] = ['My leave', '/staff/leave.php', 'calendar'];
-        $navDaily[] = ['School calendar', '/calendar.php', 'calendar'];
+        $navDaily[] = ['School calendar', '/parents.php', 'calendar'];
         $navUsedLinks = array_column($navDaily, 1);
         $navMore = array_values(array_filter($navModuleLinks, static function (array $navLink) use ($navUsedLinks): bool { return !in_array($navLink[1], $navUsedLinks, true); }));
         $navMore[] = ['All apps', '/index.php?all=1', 'box'];

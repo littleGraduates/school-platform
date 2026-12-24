@@ -1,10 +1,12 @@
 <?php
 /**
- * includes/school_calendar.php — holidays, events and parent meetings.
+ * includes/school_calendar.php — what the school tells parents: messages,
+ * holidays, events and parent meetings, written once at /parents.php.
  *
- * One list for staff (/calendar.php), parents (/parent.php) and the class
- * register, which offers "Holiday" by itself on a day the school is closed.
- * An entry is for the whole school, or for one class when `grade` is set.
+ * A post with a date is in the calendar, and on a holiday the class register
+ * offers "Holiday" by itself. A post with text (`notes`) is a message at the
+ * top of the parent page. One post can be both. It is for the whole school,
+ * or for one class when `grade` is set.
  */
 declare(strict_types=1);
 
@@ -12,6 +14,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 
 const SCHOOL_CALENDAR_KINDS = ['holiday' => 'Holiday', 'event' => 'Event', 'meeting' => 'Parent meeting'];
+const SCHOOL_POST_KINDS = ['message' => 'Message'] + SCHOOL_CALENDAR_KINDS;
 const SCHOOL_CALENDAR_MAX_DAYS = 100; // Long enough for the summer break.
 
 function school_date_ok(string $date): bool
@@ -26,7 +29,7 @@ function school_calendar_ready(): bool
     static $ready = null;
     if ($ready === null) {
         try {
-            db()->query('SELECT 1 FROM school_calendar LIMIT 1');
+            db()->query('SELECT 1 FROM school_post_seen LIMIT 1');
             db()->query('SELECT 1 FROM child_leave_requests LIMIT 1');
             $ready = true;
         } catch (Throwable $e) {
@@ -59,7 +62,7 @@ function school_calendar_between(string $from, string $to, ?string $grade = null
 function school_calendar_get(int $id): ?array
 {
     if (!school_calendar_ready()) return null;
-    $stmt = db()->prepare('SELECT * FROM school_calendar WHERE id = :id');
+    $stmt = db()->prepare('SELECT p.*, u.name AS author FROM school_calendar p LEFT JOIN users u ON u.id = p.created_by_user_id WHERE p.id = :id');
     $stmt->execute([':id' => $id]);
     return $stmt->fetch() ?: null;
 }
@@ -81,43 +84,58 @@ function school_holiday_for(array $holidays, string $grade): ?string
 }
 
 /**
- * Add an entry, or change entry $id.
+ * Write a post, or correct post $id. A correction does not become unread
+ * again: write a new post when parents must look a second time.
  * @throws InvalidArgumentException with a message for the person at the form.
  */
 function school_calendar_save(array $in, int $userId, int $id = 0): int
 {
     $kind = (string)($in['kind'] ?? '');
     $title = trim((string)($in['title'] ?? ''));
+    $notes = trim(str_replace("\r\n", "\n", (string)($in['notes'] ?? '')));
     $from = trim((string)($in['starts_on'] ?? ''));
     $to = trim((string)($in['ends_on'] ?? '')) ?: $from;
     $time = trim((string)($in['starts_at'] ?? ''));
     $grade = trim((string)($in['grade'] ?? ''));
-    if (!isset(SCHOOL_CALENDAR_KINDS[$kind])) throw new InvalidArgumentException('Choose holiday, event or parent meeting.');
-    if ($title === '') throw new InvalidArgumentException('Give it a name, such as Christmas or Sports day.');
-    if (!school_date_ok($from) || !school_date_ok($to)) throw new InvalidArgumentException('Choose the date.');
-    if ($to < $from) throw new InvalidArgumentException('The last day is before the first day.');
-    if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days >= SCHOOL_CALENDAR_MAX_DAYS) {
-        throw new InvalidArgumentException('That is more than ' . SCHOOL_CALENDAR_MAX_DAYS . ' days. Check the year.');
+    $staffOnly = $kind !== 'message' && !empty($in['staff_only']);
+    if (!isset(SCHOOL_POST_KINDS[$kind])) throw new InvalidArgumentException('Choose message, holiday, event or parent meeting.');
+    if ($title === '') throw new InvalidArgumentException('Give it a heading, such as Christmas or Sports day.');
+    if (mb_strlen($title) > 120) throw new InvalidArgumentException('Keep the heading under 120 characters.');
+    if (mb_strlen($notes) > 3000) throw new InvalidArgumentException('Keep the message under 3,000 characters.');
+    if ($kind === 'message') {
+        if ($notes === '') throw new InvalidArgumentException('Write the message.');
+        $from = $to = $time = '';
+    } else {
+        if (!school_date_ok($from) || !school_date_ok($to)) throw new InvalidArgumentException('Choose the date.');
+        if ($to < $from) throw new InvalidArgumentException('The last day is before the first day.');
+        if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days >= SCHOOL_CALENDAR_MAX_DAYS) {
+            throw new InvalidArgumentException('That is more than ' . SCHOOL_CALENDAR_MAX_DAYS . ' days. Check the year.');
+        }
+        if ($kind === 'holiday') $time = '';
+        if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time)) throw new InvalidArgumentException('Choose a valid time.');
     }
-    if ($kind === 'holiday') $time = '';
-    if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time)) throw new InvalidArgumentException('Choose a valid time.');
     $before = $id > 0 ? school_calendar_get($id) : null;
-    if ($id > 0 && !$before) throw new InvalidArgumentException('That entry has already been removed.');
-    // A class that was switched off later can stay on the entry it was given.
+    if ($id > 0 && !$before) throw new InvalidArgumentException('That post has already been removed.');
+    // A class that was switched off later can stay on the post it was given.
     if ($grade !== '' && !in_array($grade, grade_names(), true) && $grade !== (string)($before['grade'] ?? '')) {
         throw new InvalidArgumentException('Choose a class from the list.');
     }
     $row = [
-        ':kind' => $kind, ':title' => mb_substr($title, 0, 120), ':from' => $from, ':to' => $to,
+        ':kind' => $kind, ':title' => $title, ':from' => $from ?: null, ':to' => $to ?: null,
         ':time' => $time === '' ? null : $time . ':00', ':grade' => $grade === '' ? null : $grade,
-        ':notes' => mb_substr(trim((string)($in['notes'] ?? '')), 0, 500), ':parents' => empty($in['for_parents']) ? 0 : 1,
+        ':notes' => $notes, ':parents' => $staffOnly ? 0 : 1,
     ];
     if ($id > 0) {
         db()->prepare('UPDATE school_calendar SET kind = :kind, title = :title, starts_on = :from, ends_on = :to,
-            starts_at = :time, grade = :grade, notes = :notes, for_parents = :parents WHERE id = :id')
+            starts_at = :time, grade = :grade, notes = :notes, for_parents = :parents, updated_at = NOW() WHERE id = :id')
             ->execute($row + [':id' => $id]);
         return $id;
     }
+    // A double tap on Post must not post twice.
+    $stmt = db()->prepare('SELECT id FROM school_calendar WHERE kind = :kind AND title = :title AND starts_on <=> :from AND ends_on <=> :to
+        AND starts_at <=> :time AND grade <=> :grade AND notes = :notes AND for_parents = :parents AND created_at > NOW() - INTERVAL 2 MINUTE LIMIT 1');
+    $stmt->execute($row);
+    if ($same = $stmt->fetchColumn()) return (int)$same;
     db()->prepare('INSERT INTO school_calendar (kind, title, starts_on, ends_on, starts_at, grade, notes, for_parents, created_by_user_id)
         VALUES (:kind, :title, :from, :to, :time, :grade, :notes, :parents, :by)')->execute($row + [':by' => $userId]);
     return (int)db()->lastInsertId();
@@ -135,9 +153,10 @@ function school_dates_label(string $from, string $to): string
     return $from === $to ? $label($from) : $label($from) . ' to ' . $label($to);
 }
 
-/** The dates, then the time when there is one. */
+/** The dates, then the time when there is one. '' for a message without a date. */
 function school_calendar_when(array $row): string
 {
+    if (!$row['starts_on']) return '';
     return school_dates_label((string)$row['starts_on'], (string)$row['ends_on'])
         . ($row['starts_at'] ? ', ' . date('g:i a', strtotime((string)$row['starts_at'])) : '');
 }

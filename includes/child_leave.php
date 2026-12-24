@@ -156,7 +156,7 @@ function child_leave_tell_staff(array $child, string $title, string $body, bool 
 {
     try {
         require_once __DIR__ . '/notify.php';
-        $link = $forToday ? '/students/attendance.php' : '/calendar.php#children-away';
+        $link = $forToday ? '/students/attendance.php' : '/parents.php#children-away';
         $teacher = (int)($child['teacher_id'] ?? 0);
         $stmt = db()->prepare("SELECT id FROM users WHERE active = 1 AND (role = 'admin' OR id = :t)");
         $stmt->execute([':t' => $teacher]);

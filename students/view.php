@@ -297,7 +297,7 @@ require __DIR__ . '/../includes/header.php';
     $childLabel = static fn(array $c): string => trim($c['first_name'] . ' ' . $c['last_name']) . ' · ' . $c['grade'];
 ?>
 <details class="student-profile-details" id="parent-page"><summary>Parent page <span><?= $parentPage ? ($parentPage['last_opened_at'] ? 'Last opened ' . e(date('j M', strtotime($parentPage['last_opened_at']))) : 'Not opened yet') : 'Not made yet' ?></span></summary><div class="student-profile-detail-body">
-    <p class="muted small">A private link where the family sees attendance and school dates, and tells you when the child will be away. No login.</p>
+    <p class="muted small">The family's private link. They see your messages, attendance and school dates, and tell you when the child will be away.</p>
     <?php if ($parentPage): $pageUrl = parent_page_url($parentPage['token']); ?>
     <div class="student-parent-link-actions">
         <input type="text" readonly value="<?= e($pageUrl) ?>" class="student-parent-form-url" aria-label="Parent page link">
@@ -307,8 +307,8 @@ require __DIR__ . '/../includes/header.php';
         foreach (transport_parents_with_phone($id) as $p): ?><a class="btn" target="_blank" rel="noopener noreferrer" href="<?= e(transport_wa_link($p['phone'], parent_page_invite((string)$p['name'], $firstNames, $pageUrl))) ?>">WhatsApp <?= e($p['name'] ?: $p['relation']) ?></a><?php endforeach; ?>
     </div>
     <?php endif; ?>
-    <form method="post" action="/students/parent_links.php" class="family-form">
-        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="save"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="joining" value="<?= $id ?>"><input type="hidden" name="child[]" value="<?= $id ?>">
+    <form method="post" action="/parents.php" class="family-form">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="family"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="joining" value="<?= $id ?>"><input type="hidden" name="child[]" value="<?= $id ?>">
         <fieldset><legend>Brothers and sisters on the same page</legend>
             <?php foreach ($familyIds as $sid): ?><label class="checkbox"><input type="checkbox" name="child[]" value="<?= $sid ?>" checked><span><?= e($childLabel($enrolled[$sid])) ?><?= $parentPage ? '' : ' (same parent phone number)' ?></span></label><?php endforeach; ?>
             <label for="add-sibling" class="sr-only">Add a brother or sister</label>
@@ -317,9 +317,9 @@ require __DIR__ . '/../includes/header.php';
         <button class="btn<?= $parentPage ? '' : ' btn-primary' ?>" type="submit"><?= $parentPage ? 'Save family' : 'Make page' ?></button>
     </form>
     <?php if ($parentPage): ?>
-    <form method="post" action="/students/parent_links.php" onsubmit="return confirm('Turn this link off? It will stop opening for the whole family.');">
-        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="off"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="link_id" value="<?= (int)$parentPage['id'] ?>">
-        <button class="btn btn-ghost" type="submit">Turn this link off</button>
+    <form method="post" action="/parents.php" onsubmit="return confirm('Stop this link and make a new one? You then need to send the new link to the family.');">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="replace"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="link_id" value="<?= (int)$parentPage['id'] ?>">
+        <button class="btn btn-ghost" type="submit">Stop this link and make a new one</button>
     </form>
     <?php endif; ?>
 </div></details>
