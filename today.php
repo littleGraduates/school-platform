@@ -292,7 +292,7 @@ require __DIR__ . '/includes/header.php';
             <section class="today-panel today-dates" aria-labelledby="today-dates-heading">
                 <div class="today-section-heading"><h2 id="today-dates-heading">School dates</h2><?= $homeIcon('calendar') ?></div>
                 <ul><?php foreach ($comingUp as $date): ?><li><strong><?= e($date['title']) ?></strong><small><?= e(school_calendar_when($date)) ?><?= $date['grade'] ? ' · ' . e($date['grade']) : '' ?> · <?= e(SCHOOL_CALENDAR_KINDS[$date['kind']]) ?></small></li><?php endforeach; ?></ul>
-                <a class="today-text-link" href="/calendar.php">Open the school calendar <span aria-hidden="true">→</span></a>
+                <a class="today-text-link" href="/parents.php">Open the school calendar <span aria-hidden="true">→</span></a>
             </section>
             <?php endif; ?>
 

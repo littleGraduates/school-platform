@@ -82,8 +82,10 @@ function parent_page_links_by_child(): array
  * Make a page for these children, or change which children an existing page
  * shows. The address stays the same when children are added or removed.
  *
- * $joining: the child being added when they have no page yet. If a brother or
- * sister has one, the child joins it and everyone already there stays.
+ * $joining: the child whose family is being changed. A brother or sister who
+ * is on another page brings everyone there along, and the two pages become
+ * one. The caller must have asked an admin, because this shows children to
+ * whoever has the link.
  * @throws InvalidArgumentException with a message for the admin.
  */
 function parent_page_save(array $studentIds, int $userId, int $joining = 0): array
@@ -100,17 +102,21 @@ function parent_page_save(array $studentIds, int $userId, int $joining = 0): arr
         $stmt = $pdo->prepare("SELECT s.id FROM students s WHERE s.id IN ($marks) AND " . PARENT_PAGE_CHILD_OK . ' ORDER BY s.id FOR UPDATE');
         $stmt->execute($ids);
         if (count($stmt->fetchAll()) !== count($ids)) throw new InvalidArgumentException('Only children who are enrolled now can have a parent page.');
-        $stmt = $pdo->prepare("SELECT DISTINCT l.id FROM parent_page_links l JOIN parent_page_children c ON c.link_id = l.id
-            WHERE l.revoked_at IS NULL AND c.student_id IN ($marks)");
+        $stmt = $pdo->prepare("SELECT l.id, GROUP_CONCAT(c.student_id) AS children FROM parent_page_links l JOIN parent_page_children c ON c.link_id = l.id
+            WHERE l.revoked_at IS NULL AND l.id IN (SELECT link_id FROM parent_page_children WHERE student_id IN ($marks))
+            GROUP BY l.id, l.last_opened_at, l.sent_at ORDER BY l.last_opened_at IS NULL, l.sent_at IS NULL, l.id");
         $stmt->execute($ids);
-        $links = $stmt->fetchAll(PDO::FETCH_COLUMN);
-        if (count($links) > 1) throw new InvalidArgumentException('These children already have two separate pages. Turn one off first.');
+        $links = array_map(static fn(string $list): array => array_map('intval', explode(',', $list)), $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
         if ($links) {
-            $linkId = (int)$links[0];
-            $stmt = $pdo->prepare('SELECT student_id FROM parent_page_children WHERE link_id = :l');
-            $stmt->execute([':l' => $linkId]);
-            $there = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
-            if ($joining > 0 && !in_array($joining, $there, true)) $ids = array_values(array_unique(array_merge($there, $ids)));
+            // Two pages become one. Keep the address a parent already uses.
+            $linkId = (int)array_key_first($links);
+            foreach ($links as $id => $there) {
+                // The page this child is on is changed to what was ticked.
+                // Any other page brings along everyone who is on it.
+                if (!in_array($joining ?: $ids[0], $there, true)) $ids = array_values(array_unique(array_merge($ids, $there)));
+                if ($id !== $linkId) parent_page_turn_off($id);
+            }
+            if (count($ids) > 6) throw new InvalidArgumentException('A page can show up to 6 children.');
             $pdo->prepare('DELETE FROM parent_page_children WHERE link_id = :l')->execute([':l' => $linkId]);
         } else {
             $pdo->prepare('INSERT INTO parent_page_links (token, created_by_user_id) VALUES (:t, :u)')
@@ -133,6 +139,50 @@ function parent_page_save(array $studentIds, int $userId, int $joining = 0): arr
 function parent_page_turn_off(int $linkId): void
 {
     db()->prepare('UPDATE parent_page_links SET revoked_at = NOW() WHERE id = :id AND revoked_at IS NULL')->execute([':id' => $linkId]);
+}
+
+/** Stop a link and give the same children a new one, for a link that got out. */
+function parent_page_replace(int $linkId, int $userId): void
+{
+    $pdo = db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('UPDATE parent_page_links SET revoked_at = NOW() WHERE id = :id AND revoked_at IS NULL');
+        $stmt->execute([':id' => $linkId]);
+        if ($stmt->rowCount()) {
+            $stmt = $pdo->prepare('SELECT s.id FROM parent_page_children c JOIN students s ON s.id = c.student_id WHERE c.link_id = :l AND ' . PARENT_PAGE_CHILD_OK);
+            $stmt->execute([':l' => $linkId]);
+            if ($ids = $stmt->fetchAll(PDO::FETCH_COLUMN)) parent_page_save($ids, $userId);
+        }
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) {
+        if ($own) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/**
+ * Give every enrolled child a page, so that nobody has to make them. Children
+ * who may be brothers and sisters wait until an admin says yes or no, because
+ * a wrong guess would show one family another family's child.
+ * @return array the families, as parent_page_families() gives them.
+ */
+function parent_pages_ensure(int $userId): array
+{
+    $families = parent_page_families();
+    $made = false;
+    foreach ($families as $family) {
+        if ($family['link'] || $family['sibling'] || count($family['children']) !== 1) continue;
+        parent_page_save([(int)$family['children'][0]['id']], $userId);
+        $made = true;
+    }
+    return $made ? parent_page_families() : $families;
+}
+
+function parent_page_mark_sent(int $linkId): void
+{
+    db()->prepare('UPDATE parent_page_links SET sent_at = NOW() WHERE id = :id AND revoked_at IS NULL')->execute([':id' => $linkId]);
 }
 
 /** A cab rider gets a tracking link too, unless the school once turned it off. */
@@ -212,7 +262,7 @@ function parent_page_invite(string $parentName, array $childNames, string $url):
     $names = count($childNames) > 1
         ? implode(', ', array_slice($childNames, 0, -1)) . ' and ' . end($childNames) : (string)($childNames[0] ?? 'your child');
     return 'Hi' . (trim($parentName) !== '' ? ' ' . trim($parentName) : '') . ', this is the ' . app_name() . ' page for ' . $names . ': ' . $url
-        . "\n\nYou can see attendance and school dates there, and tell us when your child will be away."
+        . "\n\nOur messages, attendance and school dates are there, and you can tell us when your child will be away."
         . "\n\nThis link is only for your family, so please do not forward it.";
 }
 

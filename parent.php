@@ -14,7 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/parent_page.php';
-require_once __DIR__ . '/includes/parent_notices.php';
+require_once __DIR__ . '/includes/school_posts.php';
 
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: no-referrer');
@@ -80,8 +80,8 @@ if ($child) {
     $cab = parent_page_cab($sid);
     $report = parent_page_report($sid);
     // Marked as seen now, but still shown as new this once.
-    $notices = parent_notices_for($grade, (int)$child['link_id']);
-    if (parent_page_is_parent()) parent_notices_mark_seen($notices, (int)$child['link_id']);
+    $notices = school_posts_for($grade, (int)$child['link_id'], $today);
+    if (parent_page_is_parent()) school_posts_mark_seen($notices, (int)$child['link_id']);
     $fees = parent_page_fees($sid, $today);
     $whatsapp = transport_wa_link(parent_page_whatsapp(), 'Hello, this is about ' . trim($name . ' ' . $child['last_name']) . ' (' . $grade . '). ');
 
@@ -138,7 +138,7 @@ if ($child) {
 <section class="pp-card" id="notices">
     <h2>From the school</h2>
     <?php $showNotice = static function (array $n): void { ?>
-    <article class="pp-notice"><h3><?= e($n['title']) ?><?php if (!$n['seen']): ?> <em class="pp-tag pp-tag-new">New</em><?php endif; ?></h3><small><?= e(date('D j M', strtotime($n['created_at']))) ?></small><div><?= parent_notice_html((string)$n['body']) ?></div></article>
+    <article class="pp-notice"><h3><?= e($n['title']) ?><?php if (!$n['seen']): ?> <em class="pp-tag pp-tag-new">New</em><?php endif; ?></h3><small><?= $n['starts_on'] ? e(SCHOOL_POST_KINDS[$n['kind']] . ', ' . school_calendar_when($n)) : e(date('D j M', strtotime($n['created_at']))) ?></small><div><?= school_post_html((string)$n['notes']) ?></div></article>
     <?php };
     // Everything new is open. Otherwise the latest one is, and the rest fold away.
     $fresh = max(1, count(array_filter($notices, static fn(array $n): bool => !$n['seen'])));
@@ -150,20 +150,8 @@ if ($child) {
 </section>
 <?php endif; ?>
 
-<?php if ($whatsapp !== ''): ?>
-<a class="pp-button pp-whatsapp" href="<?= e($whatsapp) ?>" target="_blank" rel="noopener noreferrer">Message the school on WhatsApp</a>
-<?php endif; ?>
-
-<?php if ($cab): ?>
-<section class="pp-card">
-    <h2>School cab</h2>
-    <p><?= e($cab['phrase']) ?></p>
-    <?php if ($cab['url']): ?><a class="pp-link" href="<?= e($cab['url']) ?>">Track the cab</a><?php endif; ?>
-</section>
-<?php endif; ?>
-
-<section class="pp-card" id="away">
-    <h2>Will <?= e($name) ?> be away?</h2>
+<section class="<?= $leaves || $done !== '' ? 'pp-card' : 'pp-away' ?>" id="away">
+    <?php if ($leaves || $done !== ''): ?><h2>Days away</h2><?php endif; ?>
     <?php if ($done !== ''): ?><p class="pp-note pp-tone-good" role="status"><?= e($done) ?></p><?php endif; ?>
     <?php if ($leaves): ?>
     <ul class="pp-list">
@@ -178,11 +166,9 @@ if ($child) {
         </li>
         <?php endforeach; ?>
     </ul>
-    <?php elseif ($done === ''): ?>
-    <p>Tell us here and the teacher will know before class starts.<?= $cab ? ' We will also tell the cab.' : '' ?></p>
     <?php endif; ?>
     <details<?= $error !== '' ? ' open' : '' ?>>
-        <summary class="pp-button<?= $leaves ? ' pp-second' : '' ?>"><?= $leaves ? 'Add more days' : 'Tell the school' ?></summary>
+        <summary class="pp-button<?= $leaves ? ' pp-second' : '' ?>"><?= $leaves ? 'Add more days' : e($name) . ' will be away' ?></summary>
         <form method="post" action="/parent.php#away" class="pp-form">
             <?php if ($error !== ''): ?><p class="pp-note pp-tone-warn" role="alert"><?= e($error) ?></p><?php endif; ?>
             <input type="hidden" name="t" value="<?= e($token) ?>"><input type="hidden" name="child" value="<?= $sid ?>"><input type="hidden" name="op" value="leave">
@@ -195,14 +181,19 @@ if ($child) {
                 <?php foreach (LEAVE_REASONS as $why): ?><label><input type="radio" name="why" value="<?= e($why) ?>"<?= $form['why'] === $why ? ' checked' : '' ?>><span><?= e($why) ?></span></label><?php endforeach; ?>
             </div></fieldset>
             <label>Anything else we should know? (optional)<input type="text" name="more" maxlength="160" value="<?= e($form['more']) ?>"></label>
+            <?php if ($cab): ?><p class="pp-hint">We will also tell the cab.</p><?php endif; ?>
             <button class="pp-button" type="submit">Send to the school</button>
         </form>
     </details>
 </section>
 
-<section class="pp-card" id="attendance">
+<?php if ($cab): $row = '<h2>School cab</h2><span>' . e($cab['phrase']) . '</span>'; ?>
+<?= $cab['url'] ? '<a class="pp-card pp-row pp-wrap" href="' . e($cab['url']) . '">' . $row . '</a>' : '<div class="pp-card pp-row pp-wrap pp-still">' . $row . '</div>' ?>
+
+<?php endif; ?>
+<details class="pp-card pp-fold" id="attendance"<?= $text('m') !== '' ? ' open' : '' ?>>
+    <summary><h2>Attendance</h2><span><?= $attendance['recorded'] ? $attendance['attended'] . ' of ' . $attendance['recorded'] . ' days' : 'Nothing marked yet' ?></span></summary>
     <div class="pp-head">
-        <h2>Attendance</h2>
         <nav aria-label="Month">
             <a href="<?= e($link(['m' => date('Y-m', strtotime($first . ' -1 month'))])) ?>#attendance" aria-label="Month before">‹</a>
             <span><?= e(date('F Y', strtotime($first))) ?></span>
@@ -220,28 +211,19 @@ if ($child) {
         </tbody>
     </table>
     <ul class="pp-key" aria-hidden="true"><?php foreach ($dayWords as $kind => $word): if (!in_array($kind, $dayKinds, true)) continue; ?><li><i class="pp-day-<?= e($kind) ?>"></i><?= e($word) ?></li><?php endforeach; ?></ul>
-</section>
-
-<section class="pp-card">
-    <h2>School dates</h2>
+</details>
+<details class="pp-card pp-fold">
+    <summary><h2>School dates</h2><span><?= $coming ? e($coming[0]['title'] . ', ' . school_calendar_when($coming[0])) : 'Nothing planned yet' ?></span></summary>
     <?php if ($coming): ?>
     <ul class="pp-list">
-        <?php foreach ($coming as $row): ?><li><div><strong><?= e($row['title']) ?></strong><span><?= e(school_calendar_when($row)) ?></span><?php if ($row['notes'] !== ''): ?><span><?= e($row['notes']) ?></span><?php endif; ?></div><em class="pp-tag pp-tag-<?= e($row['kind']) ?>"><?= e(SCHOOL_CALENDAR_KINDS[$row['kind']]) ?></em></li><?php endforeach; ?>
+        <?php foreach ($coming as $row): ?><li><div><strong><?= e($row['title']) ?></strong><span><?= e(school_calendar_when($row)) ?></span></div><em class="pp-tag pp-tag-<?= e($row['kind']) ?>"><?= e(SCHOOL_CALENDAR_KINDS[$row['kind']]) ?></em></li><?php endforeach; ?>
     </ul>
     <?php else: ?><p>No holidays or events in the next three months yet.</p><?php endif; ?>
-</section>
-
-<?php if ($report): ?>
-<section class="pp-card">
-    <h2>Progress report</h2>
-    <p>See how <?= e($name) ?> is getting on in class.</p>
-    <a class="pp-link" href="<?= e($report) ?>">Open the report</a>
-</section>
-<?php endif; ?>
-
+</details>
+<?php if ($report): ?><a class="pp-card pp-row" href="<?= e($report) ?>"><h2>Progress report</h2><span>Open</span></a><?php endif; ?>
 <?php if ($fees): ?>
-<section class="pp-card">
-    <h2>Fees</h2>
+<details class="pp-card pp-fold">
+    <summary><h2>Fees</h2><span><?= $fees['due'] > 0 ? e($rupees($fees['due'])) . ' to pay' : 'Nothing to pay' ?></span></summary>
     <?php if ($fees['due'] > 0): ?>
     <p class="pp-amount"><?= e($rupees($fees['due'])) ?> <small>to pay</small></p>
     <?php if ($fees['overdue'] > 0): ?><p class="pp-note pp-tone-warn"><?= e($rupees($fees['overdue'])) ?> of this is past its due date.</p><?php endif; ?>
@@ -252,7 +234,11 @@ if ($child) {
         <?php foreach ($fees['receipts'] as $r): ?><li><div><strong><?= e($rupees(abs($r['amount']))) ?><?= $r['amount'] < 0 ? ' refunded' : '' ?></strong><span><?= e(date('j M Y', strtotime($r['date']))) ?></span></div><a class="pp-link" href="<?= e($r['url']) ?>" target="_blank" rel="noopener noreferrer" aria-label="Receipt for <?= e(date('j M Y', strtotime($r['date']))) ?>">Receipt</a></li><?php endforeach; ?>
     </ul>
     <?php endif; ?>
-</section>
+</details>
+<?php endif; ?>
+
+<?php if ($whatsapp !== ''): ?>
+<a class="pp-button pp-whatsapp" href="<?= e($whatsapp) ?>" target="_blank" rel="noopener noreferrer">Message the school on WhatsApp</a>
 <?php endif; ?>
 
 <p class="pp-foot">This page is only for your family. Please do not forward the link.</p>

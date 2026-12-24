@@ -3680,3 +3680,9 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 @media(max-width:560px) { .calendar-form { grid-template-columns:minmax(0,1fr); } }
 .calendar-form textarea { width:100%; }
 .notice-full h2 { overflow-wrap:anywhere; } .notice-body { margin:14px 0 18px; font-size:15px; line-height:1.55; overflow-wrap:anywhere; }
+.post-form [hidden] { display:none !important; }
+.post-kinds { display:flex; flex-wrap:wrap; gap:8px; border:0; margin:0; padding:0; min-width:0; }
+.post-kinds label { position:relative; } .post-kinds input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.post-kinds span { display:flex; align-items:center; min-height:44px; padding:0 16px; border:1px solid var(--line); border-radius:22px; font-size:14px; font-weight:600; }
+.post-kinds input:checked + span { background:var(--ink); border-color:var(--ink); color:#fff; }
+.post-kinds input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
