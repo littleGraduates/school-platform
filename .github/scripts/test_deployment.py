@@ -22,6 +22,9 @@ GOOD_LOG = '── ' + MIGRATION + ' ─────\n  ✓ applied.\n\nDone. Yo
 spec = importlib.util.spec_from_file_location('verify_deploy', Path(__file__).with_name('verify-deploy.py'))
 verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
+report_spec = importlib.util.spec_from_file_location('deploy_report', Path(__file__).with_name('deploy-report.py'))
+reporter = importlib.util.module_from_spec(report_spec)
+report_spec.loader.exec_module(reporter)
 
 
 class DeploymentFiles(unittest.TestCase):
@@ -225,6 +228,31 @@ class ReadOnlyVerifier(unittest.TestCase):
     def test_public_tooling_rejected(self):
         self.exposed = True
         with self.assertRaises(RuntimeError): self.verify()
+
+
+class FailureReport(unittest.TestCase):
+    def report(self, files, log=''):
+        answers = {'VersionControlDeployment/retrieve': [{'deploy_id': 7, 'repository_root': '/home/x/repos/MontessoriTraineeTeacher',
+                       'timestamps': {'queued': 1, 'failed': 2}}],
+                   'Fileman/list_files': [{'file': name} for name in files],
+                   'Fileman/get_file_content': {'content': log}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            reporter.report(lambda function, params: answers[function], '/home/x', SHA)
+        return out.getvalue()
+
+    def test_names_the_failure_and_hides_private_details(self):
+        text = self.report(['100-' + SHA + '-1'], "Deploying " + SHA + " at 100\nupdating Parent Name.jpg\n"
+            "PHP Fatal error:  Access denied for user 'school'@'localhost' in /home/x/site/db.php:9\n#0 db.php(9): PDO->__construct('mysql', 'secret')\n")
+        self.assertIn('failed at 2', text)
+        self.assertIn('PHP Fatal error:  Access denied', text)
+        for private in ('school', 'secret', 'Parent Name', '/home/x'):
+            self.assertNotIn(private, text)
+
+    def test_says_when_the_script_never_started_or_is_locked(self):
+        text = self.report(['.deploy-lock', '100-' + 'b' * 40 + '-1'])
+        self.assertIn('lock is in place', text)
+        self.assertIn('never started', text)
 
 
 if __name__ == '__main__':
