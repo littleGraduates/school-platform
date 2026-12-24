@@ -12,7 +12,7 @@ function app_workspace_path(string $path): ?string
     $dirs = ['transport', 'students', 'assessment', 'tasks', 'staff', 'crm', 'fees',
         'expenses', 'logbook', 'inventory', 'materials', 'plans', 'daycare',
         'recruitment', 'duties', 'files', 'surveys', 'feedback', 'wacrm', 'n8n', 'postiz'];
-    $root = ['index.php', 'today.php', 'admin.php', 'mcp_admin.php', 'grades.php', 'notifications.php',
+    $root = ['index.php', 'today.php', 'admin.php', 'role_tools.php', 'mcp_admin.php', 'grades.php', 'notifications.php',
         'notification_preferences.php', 'money.php', 'receipt.php', 'fees_calculator.php'];
     $first = explode('/', ltrim($page, '/'))[0];
     if (!in_array($first, $dirs, true) && !in_array(ltrim($page, '/'), $root, true)) return null;

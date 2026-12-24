@@ -10,7 +10,7 @@ copy($root . '/app/open.php', $tmp . '/app/open.php');
 copy($root . '/includes/app_workspace.php', $tmp . '/includes/app_workspace.php');
 copy($root . '/includes/api_cors.php', $tmp . '/includes/api_cors.php');
 foreach (['app/public.php', 'app/external.php', 'app/external_view.php', 'app/external.js', 'wacrm/index.php', 'n8n/index.php',
-    'includes/auth.php', 'includes/functions.php', 'includes/grades.php', 'includes/errors.php', 'includes/external_app_view.php'] as $file) {
+    'includes/auth.php', 'includes/modules.php', 'includes/functions.php', 'includes/grades.php', 'includes/errors.php', 'includes/external_app_view.php'] as $file) {
     copy($root . '/' . $file, $tmp . '/' . $file);
 }
 file_put_contents($tmp . '/includes/db.php', <<<'FIXTURE'
