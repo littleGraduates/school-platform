@@ -152,22 +152,11 @@ jobs:
           uapi_post "https://${CPANEL_HOST_CLEAN}:2083/execute/VersionControlDeployment/create" \
             /tmp/deploy.json \
             --data-urlencode "repository_root=${REPO_ROOT}"
-          jq -c '{deploy_id: .data.deploy_id, queued: .data.timestamps.queued}' /tmp/deploy.json
-
-          # After a deployment fails, cPanel answers "OK" to later requests but
-          # adds no new one (24 Dec 2026). If the newest is still the old failed
-          # one, remove that record and ask again.
-          sleep 5
-          uapi_post "https://${CPANEL_HOST_CLEAN}:2083/execute/VersionControlDeployment/retrieve" /tmp/tasks.json
-          stuck=$(jq -r --arg root "$REPO_ROOT" --argjson since "$DEPLOY_NOT_BEFORE" \
-            -f .github/scripts/stuck-deployment.jq /tmp/tasks.json)
-          if [ -n "$stuck" ]; then
-            echo "Deployment ${stuck} failed earlier and blocks new ones. Removing its record and asking again."
-            uapi_post "https://${CPANEL_HOST_CLEAN}:2083/execute/VersionControlDeployment/delete" \
-              /tmp/delete.json --data-urlencode "deploy_id=${stuck}"
-            uapi_post "https://${CPANEL_HOST_CLEAN}:2083/execute/VersionControlDeployment/create" \
-              /tmp/deploy.json --data-urlencode "repository_root=${REPO_ROOT}"
-            jq -c '{deploy_id: .data.deploy_id, queued: .data.timestamps.queued}' /tmp/deploy.json
+          # cPanel answers "OK" without starting anything when the checkout on the
+          # host is not clean, or when .cpanel.yml is not valid.
+          if ! jq -e '.data.deploy_id' /tmp/deploy.json > /dev/null; then
+            echo "::error::cPanel started no deployment. The checkout on the host has untracked or changed files, or .cpanel.yml is not valid."
+            exit 1
           fi
 
       - name: 3/3 — Wait for this revision and verify production without writes

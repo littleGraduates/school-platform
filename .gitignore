@@ -45,3 +45,7 @@ uploads/recruit_docs/*
 
 # Lead PII dumps — keep out of fresh clones; also excluded from rsync.
 sql/odoo_dump/
+
+# PHP on the host writes this next to whatever it runs. Untracked files in the
+# checkout make cPanel refuse to deploy.
+error_log

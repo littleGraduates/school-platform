@@ -106,6 +106,17 @@ if [[ "$1" == -l ]]; then cat "$JOBS"; else cp "$1" "$JOBS"; fi
         self.assertFalse((self.live / 'index.php').exists())
         self.assertEqual((self.live / 'build-id.txt').read_text(), 'old revision')
 
+    def test_php_errors_never_land_in_the_checkout(self):
+        # cPanel deploys only from a clean checkout, and PHP may log to its working folder.
+        self.write(self.source / '.github/scripts/prepare-fee-plans.php',
+            '<?php file_put_contents("error_log", "x"); exit(1);')
+        cwd = os.getcwd()
+        os.chdir(self.source)
+        self.addCleanup(os.chdir, cwd)
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.source / 'error_log').exists())
+
     def test_fee_preflight_before_copy(self):
         self.write(self.source / '.github/scripts/prepare-fee-plans.php',
                    '<?php if (is_file($argv[1]."/index.php") || !is_dir($argv[2])) exit(1); echo "Fee plans ready";')
@@ -260,23 +271,6 @@ class FailureReport(unittest.TestCase):
         text = self.report(['.deploy-lock', '100-' + 'b' * 40 + '-1'])
         self.assertIn('lock is in place', text)
         self.assertIn('never started', text)
-
-
-class StuckDeployment(unittest.TestCase):
-    def stuck(self, *tasks):
-        data = {'data': [{'deploy_id': i, 'repository_root': root, 'timestamps': times}
-                         for i, (root, times) in enumerate(tasks, 1)]}
-        return subprocess.run(['jq', '-r', '--arg', 'root', '/r', '--argjson', 'since', '100', '-f',
-            str(Path(__file__).with_name('stuck-deployment.jq'))], input=json.dumps(data),
-            capture_output=True, text=True, check=True).stdout.strip()
-
-    def test_only_an_old_failed_newest_deployment_is_removed(self):
-        done, failed = {'queued': '50.1', 'succeeded': '51'}, {'queued': '60.2', 'failed': '61'}
-        self.assertEqual(self.stuck(('/r', done), ('/r', failed)), '2')
-        self.assertEqual(self.stuck(('/r', failed), ('/r', {'queued': 120})), '')
-        self.assertEqual(self.stuck(('/r', {'queued': 90, 'active': 91})), '')
-        self.assertEqual(self.stuck(('/r', done), ('/other', failed)), '')
-        self.assertEqual(self.stuck(), '')
 
 
 if __name__ == '__main__':
