@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/child_leave.php';
 
 const CLASS_ATTENDANCE_STATUSES = ['present', 'absent', 'late', 'excused', 'holiday'];
 
@@ -29,7 +30,10 @@ function class_attendance_can_mark_any(array $user): bool
     return ($user['role'] ?? '') === 'admin' || user_has_module($user, 'students');
 }
 
-/** Students assigned to the user, with the day's mark (status null = not saved yet). */
+/**
+ * Students assigned to the user, with the day's mark (status null = not saved
+ * yet) and what to offer until it is: see attendance_with_defaults().
+ */
 function class_attendance_my_class(int $userId, string $date): array
 {
     $stmt = db()->prepare("
@@ -43,7 +47,15 @@ function class_attendance_my_class(int $userId, string $date): array
         ORDER BY " . grade_sql_order('s.grade') . ", s.first_name, s.last_name
     ");
     $stmt->execute([':d' => $date, ':uid' => $userId]);
-    return $stmt->fetchAll();
+    return attendance_with_defaults($stmt->fetchAll(), $date);
+}
+
+/** The saved mark, or Holiday or Excused when the school already knows. Null = a teacher must say. */
+function class_attendance_known_status(array $row): ?string
+{
+    if (($row['status'] ?? '') !== '') return (string)$row['status'];
+    $default = $row['default_status'] ?? 'present';
+    return $default === 'present' ? null : $default;
 }
 
 /** Counts for a class list from class_attendance_my_class(). */
@@ -51,8 +63,8 @@ function class_attendance_counts(array $rows): array
 {
     $c = ['total' => count($rows), 'unsaved' => 0, 'present' => 0, 'absent' => 0, 'other' => 0];
     foreach ($rows as $r) {
-        $st = $r['status'] ?? null;
-        if ($st === null || $st === '') $c['unsaved']++;
+        $st = class_attendance_known_status($r);
+        if ($st === null) $c['unsaved']++;
         elseif ($st === 'present' || $st === 'late') $c['present']++;
         elseif ($st === 'absent') $c['absent']++;
         else $c['other']++;
@@ -139,21 +151,23 @@ function class_attendance_save(array $user, string $date, array $marks): int
     return count($clean);
 }
 
-/** Mark every child in my class who has no mark yet as present. Existing marks are left alone. */
-function class_attendance_rest_present(array $user, string $date): int
+/**
+ * Mark every child in my class who has no mark yet as present, or as excused
+ * or on holiday when the school already knows. Existing marks are left alone.
+ */
+function class_attendance_rest_present(array $user, string $date, bool $onlyKnown = false): int
 {
     $marks = [];
     foreach (class_attendance_my_class((int)$user['id'], $date) as $r) {
-        if (($r['status'] ?? null) === null || $r['status'] === '') {
-            $marks[(int)$r['id']] = ['status' => 'present'];
-        }
+        if (($r['status'] ?? '') !== '' || ($onlyKnown && $r['default_status'] === 'present')) continue;
+        $marks[(int)$r['id']] = ['status' => $r['default_status'], 'notes' => $r['default_note']];
     }
     return class_attendance_save($user, $date, $marks);
 }
 
 /**
  * One bell notification a day when a class teacher still has unmarked children
- * after 11:00. Sundays are skipped because the school is closed. Best effort:
+ * after 11:00. Sundays and school holidays are skipped. Best effort:
  * a failure is logged and never blocks the page that called it.
  *
  * @return bool Whether a reminder was created.

@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/child_leave.php';
 
 $user = require_login();
 if ($user['role'] !== 'admin' && !user_has_module($user, 'students') && !user_has_module($user, 'montessori')) {
@@ -126,12 +127,16 @@ $stmt = db()->prepare("
 ");
 $params[':d'] = $date;
 $stmt->execute($params);
-$students = $stmt->fetchAll();
+$students = attendance_with_defaults($stmt->fetchAll(), $date);
+$holidayNames = array_values(array_unique(array_filter(array_column($students, 'holiday'), 'is_string')));
+$awayChildren = array_filter($students, static fn(array $child): bool => $child['leave_reason'] !== null && $child['holiday'] === null);
+// Offered, but not saved until the teacher presses Save.
+$offeredCount = count(array_filter($students, static fn(array $child): bool => !$child['status'] && $child['default_status'] !== 'present'));
 
 // Quick day-summary counts.
 $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0, 'holiday' => 0, 'unmarked' => 0];
 foreach ($students as $row) {
-    $s = $row['status'] ?? null;
+    $s = $row['status'] ?: ($row['default_status'] !== 'present' ? $row['default_status'] : null);
     if ($s && isset($counts[$s])) $counts[$s]++;
     else                          $counts['unmarked']++;
 }
@@ -173,14 +178,20 @@ require __DIR__ . '/../includes/header.php';
     <?php else: ?>
     <form method="post" id="attendanceForm">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="date" value="<?= e($date) ?>"><input type="hidden" name="grade" value="<?= e($grade) ?>"><input type="hidden" name="return_to" value="<?= e($attendanceUrl($date)) ?>">
+        <?php if ($holidayNames): ?><p class="school-day-note is-holiday"><strong><?= e(implode(', ', $holidayNames)) ?></strong> is a holiday in the school calendar, so these children start as Holiday.</p><?php endif; ?>
+        <?php if ($awayChildren): ?>
+        <div class="school-day-note"><strong><?= count($awayChildren) === 1 ? 'A parent told us 1 child is away' : 'Parents told us ' . count($awayChildren) . ' children are away' ?></strong>
+            <ul><?php foreach ($awayChildren as $child): ?><li><?= e(trim($child['first_name'] . ' ' . $child['last_name'])) ?><?= $child['leave_reason'] !== '' ? ': ' . e($child['leave_reason']) : '' ?><?= $child['status'] && $child['status'] !== 'excused' ? ' (saved as ' . e($child['status']) . ')' : '' ?></li><?php endforeach; ?></ul>
+        </div>
+        <?php endif; ?>
         <div class="attendance-summary" aria-label="Attendance counts" aria-live="polite">
             <?php foreach (['present' => 'Present', 'absent' => 'Absent', 'late' => 'Late', 'unmarked' => 'To mark'] as $statusKey => $label): ?><div class="attendance-count attendance-state-<?= e($statusKey) ?>"><strong data-att-count="<?= e($statusKey) ?>"><?= $counts[$statusKey] ?></strong><span><?= e($label) ?></span></div><?php endforeach; ?>
         </div>
         <p class="attendance-other-counts"><span data-att-count="excused"><?= $counts['excused'] ?></span> excused · <span data-att-count="holiday"><?= $counts['holiday'] ?></span> holiday</p>
         <div class="attendance-bulk" hidden><button class="btn" type="button" data-att-remaining="present">Everyone else is present</button><button class="btn" type="button" data-att-all="holiday">Holiday</button></div>
-        <p class="attendance-save-help" id="attendance-save-help">Marks are saved together. Children left unmarked will be saved as Present.</p>
+        <p class="attendance-save-help" id="attendance-save-help">Marks are saved together. Children left unmarked will be saved as Present.<?= $offeredCount ? ' ' . $offeredCount . ' filled in for you ' . ($offeredCount === 1 ? 'is' : 'are') . ' not saved until you press Save.' : '' ?></p>
         <ul class="attendance-tiles">
-            <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $savedStatus = $child['status'] ?: 'unmarked'; ?>
+            <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $savedStatus = $child['status'] ?: ($child['default_status'] !== 'present' ? $child['default_status'] : 'unmarked'); ?>
             <li class="attendance-tile attendance-state-<?= e($savedStatus) ?>" data-child-id="<?= $sid ?>" data-child-name="<?= e($full) ?>" data-status="<?= e($savedStatus) ?>" style="--card:<?= e(user_color($sid)) ?>">
                 <button type="button" class="attendance-cycle" data-att-cycle hidden aria-label="<?= e($full . ', ' . ($savedStatus === 'unmarked' ? 'To mark' : ucfirst($savedStatus)) . '. Change attendance status.') ?>"><span class="student-avatar"><?= e(user_initials($full)) ?></span><strong><?= e($full) ?></strong><span class="attendance-status-word" data-att-word><?= e($savedStatus === 'unmarked' ? 'To mark' : ucfirst($savedStatus)) ?></span></button>
                 <div class="attendance-static"><span class="student-avatar"><?= e(user_initials($full)) ?></span><strong><?= e($full) ?></strong><span class="attendance-status-word"><?= e($savedStatus === 'unmarked' ? 'To mark' : ucfirst($savedStatus)) ?></span></div>
@@ -190,11 +201,11 @@ require __DIR__ . '/../includes/header.php';
         <details class="attendance-notes" id="attendance-notes" open>
             <summary>Individual status and notes <span><?= $noteCount ?> <?= $noteCount === 1 ? 'note' : 'notes' ?></span></summary>
             <div class="attendance-note-list">
-                <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $pickedStatus = $child['status'] ?? 'present'; ?>
+                <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $pickedStatus = $child['status'] ?: $child['default_status']; $note = $child['status'] ? (string)$child['notes'] : $child['default_note']; ?>
                 <div class="attendance-note-row">
                     <div><a href="/students/view.php?id=<?= $sid ?>"><?= e($full) ?></a><small><?= e($child['grade']) ?><?= !empty($child['teacher_name']) ? ' · ' . e($child['teacher_name']) : '' ?><?php if (!empty($child['marked_at'])): ?> · last saved <?= e(substr((string)$child['marked_at'], 0, 16)) ?><?php endif; ?></small></div>
                     <label for="attendance-status-<?= $sid ?>">Status<select id="attendance-status-<?= $sid ?>" name="mark[<?= $sid ?>][status]" data-att-select="<?= $sid ?>"><?php foreach ($VALID_STATUSES as $st): ?><option value="<?= e($st) ?>"<?= $pickedStatus === $st ? ' selected' : '' ?>><?= e(ucfirst($st)) ?></option><?php endforeach; ?></select></label>
-                    <label for="attendance-note-<?= $sid ?>">Note (optional)<input id="attendance-note-<?= $sid ?>" type="text" name="mark[<?= $sid ?>][notes]" maxlength="255" placeholder="Note for <?= e($child['first_name']) ?>" value="<?= e($child['notes'] ?? '') ?>"></label>
+                    <label for="attendance-note-<?= $sid ?>">Note (optional)<input id="attendance-note-<?= $sid ?>" type="text" name="mark[<?= $sid ?>][notes]" maxlength="255" placeholder="Note for <?= e($child['first_name']) ?>" value="<?= e($note) ?>"></label>
                 </div>
                 <?php endforeach; ?>
             </div>

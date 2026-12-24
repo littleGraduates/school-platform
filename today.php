@@ -55,6 +55,13 @@ if ($canCover) {
 // school-wide query that could disclose children to a restricted login.
 $birthdays = array_values(array_filter($myClass, static fn(array $s): bool => !empty($s['dob']) && substr((string)$s['dob'], 5, 5) === date('m-d')));
 
+// School dates for everyone; children on leave only for their own teacher.
+$comingUp = array_slice(school_calendar_between($today, date('Y-m-d', strtotime('+14 days'))), 0, 4);
+$holidayToday = school_holidays_on($today);
+$holidayName = $myClass ? school_holiday_for($holidayToday, (string)$myClass[0]['grade']) : ($holidayToday[''] ?? null);
+$awayToday = array_values(array_filter($myClass, static fn(array $s): bool => $s['leave_reason'] !== null && $s['holiday'] === null));
+$toSave = count(array_filter($myClass, static fn(array $s): bool => !$s['status']));
+
 $myLeave = null;
 $myLeavePending = 0;
 try {
@@ -117,6 +124,9 @@ $homeIcon = static function (string $name): string {
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? $paths['task']) . '</svg>';
 };
 $needs = [];
+if ($awayToday) $needs[] = ['href' => '/students/attendance.php?scope=own', 'icon' => 'calendar', 'tone' => 'blue',
+    'title' => count($awayToday) === 1 ? $awayToday[0]['first_name'] . ' is away today' : count($awayToday) . ' children are away today',
+    'detail' => implode(', ', array_map(static fn(array $s): string => $s['first_name'] . ($s['leave_reason'] !== '' ? ' (' . $s['leave_reason'] . ')' : ''), $awayToday))];
 if ($hasAssessments && $myClass) $needs[] = ['href' => '/assessment/index.php', 'icon' => 'star', 'tone' => 'pink', 'title' => $pendingAssess > 0 ? 'Assess ' . $pendingAssess . ' ' . ($pendingAssess === 1 ? 'child' : 'children') . ' for ' . date('F') : date('F') . ' assessments', 'detail' => (count($myClass) - $pendingAssess) . ' of ' . count($myClass) . ' in my class done'];
 if ($hasPlan) $needs[] = ['href' => '/plans/index.php', 'icon' => 'calendar', 'tone' => 'amber', 'title' => 'Weekly plan', 'detail' => 'Open your classroom plan'];
 if ($hasMaterials) $needs[] = ['href' => '/materials/daily.php', 'icon' => 'task', 'tone' => 'blue', 'title' => 'Materials check', 'detail' => "Open today's checklist"];
@@ -151,6 +161,8 @@ require __DIR__ . '/includes/header.php';
     </div>
     <?php endif; ?>
 
+    <?php if ($holidayName !== null): ?><p class="school-day-note is-holiday">Today is a school holiday: <strong><?= e($holidayName) ?></strong></p><?php endif; ?>
+
     <?php if ($myClass): ?>
     <div class="today-desk-stats" aria-label="My day at a glance">
         <div><span>My class today</span><strong><?= count($myClass) ?> children</strong><small><?= count($classGrades) ?> <?= count($classGrades) === 1 ? 'grade' : 'grades' ?> · <?= $unmarked ?> attendance unsaved</small></div>
@@ -165,7 +177,7 @@ require __DIR__ . '/includes/header.php';
             <?php if ($myClass): ?>
             <section class="today-hero" aria-labelledby="today-attendance-heading">
                 <p class="today-eyebrow"><?= e($classLabel) ?> · <?= count($myClass) ?> children</p>
-                <h2 id="today-attendance-heading"><?= $unmarked > 0 ? ($unmarked === count($myClass) ? 'Attendance not taken yet' : $unmarked . ' attendance marks to save') : 'Attendance is saved' ?></h2>
+                <h2 id="today-attendance-heading"><?= $unmarked > 0 ? ($unmarked === count($myClass) ? 'Attendance not taken yet' : $unmarked . ' attendance marks to save') : ($toSave === 0 ? 'Attendance is saved' : ($holidayName !== null ? 'No attendance today' : 'Attendance is ready to save')) ?></h2>
                 <div class="today-avatars" aria-hidden="true">
                     <?php foreach (array_slice($myClass, 0, 3) as $child): ?><span style="--card:<?= e(user_color((int)$child['id'])) ?>"><?= e(user_initials(trim($child['first_name'] . ' ' . $child['last_name']))) ?></span><?php endforeach; ?>
                     <?php if (count($myClass) > 3): ?><span class="today-avatar-more">+<?= count($myClass) - 3 ?></span><?php endif; ?>
@@ -242,7 +254,7 @@ require __DIR__ . '/includes/header.php';
             <?php if ($myClass): ?>
             <section class="today-panel today-class-glance" aria-labelledby="class-glance-heading">
                 <div class="today-section-heading"><h2 id="class-glance-heading"><?= e($classLabel) ?> at a glance</h2><span><?= count($myClass) ?> children</span></div>
-                <ul><?php foreach ($myClass as $child): $full = trim($child['first_name'] . ' ' . $child['last_name']); ?><li><a href="/students/view.php?id=<?= (int)$child['id'] ?>"><span class="student-avatar" style="--card:<?= e(user_color((int)$child['id'])) ?>"><?= e(user_initials($full)) ?></span><span><strong><?= e($full) ?></strong><small><?= e($child['status'] ? ucfirst((string)$child['status']) : 'Attendance not saved') ?></small></span></a></li><?php endforeach; ?></ul>
+                <ul><?php foreach ($myClass as $child): $full = trim($child['first_name'] . ' ' . $child['last_name']); ?><li><a href="/students/view.php?id=<?= (int)$child['id'] ?>"><span class="student-avatar" style="--card:<?= e(user_color((int)$child['id'])) ?>"><?= e(user_initials($full)) ?></span><span><strong><?= e($full) ?></strong><small><?= e($child['status'] ? ucfirst((string)$child['status']) : ($child['holiday'] !== null ? 'Holiday' : ($child['leave_reason'] !== null ? 'Away, told by parent' : 'Attendance not saved'))) ?></small></span></a></li><?php endforeach; ?></ul>
             </section>
             <?php endif; ?>
         </div>
@@ -276,6 +288,14 @@ require __DIR__ . '/includes/header.php';
             </section>
             <?php endif; ?>
 
+            <?php if ($comingUp): ?>
+            <section class="today-panel today-dates" aria-labelledby="today-dates-heading">
+                <div class="today-section-heading"><h2 id="today-dates-heading">School dates</h2><?= $homeIcon('calendar') ?></div>
+                <ul><?php foreach ($comingUp as $date): ?><li><strong><?= e($date['title']) ?></strong><small><?= e(school_calendar_when($date)) ?><?= $date['grade'] ? ' · ' . e($date['grade']) : '' ?> · <?= e(SCHOOL_CALENDAR_KINDS[$date['kind']]) ?></small></li><?php endforeach; ?></ul>
+                <a class="today-text-link" href="/calendar.php">Open the school calendar <span aria-hidden="true">→</span></a>
+            </section>
+            <?php endif; ?>
+
             <?php if ($birthdays): ?>
             <section class="today-panel today-birthdays"><h2>Birthdays in my class</h2><ul><?php foreach ($birthdays as $child): ?><li><a href="/students/view.php?id=<?= (int)$child['id'] ?>"><?= e(trim($child['first_name'] . ' ' . $child['last_name'])) ?></a><span>Today</span></li><?php endforeach; ?></ul></section>
             <?php endif; ?>
@@ -288,16 +308,16 @@ require __DIR__ . '/includes/header.php';
 
     <?php if ($myClass): ?>
     <details class="today-panel today-attendance" id="my-class-attendance">
-        <summary>My class attendance <span><?= $unmarked > 0 ? $unmarked . ' not saved' : 'Saved for today' ?></span></summary>
+        <summary>My class attendance <span><?= $toSave > 0 ? $toSave . ' not saved' : 'Saved for today' ?></span></summary>
         <form method="post" action="/students/attendance.php">
             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="date" value="<?= e($today) ?>"><input type="hidden" name="grade" value=""><input type="hidden" name="return_to" value="/today.php">
             <div class="att-actionbar"><strong>Today · <?= e($classLabel) ?></strong><button class="btn" type="button" data-att-all="present">All present</button><a class="btn btn-ghost" href="/students/attendance.php">Full page</a></div>
             <ul class="att-grid">
-                <?php foreach ($myClass as $s): $sid = (int)$s['id']; $status = $s['status'] ?? 'present'; $full = trim($s['first_name'] . ' ' . $s['last_name']); ?>
+                <?php foreach ($myClass as $s): $sid = (int)$s['id']; $status = $s['status'] ?: $s['default_status']; $note = $s['status'] ? trim((string)$s['notes']) : $s['default_note']; $full = trim($s['first_name'] . ' ' . $s['last_name']); ?>
                 <li class="att-row" style="--card:<?= e(user_color($sid)) ?>">
                     <div class="att-who"><span class="student-avatar"><?= e(user_initials($full)) ?></span><div><div class="att-name"><a href="/students/view.php?id=<?= $sid ?>"><?= e($full) ?></a></div><div class="muted small"><span class="<?= e(grade_badge_class($s['grade'])) ?>"><?= e($s['grade']) ?></span><?php if (empty($s['status'])): ?> · <span class="pill pill-warn">not saved yet</span><?php endif; ?></div></div></div>
                     <div class="att-status"><?php foreach (CLASS_ATTENDANCE_STATUSES as $st): ?><label class="att-opt att-<?= e($st) ?><?= $status === $st ? ' is-on' : '' ?>"><input type="radio" name="mark[<?= $sid ?>][status]" value="<?= e($st) ?>"<?= $status === $st ? ' checked' : '' ?>><?= e(ucfirst($st)) ?></label><?php endforeach; ?></div>
-                    <details class="att-notes"<?= trim((string)($s['notes'] ?? '')) !== '' ? ' open' : '' ?>><summary>Add a note</summary><input type="text" name="mark[<?= $sid ?>][notes]" maxlength="255" placeholder="Note for <?= e($s['first_name']) ?> (optional)" aria-label="Note for <?= e($full) ?>" value="<?= e($s['notes'] ?? '') ?>"></details>
+                    <details class="att-notes"<?= $note !== '' ? ' open' : '' ?>><summary>Add a note</summary><input type="text" name="mark[<?= $sid ?>][notes]" maxlength="255" placeholder="Note for <?= e($s['first_name']) ?> (optional)" aria-label="Note for <?= e($full) ?>" value="<?= e($note) ?>"></details>
                 </li>
                 <?php endforeach; ?>
             </ul>

@@ -15,12 +15,14 @@ function api_today_class(array $user, string $date): ?array
     $rows = class_attendance_my_class((int)$user['id'], $date);
     $students = [];
     foreach ($rows as $r) {
+        $saved = ($r['status'] ?? '') !== '';
+        $note = $saved ? (string)($r['notes'] ?? '') : (string)$r['default_note'];
         $students[] = [
             'id'     => (int)$r['id'],
             'name'   => trim($r['first_name'] . ' ' . $r['last_name']),
             'grade'  => (string)$r['grade'],
-            'status' => ($r['status'] ?? '') !== '' ? (string)$r['status'] : null,
-            'notes'  => ($r['notes'] ?? '') !== '' ? (string)$r['notes'] : null,
+            'status' => class_attendance_known_status($r),
+            'notes'  => $note !== '' ? $note : null,
         ];
     }
     return [
