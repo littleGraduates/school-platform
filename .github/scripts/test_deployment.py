@@ -233,7 +233,7 @@ class ReadOnlyVerifier(unittest.TestCase):
 class FailureReport(unittest.TestCase):
     def report(self, files, log=''):
         answers = {'VersionControlDeployment/retrieve': [{'deploy_id': 7, 'repository_root': '/home/x/repos/MontessoriTraineeTeacher',
-                       'timestamps': {'queued': 1, 'failed': 2}}],
+                       'timestamps': {'queued': 1, 'failed': 2}, 'log_path': '/home/x/.cpanel/logs/a.log'}],
                    'Fileman/list_files': [{'file': name} for name in files],
                    'Fileman/get_file_content': {'content': log}}
         out = io.StringIO()
@@ -248,6 +248,13 @@ class FailureReport(unittest.TestCase):
         self.assertIn('PHP Fatal error:  Access denied', text)
         for private in ('school', 'secret', 'Parent Name', '/home/x'):
             self.assertNotIn(private, text)
+
+    def test_reports_a_folder_that_cannot_be_read(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            reporter.report(lambda function, params: None, '/home/x', SHA)
+        self.assertIn('could not be listed', out.getvalue())
+        self.assertNotIn('never started', out.getvalue())
 
     def test_says_when_the_script_never_started_or_is_locked(self):
         text = self.report(['.deploy-lock', '100-' + 'b' * 40 + '-1'])
