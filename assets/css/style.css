@@ -3650,3 +3650,31 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .family-reminders { font-size:14px; margin:4px 0; }
 .family-reminders summary { cursor:pointer; color:var(--accent-dark); font-weight:600; padding:10px 0; }
 .family-reminders p { border-left:3px solid var(--line); padding-left:10px; margin:0 0 10px; }
+
+/* School calendar, children on leave and parent pages */
+.school-day-note { background:var(--info-50); color:var(--info-ink); border-radius:var(--radius-sm); padding:12px 14px; margin:0 0 14px; font-size:14px; }
+.school-day-note.is-holiday { background:var(--ok-50); color:var(--ok-ink); }
+.school-day-note ul { margin:4px 0 0; padding-left:18px; }
+.today-dates ul { list-style:none; margin:0; padding:0; }
+.today-dates li { padding:8px 0; border-top:1px solid var(--line-soft); }
+.today-dates li:first-child { border-top:0; }
+.today-dates strong, .today-dates small { display:block; }
+.today-dates strong { font-size:14px; } .today-dates small { color:var(--muted); font-size:12px; }
+.calendar-add > summary { cursor:pointer; font-weight:700; min-height:28px; }
+.calendar-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
+.calendar-form .field { margin:0; } .calendar-form input:not([type=checkbox]), .calendar-form select { width:100%; }
+.calendar-wide { grid-column:1 / -1; }
+.calendar-list { list-style:none; margin:8px 0 0; padding:0; }
+.calendar-list > li { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:12px 0; border-top:1px solid var(--line-soft); }
+.calendar-list > li:first-child { border-top:0; }
+.calendar-list > li > div:first-child, .family-form > div { flex:1 1 140px; min-width:0; overflow-wrap:anywhere; }
+.calendar-list strong, .calendar-list div > span { display:block; } .calendar-list div > span { color:var(--muted); font-size:13px; }
+.calendar-kind { font-style:normal; font-size:12px; font-weight:700; padding:4px 10px; border-radius:12px; background:var(--info-50); color:var(--info-ink); }
+.calendar-holiday { background:var(--ok-50); color:var(--ok-ink); } .calendar-meeting { background:var(--warn-50); color:var(--warn-ink); }
+.calendar-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; } .calendar-actions form { margin:0; }
+.family-form { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; width:100%; margin:0; }
+.family-form fieldset { flex:1 1 240px; min-width:0; border:0; margin:0; padding:0; display:grid; gap:6px; }
+.family-form legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:4px; }
+.family-form select { max-width:340px; }
+.student-profile-detail-body .family-form { margin:14px 0; }
+@media(max-width:560px) { .calendar-form { grid-template-columns:minmax(0,1fr); } }

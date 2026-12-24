@@ -23,6 +23,9 @@ try {
         $mark = ['status' => (string)($in['status'] ?? '')];
         if (array_key_exists('notes', $in)) $mark['notes'] = (string)$in['notes'];
         class_attendance_save($user, $date, [(int)($in['student_id'] ?? 0) => $mark]);
+        // The app shows children on leave as excused already, so nobody taps
+        // them. Write those marks down with the first one a teacher saves.
+        class_attendance_rest_present($user, $date, true);
     } else {
         throw new InvalidArgumentException('Unknown attendance action.');
     }

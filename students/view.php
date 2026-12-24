@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/student_form.php';
 require_once __DIR__ . '/../includes/student_tabs.php';
+require_once __DIR__ . '/../includes/parent_page.php';
 
 $user = require_login();
 if (!user_has_module($user, 'students') && !user_has_module($user, 'montessori')) {
@@ -89,6 +90,10 @@ $isAdmin  = $user['role'] === 'admin';
 
 // Active parent-form token (admins only — non-admins shouldn't see the link).
 $activeFormToken = $isAdmin ? active_form_token_for_student($id) : null;
+
+// The family's private page: attendance, dates, leave (admins only).
+$showParentPage = $isAdmin && !empty($s['is_active']) && ($s['enrollment_status'] ?? 'enrolled') === 'enrolled' && school_calendar_ready();
+$parentPage = $showParentPage ? (parent_page_links_by_child()[$id] ?? null) : null;
 
 // Parents/guardians
 $pstmt = db()->prepare("SELECT * FROM student_parents WHERE student_id = :id ORDER BY is_primary DESC, relation, id");
@@ -283,6 +288,43 @@ require __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </p>
 </section>
+<?php endif; ?>
+
+<?php if ($showParentPage):
+    $familyIds = $parentPage['children'] ?? array_merge([$id], parent_page_likely_siblings($id));
+    $enrolled = db()->query('SELECT s.id, s.first_name, s.last_name, s.grade FROM students s WHERE ' . PARENT_PAGE_CHILD_OK . ' ORDER BY s.first_name, s.last_name')->fetchAll(PDO::FETCH_UNIQUE);
+    $familyIds = array_values(array_filter($familyIds, static fn(int $sid): bool => $sid !== $id && isset($enrolled[$sid])));
+    $childLabel = static fn(array $c): string => trim($c['first_name'] . ' ' . $c['last_name']) . ' · ' . $c['grade'];
+?>
+<details class="student-profile-details" id="parent-page"><summary>Parent page <span><?= $parentPage ? ($parentPage['last_opened_at'] ? 'Last opened ' . e(date('j M', strtotime($parentPage['last_opened_at']))) : 'Not opened yet') : 'Not made yet' ?></span></summary><div class="student-profile-detail-body">
+    <p class="muted small">A private link where the family sees attendance and school dates, and tells you when the child will be away. No login.</p>
+    <?php if ($parentPage): $pageUrl = parent_page_url($parentPage['token']); ?>
+    <div class="student-parent-link-actions">
+        <input type="text" readonly value="<?= e($pageUrl) ?>" class="student-parent-form-url" aria-label="Parent page link">
+        <button type="button" class="btn btn-ghost" data-copy="<?= e($pageUrl) ?>">Copy</button>
+        <a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" href="/parent.php?t=<?= e($parentPage['token']) ?>">Open</a>
+        <?php $firstNames = array_merge([$s['first_name']], array_map(static fn(int $sid): string => $enrolled[$sid]['first_name'], $familyIds));
+        foreach (transport_parents_with_phone($id) as $p): ?><a class="btn" target="_blank" rel="noopener noreferrer" href="<?= e(transport_wa_link($p['phone'], parent_page_invite((string)$p['name'], $firstNames, $pageUrl))) ?>">WhatsApp <?= e($p['name'] ?: $p['relation']) ?></a><?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <form method="post" action="/students/parent_links.php" class="family-form">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="save"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="joining" value="<?= $id ?>"><input type="hidden" name="child[]" value="<?= $id ?>">
+        <fieldset><legend>Brothers and sisters on the same page</legend>
+            <?php foreach ($familyIds as $sid): ?><label class="checkbox"><input type="checkbox" name="child[]" value="<?= $sid ?>" checked><span><?= e($childLabel($enrolled[$sid])) ?><?= $parentPage ? '' : ' (same parent phone number)' ?></span></label><?php endforeach; ?>
+            <label for="add-sibling" class="sr-only">Add a brother or sister</label>
+            <select id="add-sibling" name="child[]"><option value="">Add a brother or sister</option><?php foreach ($enrolled as $sid => $c): if ($sid === $id || in_array($sid, $familyIds, true)) continue; ?><option value="<?= (int)$sid ?>"><?= e($childLabel($c)) ?></option><?php endforeach; ?></select>
+        </fieldset>
+        <button class="btn<?= $parentPage ? '' : ' btn-primary' ?>" type="submit"><?= $parentPage ? 'Save family' : 'Make page' ?></button>
+    </form>
+    <?php if ($parentPage): ?>
+    <form method="post" action="/students/parent_links.php" onsubmit="return confirm('Turn this link off? It will stop opening for the whole family.');">
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="op" value="off"><input type="hidden" name="back_to" value="<?= $id ?>"><input type="hidden" name="link_id" value="<?= (int)$parentPage['id'] ?>">
+        <button class="btn btn-ghost" type="submit">Turn this link off</button>
+    </form>
+    <?php endif; ?>
+</div></details>
+<script src="/assets/js/copy-link.js?v=<?= e(asset_version()) ?>" defer></script>
+<script>if (location.hash === '#parent-page') document.getElementById('parent-page').open = true;</script>
 <?php endif; ?>
 
 <?php if ($isAdmin): ?>
