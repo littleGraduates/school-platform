@@ -159,3 +159,9 @@ jobs:
         run: |
           python3 .github/scripts/verify-deploy.py \
             --sha "$EXPECTED_SHA" --not-before "$DEPLOY_NOT_BEFORE" --wait 600
+
+      - name: Say why the deployment stopped
+        if: failure()
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: python3 .github/scripts/deploy-report.py
