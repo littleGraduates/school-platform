@@ -23,6 +23,9 @@ revision=$(git -C "$source_root" rev-parse --verify HEAD)
 started_at=$(date -u +%s)
 run_root="$log_root/${started_at}-${revision}-$$"
 mkdir "$run_root"
+# PHP on the host logs errors to a file in the working folder. In the checkout
+# that file would make cPanel refuse every later deployment.
+cd "$run_root"
 exec >"$run_root/deploy.log" 2>&1
 printf 'Deploying %s at %s\n' "$revision" "$started_at"
 

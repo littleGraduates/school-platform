@@ -36,3 +36,4 @@ __pycache__/
 /build-id.txt
 /deploy-status.json
 /last-*.log
+error_log
