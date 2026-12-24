@@ -19,6 +19,7 @@ $fType    = $_GET['type']  ?? '';
 $fFrom    = $_GET['from']  ?? '';
 $fTo      = $_GET['to']    ?? '';
 $fStudent = (int)($_GET['student'] ?? 0);
+$fUntold  = ($_GET['parent'] ?? '') === 'untold';
 
 if (!array_key_exists($fType, logbook_types())) $fType = '';
 
@@ -26,6 +27,7 @@ $where = ['1=1'];
 $params = [];
 if ($fType !== '')  { $where[] = 'e.log_type = :t';     $params[':t'] = $fType; }
 if ($fStudent > 0)  { $where[] = 'e.student_id = :sid';  $params[':sid'] = $fStudent; }
+if ($fUntold)       { $where[] = logbook_untold_sql('e'); }
 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fFrom)) { $where[] = 'e.occurred_at >= :from'; $params[':from'] = $fFrom . ' 00:00:00'; }
 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fTo))   { $where[] = 'e.occurred_at <= :to';   $params[':to']   = $fTo   . ' 23:59:59'; }
 
@@ -63,7 +65,7 @@ require __DIR__ . '/../includes/header.php';
 <div class="page-head">
     <div>
         <h1>Logbook</h1>
-        <p class="muted"><?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?><?= $fType ? ' · ' . e(logbook_type_label($fType)) : '' ?></p>
+        <p class="muted"><?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?><?= $fType ? ' · ' . e(logbook_type_label($fType)) : '' ?><?= $fUntold ? ' · parent not told yet' : '' ?></p>
     </div>
     <div class="actionbar">
         <a class="btn btn-primary" href="/logbook/add.php<?= $fType ? '?type=' . e($fType) : '' ?>">+ New entry</a>
@@ -81,8 +83,9 @@ require __DIR__ . '/../includes/header.php';
     <?php endforeach; ?>
 </div>
 
-<details class="log-filters"<?= $params ? ' open' : '' ?>>
-<summary>Filters<?= $params ? ' · ' . count($params) . ' applied' : '' ?></summary>
+<?php $filterCount = count($params) + ($fUntold ? 1 : 0); ?>
+<details class="log-filters"<?= $filterCount ? ' open' : '' ?>>
+<summary>Filters<?= $filterCount ? ' · ' . $filterCount . ' applied' : '' ?></summary>
 <form method="get" class="filter-row card">
     <div class="field">
         <label for="type">Type</label>
@@ -104,6 +107,13 @@ require __DIR__ . '/../includes/header.php';
             <?php endforeach; ?>
         </select>
     </div>
+    <div class="field">
+        <label for="parent">Parent</label>
+        <select id="parent" name="parent">
+            <option value="">Any</option>
+            <option value="untold" <?= $fUntold ? 'selected' : '' ?>>Incidents, parent not told yet</option>
+        </select>
+    </div>
     <div class="field"><label for="from">From</label><input id="from" name="from" type="date" value="<?= e($fFrom) ?>"></div>
     <div class="field"><label for="to">To</label><input id="to" name="to" type="date" value="<?= e($fTo) ?>"></div>
     <div class="actions">
@@ -114,7 +124,7 @@ require __DIR__ . '/../includes/header.php';
 </details>
 
 <?php if (!$rows): ?>
-    <div class="empty"><img class="school-spot" src="/assets/img/school-supplies.svg" alt=""><p><?php if ($params): ?>No entries match these filters. <a href="/logbook/index.php">Clear filters</a>.<?php else: ?>No entries yet. <a href="/logbook/add.php">Add the first one</a>.<?php endif; ?></p></div>
+    <div class="empty"><img class="school-spot" src="/assets/img/school-supplies.svg" alt=""><p><?php if ($filterCount): ?>No entries match these filters. <a href="/logbook/index.php">Clear filters</a>.<?php else: ?>No entries yet. <a href="/logbook/add.php">Add the first one</a>.<?php endif; ?></p></div>
 <?php else: ?>
     <ul class="log-list" role="list">
         <?php foreach ($rows as $r):
@@ -129,7 +139,7 @@ require __DIR__ . '/../includes/header.php';
                             <span class="pill"><?= e(logbook_type_label($r['log_type'])) ?></span>
                             <?php if ($studentName !== ''): ?><strong><?= e($studentName) ?></strong><?php endif; ?>
                             <?php if ($r['title']): ?><span><?= e($r['title']) ?></span><?php endif; ?>
-                            <?php if ($r['parent_notified']): ?><span class="pill pill-ok">parent notified</span><?php endif; ?>
+                            <?php if ($r['parent_notified']): ?><span class="pill pill-ok">parent notified</span><?php elseif ($r['log_type'] === 'incident' && $r['student_id']): ?><span class="pill pill-warn">parent not told yet</span><?php endif; ?>
                         </div>
                         <?php if ($r['details']): ?>
                             <div class="muted small"><?= e(mb_strimwidth((string)$r['details'], 0, 140, '…')) ?></div>

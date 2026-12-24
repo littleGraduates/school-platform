@@ -45,6 +45,15 @@ foreach (['fees_calculator.php', 'materials/shared.php'] as $page) {
     regression_check(str_contains((string)file_get_contents("$root/$page"), "/includes/auth.php'"), "$page loads the settings and the school's timezone");
 }
 
+// "None" typed in the allergies box must not raise an alarm, and a real note must.
+require_once $root . '/includes/child_care.php';
+foreach (['', null, ' None ', 'nil', 'N/A', 'No.', 'No known allergies', '-'] as $blank) {
+    regression_check(child_allergy_text($blank) === '', 'no allergy warning for ' . json_encode($blank));
+}
+foreach (['Peanuts', 'No nuts', 'നിലക്കടല'] as $real) {
+    regression_check(child_allergy_text($real) === $real, 'allergy shown: ' . $real);
+}
+
 if (!in_array('--local-db', $argv, true)) { echo "Page regression checks passed\n"; exit; }
 
 require_once $root . '/includes/class_attendance.php';

@@ -127,6 +127,16 @@ function logbook_type_icon(string $code): string
     return logbook_types()[$code]['icon'] ?? '📝';
 }
 
+/** How far back the office is reminded of incidents a parent has not heard about. */
+const LOGBOOK_UNTOLD_DAYS = 14;
+
+/** SQL for "a child was hurt and nobody has said the parent knows". Incidents with no child have no parent to tell. */
+function logbook_untold_sql(string $alias = ''): string
+{
+    $p = $alias === '' ? '' : $alias . '.';
+    return "{$p}log_type = 'incident' AND {$p}student_id IS NOT NULL AND {$p}parent_notified = 0";
+}
+
 /** Decode meta_json safely to an array. */
 function logbook_meta(?string $json): array
 {

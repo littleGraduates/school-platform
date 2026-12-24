@@ -18,6 +18,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/staff.php';
 require_once __DIR__ . '/../includes/daycare.php';
+require_once __DIR__ . '/../includes/child_care.php';
 
 $user  = require_module('daycare');
 $today = date('Y-m-d');
@@ -73,6 +74,7 @@ $canManageFees=user_has_module($user,'fees') && user_has_module($user,'students'
 $staff       = daycare_staff();
 $shiftMap    = staff_shift_map();
 $childMarks  = daycare_child_attendance($date);
+$childCare   = child_care_notes(array_column($children, 'id'));
 $staffMarks  = daycare_staff_attendance($date);
 $childTally  = daycare_tally($children, $childMarks, 'id');
 $staffTally  = daycare_tally($staff, $staffMarks, 'id');
@@ -82,8 +84,9 @@ $isToday     = $date === $today;
  * One attendance row: name, in, out, comment, actions.
  * $kind is 'child' or 'staff'; $mark is that row's stored attendance or null.
  * $late marks the check-in time as late (staff only — see staff_arrival_status).
+ * $care is the child's allergies and pickup person (children only — see child_care_notes).
  */
-function daycare_row(string $kind, int $id, string $name, ?array $mark, string $date, bool $isToday, string $sub = '', bool $late = false, bool $showFees = false): void
+function daycare_row(string $kind, int $id, string $name, ?array $mark, string $date, bool $isToday, string $sub = '', bool $late = false, bool $showFees = false, ?array $care = null): void
 {
     $in   = daycare_time($mark['check_in']  ?? null);
     $out  = daycare_time($mark['check_out'] ?? null);
@@ -95,6 +98,7 @@ function daycare_row(string $kind, int $id, string $name, ?array $mark, string $
             <?= e($name) ?>
             <?php if ($showFees): ?><a class="small" href="/fees/?view=care&amp;student_id=<?= $id ?>&amp;month=<?= e(substr($date,0,7)) ?>">Care calendar</a><?php endif; ?>
             <?php if ($sub !== ''): ?><span class="muted small"> · <?= e($sub) ?></span><?php endif; ?>
+            <?php if (($care['allergies'] ?? '') !== ''): ?><div class="dc-allergy"><strong>Allergy:</strong> <?= e($care['allergies']) ?></div><?php endif; ?>
         </td>
 
         <td class="dc-cell">
@@ -128,6 +132,9 @@ function daycare_row(string $kind, int $id, string $name, ?array $mark, string $
         <td class="dc-cell">
             <?php if ($out === ''): ?>
                 <?php if ($in !== ''): ?>
+                    <?php if ($care !== null): ?>
+                    <div class="dc-pickup"><?php if ($care['pickup_person'] !== '' || $care['pickup_phone'] !== ''): ?>Pickup: <strong><?= e($care['pickup_person'] ?: 'Name not saved') ?></strong><?php if ($care['pickup_phone'] !== ''): ?> <a href="tel:<?= e((string)preg_replace('/[^0-9+]/', '', $care['pickup_phone'])) ?>"><?= e($care['pickup_phone']) ?></a><?php endif; ?><?php else: ?>No pickup person saved<?php endif; ?></div>
+                    <?php endif; ?>
                     <form method="post" class="dc-act">
                         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="date" value="<?= e($date) ?>">
@@ -228,7 +235,7 @@ require __DIR__ . '/../includes/header.php';
                         $cid  = (int)$c['id'];
                         $name = trim((string)$c['first_name'] . ' ' . (string)$c['last_name']);
                         daycare_row('child', $cid, $name, $childMarks[$cid] ?? null, $date, $isToday,
-                                    $c['care_label'] ?? (!empty($c['section'])?'Sec '.$c['section']:''),false,$canManageFees && isset($c['care_label']));
+                                    $c['care_label'] ?? (!empty($c['section'])?'Sec '.$c['section']:''),false,$canManageFees && isset($c['care_label']), $childCare[$cid] ?? null);
                     endforeach; ?>
                 </tbody>
             </table>

@@ -121,6 +121,9 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         FROM users u LEFT JOIN staff_attendance a ON a.user_id = u.id AND a.att_date = :day
         WHERE u.active = 1 AND (u.role IN ('admin','teacher','non_teaching') OR FIND_IN_SET('staff', u.modules) > 0)", [':day' => $homeDate]);
     $homeLeave = $homeOne("SELECT COUNT(*) AS total FROM staff_leave_requests WHERE status = 'pending'");
+    require_once __DIR__ . '/includes/logbook.php';
+    $homeUntoldFrom = date('Y-m-d', strtotime('-' . LOGBOOK_UNTOLD_DAYS . ' days'));
+    $homeUntold = $homeOne('SELECT COUNT(*) AS total FROM logbook_entries WHERE ' . logbook_untold_sql() . ' AND occurred_at >= :from', [':from' => $homeUntoldFrom . ' 00:00:00']);
     $homePlans = $homeOne("SELECT COUNT(*) AS total FROM weekly_plans WHERE status = 'submitted'");
     $homeExpenses = $homeOne("SELECT COUNT(*) AS total, COALESCE(SUM(amount), 0) AS amount FROM expenses WHERE status = 'submitted'");
     $homeInbox = $homeOne('SELECT COUNT(*) AS total FROM notifications WHERE user_id = :uid AND read_at IS NULL', [':uid' => (int)$user['id']]);
@@ -132,6 +135,7 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         WHERE c.is_done = 0 AND t.deleted_at IS NULL AND t.due_date >= :day
         ORDER BY t.due_date, t.id LIMIT 3", [':day' => $homeDate]);
     $homeQueues = [
+        ['icon' => 'alert', 'tone' => 'warn', 'count' => $homeUntold['total'] ?? null, 'title' => 'Incidents, parent not told', 'meta' => 'Last ' . LOGBOOK_UNTOLD_DAYS . ' days', 'href' => '/logbook/index.php?parent=untold&from=' . $homeUntoldFrom, 'action' => 'Open'],
         ['icon' => 'calendar', 'tone' => 'info', 'count' => $homeLeave['total'] ?? null, 'title' => 'Leave requests', 'meta' => 'Pending your decision', 'href' => '/staff/leave.php', 'action' => 'Review'],
         ['icon' => 'book', 'tone' => 'ok', 'count' => $homePlans['total'] ?? null, 'title' => 'Weekly plans', 'meta' => 'Submitted for review', 'href' => '/plans/index.php', 'action' => 'Review'],
         ['icon' => 'chat', 'tone' => 'info', 'count' => $homeFollowups['total'] ?? null, 'title' => 'Admissions follow-ups', 'meta' => 'Due now or earlier', 'href' => '/crm/today.php', 'action' => 'Open'],
