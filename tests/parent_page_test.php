@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/parent_page.php';
+require_once __DIR__ . '/../includes/parent_notices.php';
 require_once __DIR__ . '/../includes/api_today.php';
 
 $cfg = app_config()['db'];
@@ -123,6 +124,30 @@ try {
     check($stop() === 'absent' && $off() === 3, 'the cab skips the child on every day away');
     child_leave_cancel($leave, $a);
     check($stop() === 'pending' && $off() === 0, 'cancelling puts the child back on the cab');
+
+    // ---- Notices ----
+    $pdo->exec('DELETE FROM parent_notices');
+    $write = static fn(array $in, int $id = 0): int => parent_notice_save($in + ['title' => 'Picnic', 'body' => 'Bring a hat.'], (int)$admin['id'], $id);
+    refused(static fn() => $write(['body' => " \n "]), 'Write the notice', 'an empty notice is refused');
+    refused(static fn() => $write(['grade' => 'No such class']), 'class', 'a notice needs a real class');
+    $n = $write([]);
+    check($write([]) === $n, 'a double tap posts once');
+    $write(['title' => 'Other class', 'grade' => $other]);
+    $lid = (int)$link['id'];
+    $shown = parent_notices_for($grade, $lid);
+    check(array_column($shown, 'title') === ['Picnic'] && !$shown[0]['seen'], 'a family sees its own class and the whole school');
+    $families = parent_page_families();
+    $before = parent_notice_reach(parent_notice_get($n), $families);
+    parent_notices_mark_seen($shown, $lid);
+    parent_notices_mark_seen($shown, $lid);
+    $after = parent_notice_reach(parent_notice_get($n), $families);
+    check(count($before['seen']) === 0 && count($after['seen']) === 1 && count($after['waiting']) === count($before['waiting']) - 1, 'opening the page counts as seen, once');
+    $write(['title' => 'Picnic moved'], $n);
+    check(parent_notices_for($grade, $lid)[0]['title'] === 'Picnic moved', 'a correction reaches the page');
+    $pdo->prepare('UPDATE parent_notices SET created_at = NOW() - INTERVAL 91 DAY WHERE id = ?')->execute([$n]);
+    check(parent_notices_for($grade, $lid) === [], 'old notices leave the page');
+    check(parent_notice_html("<b>Hi</b>\nSee https://a.in/x?p=1&q=2.") === '&lt;b&gt;Hi&lt;/b&gt;<br>' . "\n" . 'See <a href="https://a.in/x?p=1&amp;q=2" target="_blank" rel="noopener noreferrer">https://a.in/x?p=1&amp;q=2</a>.', 'notice text is escaped and links work');
+    check(!str_contains(parent_notice_text(parent_notice_get($n)), 'parent.php'), 'the group message never carries a private link');
 
     // ---- What a parent reads ----
     $child = ['first_name' => 'Asha', 'grade' => $grade];

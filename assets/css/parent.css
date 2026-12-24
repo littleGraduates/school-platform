@@ -73,3 +73,9 @@ a { color:var(--pink-dark); }
 .pp-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 @media (max-width:350px) { .pp-two { grid-template-columns:1fr; } .pp-month td > span { width:34px; height:34px; } }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+.pp-notice { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+h2 + .pp-notice { border-top:0; }
+.pp-notice h3 { margin:0; font-size:16px; } .pp-notice small { color:var(--muted); font-size:13px; } .pp-notice div { margin-top:4px; font-size:15px; }
+.pp-tag-new { background:var(--pink); color:#fff; vertical-align:2px; }
+.pp-more { min-height:44px; display:flex; align-items:center; font-weight:700; color:var(--pink-dark); cursor:pointer; border-top:1px solid var(--line); list-style:none; } .pp-more::-webkit-details-marker { display:none; }
+.pp-card + .pp-whatsapp { margin-top:12px; }

@@ -44,10 +44,24 @@ function parent_page_open(string $token): array
         WHERE l.token = :t AND l.revoked_at IS NULL AND ' . PARENT_PAGE_CHILD_OK . ' ORDER BY s.dob, s.id');
     $stmt->execute([':t' => $token]);
     $children = $stmt->fetchAll();
-    if ($children) {
+    if ($children && parent_page_is_parent()) {
         db()->prepare('UPDATE parent_page_links SET last_opened_at = NOW() WHERE id = :id')->execute([':id' => (int)$children[0]['link_id']]);
     }
     return $children;
+}
+
+/**
+ * Was the page opened by the family? Staff trying a link and the previews that
+ * chat apps fetch must not make it look as if a parent has seen it.
+ */
+function parent_page_is_parent(): bool
+{
+    static $parent = null;
+    if ($parent !== null) return $parent;
+    if (preg_match('/whatsapp|facebookexternalhit|telegrambot|bot\b|crawler|spider|preview/i', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) return $parent = false;
+    // Only a browser that already has a staff cookie is asked who it is.
+    $staffCookie = isset($_COOKIE[app_config()['app']['session_name']]) || isset($_COOKIE[REMEMBER_COOKIE]);
+    return $parent = !($staffCookie && current_user());
 }
 
 /** Working links by child: [student id => link row with `children` ids]. */

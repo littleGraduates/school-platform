@@ -110,6 +110,10 @@ add('child_leave_requests', ['student_id' => $children[6], 'link_id' => $page, '
 add('app_settings', ['setting_key' => 'parent_page_whatsapp', 'setting_value' => '9000000000']);
 add('app_settings', ['setting_key' => 'parent_page_fees', 'setting_value' => '1']);
 
+$notice = add('parent_notices', ['title' => "Sports day & kids' picnic", 'body' => "Come in <white>.\nDetails: https://example.com/day?a=1&b=2.", 'created_by_user_id' => $ids[0]]);
+add('parent_notices', ['title' => 'LKG only', 'body' => 'Bring a leaf.', 'grade' => 'LKG']);
+add('parent_notice_seen', ['notice_id' => $notice, 'link_id' => $page]);
+
 // ---- Office. ----------------------------------------------------------------
 $stages = $pdo->query('SELECT code FROM crm_stages ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
 for ($i = 0; $i < 2 * count($stages); $i++) {

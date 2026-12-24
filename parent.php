@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/parent_page.php';
+require_once __DIR__ . '/includes/parent_notices.php';
 
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: no-referrer');
@@ -78,6 +79,9 @@ if ($child) {
     $coming = school_calendar_between($today, date('Y-m-d', strtotime($today . ' +90 days')), $grade, true);
     $cab = parent_page_cab($sid);
     $report = parent_page_report($sid);
+    // Marked as seen now, but still shown as new this once.
+    $notices = parent_notices_for($grade, (int)$child['link_id']);
+    if (parent_page_is_parent()) parent_notices_mark_seen($notices, (int)$child['link_id']);
     $fees = parent_page_fees($sid, $today);
     $whatsapp = transport_wa_link(parent_page_whatsapp(), 'Hello, this is about ' . trim($name . ' ' . $child['last_name']) . ' (' . $grade . '). ');
 
@@ -129,6 +133,22 @@ if ($child) {
     <p class="pp-class"><?= e(trim($grade . ' ' . (string)$child['section'])) ?></p>
     <p class="pp-today pp-tone-<?= e($tone) ?>"><?= e($sentence) ?></p>
 </section>
+
+<?php if ($notices): ?>
+<section class="pp-card" id="notices">
+    <h2>From the school</h2>
+    <?php $showNotice = static function (array $n): void { ?>
+    <article class="pp-notice"><h3><?= e($n['title']) ?><?php if (!$n['seen']): ?> <em class="pp-tag pp-tag-new">New</em><?php endif; ?></h3><small><?= e(date('D j M', strtotime($n['created_at']))) ?></small><div><?= parent_notice_html((string)$n['body']) ?></div></article>
+    <?php };
+    // Everything new is open. Otherwise the latest one is, and the rest fold away.
+    $fresh = max(1, count(array_filter($notices, static fn(array $n): bool => !$n['seen'])));
+    usort($notices, static fn(array $a, array $b): int => $a['seen'] <=> $b['seen']);
+    foreach (array_slice($notices, 0, $fresh) as $n) $showNotice($n);
+    if ($older = array_slice($notices, $fresh)): ?>
+    <details><summary class="pp-more">Older notices (<?= count($older) ?>)</summary><?php foreach ($older as $n) $showNotice($n); ?></details>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if ($whatsapp !== ''): ?>
 <a class="pp-button pp-whatsapp" href="<?= e($whatsapp) ?>" target="_blank" rel="noopener noreferrer">Message the school on WhatsApp</a>

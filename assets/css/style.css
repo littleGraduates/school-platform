@@ -3678,3 +3678,5 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .family-form select { max-width:340px; }
 .student-profile-detail-body .family-form { margin:14px 0; }
 @media(max-width:560px) { .calendar-form { grid-template-columns:minmax(0,1fr); } }
+.calendar-form textarea { width:100%; }
+.notice-full h2 { overflow-wrap:anywhere; } .notice-body { margin:14px 0 18px; font-size:15px; line-height:1.55; overflow-wrap:anywhere; }
