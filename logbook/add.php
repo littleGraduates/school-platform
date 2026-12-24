@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/logbook.php';
+require_once __DIR__ . '/../includes/notify.php';
 
 $user = require_module('logbook');
 $pdo  = db();
@@ -79,6 +80,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ':pn' => $parentNotified, ':na' => $notifiedAt,
         ':ph' => $photoPath, ':by' => $user['id'],
     ]);
+
+    if ($type === 'incident') {
+        $entryId = (int)$pdo->lastInsertId();
+        $who = '';
+        if ($studentId) {
+            $child = $pdo->prepare('SELECT first_name, last_name FROM students WHERE id = :id');
+            $child->execute([':id' => $studentId]);
+            $who = trim(implode(' ', array_map('strval', $child->fetch() ?: [])));
+        }
+        $parent = $who === '' ? '' : ($parentNotified ? 'The parent has been told.' : 'The parent has not been told yet.');
+        $what   = mb_strimwidth((string)($meta['what_happened'] ?? $title ?? $details ?? ''), 0, 160, '…');
+        notify_admins('students', 'incident_logged', 'Incident' . ($who !== '' ? ': ' . $who : ' reported'),
+            trim($parent . ' ' . $what), '/logbook/view.php?id=' . $entryId, false);
+        flash_set('ok', 'Incident logged. The office has been alerted.'
+            . ($who !== '' && !$parentNotified ? ' Open the entry and press “Parent told” once the parent knows.' : ''));
+        redirect('/logbook/index.php?type=incident');
+    }
 
     flash_set('ok', logbook_type_label($type) . ' entry logged.');
     redirect('/logbook/index.php?type=' . $type);

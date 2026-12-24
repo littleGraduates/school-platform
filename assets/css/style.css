@@ -573,6 +573,13 @@ details.att-notes[open] > summary { display: none; }
 .rating-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .rating-pick:hover { border-color: var(--ring, var(--ink-soft)); }
 .rating-pick.is-on { background: var(--ring, var(--ink-soft)); color: #fff; border-color: var(--ring, var(--ink-soft)); }
+/* Beside the text, the last rating ends up off the side of a small phone. */
+@media (max-width: 480px) {
+    .rating-table td { display: block; }
+    .rating-table .ind-text { padding: .7rem .25rem .2rem; }
+    .rating-table .ind-rating { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .7rem; white-space: normal; text-align: left; }
+    .rating-table .rating-pick { margin-left: 0; flex: none; }
+}
 .cat-comment {
     display: flex; flex-direction: column; gap: .35rem; margin-top: .8rem;
 }
@@ -1630,6 +1637,10 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
 .dc-table td { vertical-align: middle; }
 .dc-name { font-weight: 500; min-width: 9rem; }
 .dc-cell { white-space: nowrap; min-width: 7.5rem; }
+.dc-allergy { margin-top: .3rem; color: var(--danger); font-size: .85rem; overflow-wrap: anywhere; }
+.dc-pickup { margin-bottom: .35rem; font-size: .85rem; white-space: normal; }
+.dc-pickup a { white-space: nowrap; }
+.log-told { display: inline-block; margin: .4rem 0 0 .5rem; }
 .dc-act { display: inline-block; margin: 0; }
 .dc-btn { min-width: 6.2rem; min-height: var(--tap); }        /* comfortable tap target */
 .dc-time { display: inline-block; min-width: 3.2rem; font-weight: 700;
@@ -1642,6 +1653,16 @@ table.admin-table tbody tr:hover { background: var(--bg-soft); }
 .dc-table tr.dc-present td { background: #f2fbf3; }
 .dc-table tr.dc-present .dc-name { box-shadow: inset 3px 0 0 #45a049; }
 .dc-table tr.dc-left td { background: #f7f7f8; color: #6b6b6b; }
+/* On a phone each person is a card, so Check out and the pickup person stay in view. */
+@media (max-width: 640px) {
+    .dc-table, .dc-table tbody { display: block; }
+    .dc-table thead { display: none; }
+    .dc-table tr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border-bottom: 1px solid var(--line-soft); }
+    .dc-table td { min-width: 0; border-bottom: 0; }
+    .dc-table .dc-name, .dc-table .dc-comment { grid-column: 1 / -1; }
+    .dc-table .dc-cell::before { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .78rem; content: 'In'; }
+    .dc-table .dc-cell + .dc-cell::before { content: 'Out'; }
+}
 .dc-datepick { display: flex; gap: .4rem; align-items: center; margin: 0; }
 /* Parent surveys — the shareable link, the responses grid
    (built to read like a spreadsheet) and the tallies.
@@ -2259,6 +2280,12 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 .attendance-savebar { position:sticky; bottom:0; padding:16px 0; margin-top:12px; z-index:10; background:linear-gradient(to top,var(--bg) 82%,transparent); }
 .attendance-savebar .btn { width:100%; min-height:54px; border-radius:16px; gap:5px; flex-wrap:wrap; }
 .attendance-savebar span { font-size:13px; font-weight:600; }
+.attendance-confirm { width:min(420px,calc(100% - 32px)); padding:22px; border:1px solid var(--line); border-radius:20px; background:var(--bg-card); color:var(--ink); box-shadow:var(--shadow-pop); }
+.attendance-confirm::backdrop { background:rgba(26,26,31,.38); }
+.attendance-confirm h2 { margin:0 0 8px; font-size:20px; }
+.attendance-confirm p { margin:0 0 12px; overflow-wrap:anywhere; }
+.attendance-confirm-actions { display:grid; gap:10px; margin-top:16px; }
+.attendance-confirm-actions .btn { min-height:48px; }
 .observation-child-context { margin:0 0 18px; }
 .observation-step-label { display:block; color:var(--muted); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:8px; }
 .observation-child-context > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
@@ -3654,6 +3681,7 @@ tr.timesheet-leave-pending { background: #f7f5f2; }
 /* School calendar, children on leave and parent pages */
 .school-day-note { background:var(--info-50); color:var(--info-ink); border-radius:var(--radius-sm); padding:12px 14px; margin:0 0 14px; font-size:14px; }
 .school-day-note.is-holiday { background:var(--ok-50); color:var(--ok-ink); }
+.school-day-note.is-allergy { background:var(--danger-50); color:var(--danger); overflow-wrap:anywhere; }
 .school-day-note ul { margin:4px 0 0; padding-left:18px; }
 .today-dates ul { list-style:none; margin:0; padding:0; }
 .today-dates li { padding:8px 0; border-top:1px solid var(--line-soft); }

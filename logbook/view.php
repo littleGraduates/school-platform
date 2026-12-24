@@ -26,6 +26,17 @@ $def  = logbook_type($e['log_type']);
 $meta = logbook_meta($e['meta_json']);
 $studentName = trim(($e['first_name'] ?? '') . ' ' . ($e['last_name'] ?? ''));
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    if (($_POST['op'] ?? '') === 'parent_told' && ($def['notify'] ?? false)) {
+        // Only the first press counts, so the time stays the time the parent heard.
+        db()->prepare('UPDATE logbook_entries SET parent_notified = 1, notified_at = :now WHERE id = :id AND parent_notified = 0')
+            ->execute([':now' => date('Y-m-d H:i:s'), ':id' => $id]);
+        flash_set('ok', 'Saved that the parent has been told.');
+    }
+    redirect('/logbook/view.php?id=' . $id);
+}
+
 $pageTitle = logbook_type_label($e['log_type']) . ' — Logbook';
 require __DIR__ . '/../includes/header.php';
 ?>
@@ -62,6 +73,11 @@ require __DIR__ . '/../includes/header.php';
                     <?php if ($e['notified_at']): ?> · <?= e(date('j M · H:i', strtotime($e['notified_at']))) ?><?php endif; ?>
                 <?php else: ?>
                     <span class="pill pill-warn">Not yet</span>
+                    <form method="post" class="log-told">
+                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="op" value="parent_told">
+                        <button class="btn btn-primary" type="submit">Parent told</button>
+                    </form>
                 <?php endif; ?>
             </dd>
         <?php endif; ?>

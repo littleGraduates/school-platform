@@ -69,13 +69,15 @@ $grades = ['Playgroup', 'Nursery', 'LKG', 'UKG'];
 $year = academic_years_in_use()[0] ?? current_academic_year(); // The list opens on this one.
 $children = [];
 for ($i = 0; $i < 16; $i++) {
-    $grade = $grades[$i % 4];
+    $grade = $i === 12 ? 'Daycare' : $grades[$i % 4];
     $children[] = $child = add('students', [
         'admission_number' => 'SW' . (100 + $i), 'first_name' => "Child $i", 'last_name' => "O'Test & Co",
         'dob' => (2021 + $i % 3) . '-05-1' . $i % 9, 'joining_date' => $day('-120 day'), 'grade' => $grade, 'academic_year' => $year,
         'teacher_id' => $grade === 'LKG' ? $people['teacher'] : $people['admin'],
         'enrollment_status' => ['intake_pending', 'withdrawn'][$i - 14] ?? 'enrolled', 'is_active' => $i === 15 ? 0 : 1,
         'transport' => $i % 3 ? 'own' : 'cab',
+        'allergies' => [2 => "Peanuts & egg, says 'mum'", 6 => 'None', 12 => 'Milk'][$i] ?? null,
+        'pickup_person' => $i === 12 ? "Grandma O'Test" : null, 'pickup_phone' => $i === 12 ? '+91 90000 00999' : null,
     ]);
     add('student_parents', ['student_id' => $child, 'relation' => 'mother', 'name' => "Parent $i", 'phone' => sprintf('90000001%02d', $i), 'is_primary' => 1]);
     foreach ($schoolDays(25) as $n => $d) {

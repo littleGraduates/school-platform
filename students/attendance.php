@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/child_care.php';
 require_once __DIR__ . '/../includes/child_leave.php';
 
 $user = require_login();
@@ -59,10 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 notes             = VALUES(notes),
                 marked_by_user_id = VALUES(marked_by_user_id)
         ");
+        $unmarked = 0;
         foreach ($rows as $sid => $r) {
             $sid = (int)$sid;
             if ($sid <= 0) continue;
-            $status = $r['status'] ?? 'present';
+            $status = $r['status'] ?? '';
+            // Nobody said where this child is, so nothing is recorded.
+            if ($status === '') { $unmarked++; continue; }
             if (!in_array($status, $VALID_STATUSES, true)) continue;
             $notes  = trim($r['notes'] ?? '');
             if ($notes === '') $notes = null;
@@ -73,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $pdo->commit();
         flash_set('ok', 'Attendance saved for ' . htmlspecialchars($date) . '.');
+        if ($unmarked) flash_set('error', $unmarked . ' ' . ($unmarked === 1 ? 'child is' : 'children are') . ' still to mark.');
     } catch (Throwable $e) {
         $pdo->rollBack();
         flash_set('error', 'Save failed: ' . $e->getMessage());
@@ -128,6 +133,8 @@ $stmt = db()->prepare("
 $params[':d'] = $date;
 $stmt->execute($params);
 $students = attendance_with_defaults($stmt->fetchAll(), $date);
+$careNotes = child_care_notes(array_column($students, 'id'));
+$allergies = array_filter($students, static fn(array $child): bool => ($careNotes[(int)$child['id']]['allergies'] ?? '') !== '');
 $holidayNames = array_values(array_unique(array_filter(array_column($students, 'holiday'), 'is_string')));
 $awayChildren = array_filter($students, static fn(array $child): bool => $child['leave_reason'] !== null && $child['holiday'] === null);
 // Offered, but not saved until the teacher presses Save.
@@ -184,12 +191,17 @@ require __DIR__ . '/../includes/header.php';
             <ul><?php foreach ($awayChildren as $child): ?><li><?= e(trim($child['first_name'] . ' ' . $child['last_name'])) ?><?= $child['leave_reason'] !== '' ? ': ' . e($child['leave_reason']) : '' ?><?= $child['status'] && $child['status'] !== 'excused' ? ' (saved as ' . e($child['status']) . ')' : '' ?></li><?php endforeach; ?></ul>
         </div>
         <?php endif; ?>
+        <?php if ($allergies): ?>
+        <div class="school-day-note is-allergy"><strong><?= count($allergies) === 1 ? '1 child has an allergy' : count($allergies) . ' children have allergies' ?></strong>
+            <ul><?php foreach ($allergies as $child): ?><li><?= e(trim($child['first_name'] . ' ' . $child['last_name'])) ?>: <?= e($careNotes[(int)$child['id']]['allergies']) ?></li><?php endforeach; ?></ul>
+        </div>
+        <?php endif; ?>
         <div class="attendance-summary" aria-label="Attendance counts" aria-live="polite">
             <?php foreach (['present' => 'Present', 'absent' => 'Absent', 'late' => 'Late', 'unmarked' => 'To mark'] as $statusKey => $label): ?><div class="attendance-count attendance-state-<?= e($statusKey) ?>"><strong data-att-count="<?= e($statusKey) ?>"><?= $counts[$statusKey] ?></strong><span><?= e($label) ?></span></div><?php endforeach; ?>
         </div>
         <p class="attendance-other-counts"><span data-att-count="excused"><?= $counts['excused'] ?></span> excused · <span data-att-count="holiday"><?= $counts['holiday'] ?></span> holiday</p>
         <div class="attendance-bulk" hidden><button class="btn" type="button" data-att-remaining="present">Everyone else is present</button><button class="btn" type="button" data-att-all="holiday">Holiday</button></div>
-        <p class="attendance-save-help" id="attendance-save-help">Marks are saved together. Children left unmarked will be saved as Present.<?= $offeredCount ? ' ' . $offeredCount . ' filled in for you ' . ($offeredCount === 1 ? 'is' : 'are') . ' not saved until you press Save.' : '' ?></p>
+        <p class="attendance-save-help" id="attendance-save-help">Marks are saved together. You are asked about any child still to mark.<?= $offeredCount ? ' ' . $offeredCount . ' filled in for you ' . ($offeredCount === 1 ? 'is' : 'are') . ' not saved until you press Save.' : '' ?></p>
         <ul class="attendance-tiles">
             <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $savedStatus = $child['status'] ?: ($child['default_status'] !== 'present' ? $child['default_status'] : 'unmarked'); ?>
             <li class="attendance-tile attendance-state-<?= e($savedStatus) ?>" data-child-id="<?= $sid ?>" data-child-name="<?= e($full) ?>" data-status="<?= e($savedStatus) ?>" style="--card:<?= e(user_color($sid)) ?>">
@@ -201,17 +213,23 @@ require __DIR__ . '/../includes/header.php';
         <details class="attendance-notes" id="attendance-notes" open>
             <summary>Individual status and notes <span><?= $noteCount ?> <?= $noteCount === 1 ? 'note' : 'notes' ?></span></summary>
             <div class="attendance-note-list">
-                <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $pickedStatus = $child['status'] ?: $child['default_status']; $note = $child['status'] ? (string)$child['notes'] : $child['default_note']; ?>
+                <?php foreach ($students as $child): $sid = (int)$child['id']; $full = trim($child['first_name'] . ' ' . $child['last_name']); $pickedStatus = $child['status'] ?: ($child['default_status'] !== 'present' ? $child['default_status'] : ''); $note = $child['status'] ? (string)$child['notes'] : $child['default_note']; ?>
                 <div class="attendance-note-row">
                     <div><a href="/students/view.php?id=<?= $sid ?>"><?= e($full) ?></a><small><?= e($child['grade']) ?><?= !empty($child['teacher_name']) ? ' · ' . e($child['teacher_name']) : '' ?><?php if (!empty($child['marked_at'])): ?> · last saved <?= e(substr((string)$child['marked_at'], 0, 16)) ?><?php endif; ?></small></div>
-                    <label for="attendance-status-<?= $sid ?>">Status<select id="attendance-status-<?= $sid ?>" name="mark[<?= $sid ?>][status]" data-att-select="<?= $sid ?>"><?php foreach ($VALID_STATUSES as $st): ?><option value="<?= e($st) ?>"<?= $pickedStatus === $st ? ' selected' : '' ?>><?= e(ucfirst($st)) ?></option><?php endforeach; ?></select></label>
+                    <label for="attendance-status-<?= $sid ?>">Status<select id="attendance-status-<?= $sid ?>" name="mark[<?= $sid ?>][status]" data-att-select="<?= $sid ?>"><?php if ($pickedStatus === ''): ?><option value="" selected>To mark</option><?php endif; ?><?php foreach ($VALID_STATUSES as $st): ?><option value="<?= e($st) ?>"<?= $pickedStatus === $st ? ' selected' : '' ?>><?= e(ucfirst($st)) ?></option><?php endforeach; ?></select></label>
                     <label for="attendance-note-<?= $sid ?>">Note (optional)<input id="attendance-note-<?= $sid ?>" type="text" name="mark[<?= $sid ?>][notes]" maxlength="255" placeholder="Note for <?= e($child['first_name']) ?>" value="<?= e($note) ?>"></label>
                 </div>
                 <?php endforeach; ?>
             </div>
         </details>
-        <div class="attendance-savebar"><button class="btn btn-primary" type="submit" aria-describedby="attendance-save-help">Save attendance <span data-att-save-count><?= $counts['unmarked'] ? '· ' . $counts['unmarked'] . ' default to Present' : '' ?></span></button></div>
+        <div class="attendance-savebar"><button class="btn btn-primary" type="submit" aria-describedby="attendance-save-help">Save attendance <span data-att-save-count><?= $counts['unmarked'] ? '· ' . $counts['unmarked'] . ' to mark' : '' ?></span></button></div>
     </form>
+    <dialog class="attendance-confirm" id="attendance-confirm" aria-labelledby="attendance-confirm-title">
+        <h2 id="attendance-confirm-title"></h2>
+        <p data-att-confirm-names></p>
+        <p>Are they in school today?</p>
+        <div class="attendance-confirm-actions"><button class="btn btn-primary" type="button" data-att-confirm-back>Go back and mark</button><button class="btn" type="button" data-att-confirm-present>Yes, save as Present</button></div>
+    </dialog>
     <?php endif; ?>
 </div>
 <script>
@@ -228,11 +246,11 @@ require __DIR__ . '/../includes/header.php';
         const counts = {present:0, absent:0, late:0, excused:0, holiday:0, unmarked:0};
         tiles.forEach(tile => counts[tile.dataset.status]++);
         Object.entries(counts).forEach(([key, value]) => { form.querySelector('[data-att-count="' + key + '"]').textContent = value; });
-        form.querySelector('[data-att-save-count]').textContent = counts.unmarked ? '· ' + counts.unmarked + ' default to Present' : '';
+        form.querySelector('[data-att-save-count]').textContent = counts.unmarked ? '· ' + counts.unmarked + ' to mark' : '';
     }
     function setStatus(tile, status) {
         const field = document.getElementById('attendance-status-' + tile.dataset.childId);
-        field.value = status;
+        field.value = status === 'unmarked' ? '' : status;
         tile.classList.remove('attendance-state-' + tile.dataset.status);
         tile.dataset.status = status;
         tile.classList.add('attendance-state-' + status);
@@ -245,11 +263,32 @@ require __DIR__ . '/../includes/header.php';
         button.hidden = false;
         tile.querySelector('.attendance-static').hidden = true;
         button.addEventListener('click', () => setStatus(tile, states[(states.indexOf(tile.dataset.status) + 1) % states.length]));
-        document.getElementById('attendance-status-' + tile.dataset.childId).addEventListener('change', event => setStatus(tile, event.target.value));
+        document.getElementById('attendance-status-' + tile.dataset.childId).addEventListener('change', event => setStatus(tile, event.target.value || 'unmarked'));
     });
     form.querySelector('.attendance-bulk').hidden = false;
     form.querySelector('[data-att-remaining]').addEventListener('click', () => tiles.filter(tile => tile.dataset.status === 'unmarked').forEach(tile => setStatus(tile, 'present')));
     form.querySelector('[data-att-all]').addEventListener('click', () => tiles.forEach(tile => setStatus(tile, 'holiday')));
+    // Nobody is recorded as in school until someone says so.
+    const confirmBox = document.getElementById('attendance-confirm');
+    const toMark = () => tiles.filter(tile => tile.dataset.status === 'unmarked');
+    form.addEventListener('submit', event => {
+        const waiting = toMark();
+        if (!waiting.length || typeof confirmBox.showModal !== 'function') return;
+        event.preventDefault();
+        document.getElementById('attendance-confirm-title').textContent = waiting.length === 1 ? '1 child is not marked' : waiting.length + ' children are not marked';
+        confirmBox.querySelector('[data-att-confirm-names]').textContent = waiting.map(tile => tile.dataset.childName).join(', ');
+        confirmBox.showModal();
+    });
+    confirmBox.querySelector('[data-att-confirm-back]').addEventListener('click', () => {
+        confirmBox.close();
+        toMark()[0].scrollIntoView({block: 'center'});
+        toMark()[0].querySelector('[data-att-cycle]').focus({preventScroll: true});
+    });
+    confirmBox.querySelector('[data-att-confirm-present]').addEventListener('click', () => {
+        toMark().forEach(tile => setStatus(tile, 'present'));
+        confirmBox.close();
+        form.requestSubmit();
+    });
     document.getElementById('attendance-notes').open = false;
     document.querySelector('.attendance-tap-hint').textContent = 'Tap a child to change';
 })();
