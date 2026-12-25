@@ -20,12 +20,16 @@ function logbook_uploads_dir(): string
     return $dir;
 }
 
-$type = $_GET['type'] ?? ($_POST['log_type'] ?? '');
-if (!array_key_exists($type, logbook_types())) $type = '';
+$posting = $_SERVER['REQUEST_METHOD'] === 'POST';
+if ($posting) csrf_check();
+$type = $posting ? ($_POST['log_type'] ?? '') : ($_GET['type'] ?? '');
+if (!is_string($type) || !array_key_exists($type, logbook_types())) $type = '';
+if ($type === 'maintenance') {
+    if ($posting) flash_set('error', 'This entry was not saved. Submit your report in Maintenance.');
+    redirect(logbook_add_url($type));
+}
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrf_check();
-    $type = $_POST['log_type'] ?? '';
+if ($posting) {
     $def  = logbook_type($type);
     if (!$def) {
         flash_set('error', 'Unknown log type.');
@@ -38,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $studentId = (int)($_POST['student_id'] ?? 0) ?: null;
     if ($def['student'] === 'required' && !$studentId) {
         flash_set('error', 'This log type needs a student selected.');
-        redirect('/logbook/add.php?type=' . $type);
+        redirect(logbook_add_url($type));
     }
 
     // Collect type-specific fields into meta.
@@ -121,7 +125,7 @@ require __DIR__ . '/../includes/header.php';
         <h3>Choose a log type</h3>
         <div class="log-type-chips">
             <?php foreach (logbook_types() as $code => $t): ?>
-                <a class="log-chip" href="/logbook/add.php?type=<?= e($code) ?>">
+                <a class="log-chip" href="<?= e(logbook_add_url($code)) ?>">
                     <span class="log-chip-icon"><?= $t['icon'] ?></span>
                     <span><?= e($t['label']) ?></span>
                 </a>

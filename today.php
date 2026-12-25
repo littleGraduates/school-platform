@@ -124,6 +124,18 @@ $homeIcon = static function (string $name): string {
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? $paths['task']) . '</svg>';
 };
 $needs = [];
+try {
+    $assigned = db()->prepare("SELECT COUNT(*) AS total, SUM(priority = 'urgent') AS urgent, SUM(due_on < :today) AS overdue
+        FROM maintenance_reports WHERE assignee_id = :uid AND status NOT IN ('closed', 'review')");
+    $assigned->execute([':today' => $today, ':uid' => $uid]);
+    $maintenanceWork = $assigned->fetch();
+    if (!empty($maintenanceWork['total'])) {
+        $needs[] = ['href' => '/maintenance/index.php?view=mine', 'icon' => 'task',
+            'tone' => $maintenanceWork['urgent'] || $maintenanceWork['overdue'] ? 'amber' : 'blue',
+            'title' => 'Maintenance assigned to you (' . (int)$maintenanceWork['total'] . ')',
+            'detail' => (int)$maintenanceWork['urgent'] . ' urgent · ' . (int)$maintenanceWork['overdue'] . ' overdue'];
+    }
+} catch (Throwable $e) { log_caught($e); /* Maintenance may be awaiting migration. */ }
 if ($awayToday) $needs[] = ['href' => '/students/attendance.php?scope=own', 'icon' => 'calendar', 'tone' => 'blue',
     'title' => count($awayToday) === 1 ? $awayToday[0]['first_name'] . ' is away today' : count($awayToday) . ' children are away today',
     'detail' => implode(', ', array_map(static fn(array $s): string => $s['first_name'] . ($s['leave_reason'] !== '' ? ' (' . $s['leave_reason'] . ')' : ''), $awayToday))];
@@ -160,6 +172,11 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </div>
     <?php endif; ?>
+
+    <nav class="actionbar" aria-label="Maintenance">
+        <a class="btn" href="/maintenance/index.php?new=1"><?= $navIcon('wrench') ?> Report a problem</a>
+        <a class="today-text-link" href="/maintenance/index.php">Track reports <?= $navIcon('arrow') ?></a>
+    </nav>
 
     <?php if ($holidayName !== null): ?><p class="school-day-note is-holiday">Today is a school holiday: <strong><?= e($holidayName) ?></strong></p><?php endif; ?>
 

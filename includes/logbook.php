@@ -112,6 +112,13 @@ function logbook_types(): array
     ];
 }
 
+/** Maintenance remains a readable log type. New reports belong in the shared desk. */
+function logbook_add_url(string $code): string
+{
+    if ($code === 'maintenance') return '/maintenance/index.php?new=1';
+    return '/logbook/add.php' . ($code === '' ? '' : '?type=' . rawurlencode($code));
+}
+
 function logbook_type(string $code): ?array
 {
     return logbook_types()[$code] ?? null;
