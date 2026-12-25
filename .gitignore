@@ -25,6 +25,7 @@ uploads/receipts/*
 !uploads/receipts/.gitkeep
 
 uploads/logbook/*
+uploads/maintenance/*
 !uploads/logbook/.gitkeep
 
 uploads/student_photos/*

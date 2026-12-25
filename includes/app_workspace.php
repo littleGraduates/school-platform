@@ -10,7 +10,7 @@ function app_workspace_path(string $path): ?string
     $page = $parts['path'] ?? '';
     if (!preg_match('~^/(?:[a-z_][a-z0-9_]*/)*[a-z_][a-z0-9_]*\.php$~D', $page)) return null;
     $dirs = ['transport', 'students', 'assessment', 'tasks', 'staff', 'crm', 'fees',
-        'expenses', 'logbook', 'inventory', 'materials', 'plans', 'daycare',
+        'expenses', 'logbook', 'maintenance', 'inventory', 'materials', 'plans', 'daycare',
         'recruitment', 'duties', 'files', 'surveys', 'feedback', 'wacrm', 'n8n', 'postiz'];
     $root = ['index.php', 'today.php', 'admin.php', 'role_tools.php', 'mcp_admin.php', 'grades.php', 'notifications.php',
         'notification_preferences.php', 'money.php', 'receipt.php', 'fees_calculator.php'];

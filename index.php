@@ -121,6 +121,9 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         FROM users u LEFT JOIN staff_attendance a ON a.user_id = u.id AND a.att_date = :day
         WHERE u.active = 1 AND (u.role IN ('admin','teacher','non_teaching') OR FIND_IN_SET('staff', u.modules) > 0)", [':day' => $homeDate]);
     $homeLeave = $homeOne("SELECT COUNT(*) AS total FROM staff_leave_requests WHERE status = 'pending'");
+    $homeMaintenance = $homeOne("SELECT COUNT(*) AS total, SUM(priority = 'urgent') AS urgent,
+        SUM(due_on < :today) AS overdue, SUM(status = 'review') AS awaiting_review
+        FROM maintenance_reports WHERE status <> 'closed'", [':today' => $homeDate]);
     require_once __DIR__ . '/includes/logbook.php';
     $homeUntoldFrom = date('Y-m-d', strtotime('-' . LOGBOOK_UNTOLD_DAYS . ' days'));
     $homeUntold = $homeOne('SELECT COUNT(*) AS total FROM logbook_entries WHERE ' . logbook_untold_sql() . ' AND occurred_at >= :from', [':from' => $homeUntoldFrom . ' 00:00:00']);
@@ -142,6 +145,14 @@ if ($user['role'] === 'admin' && !$showAllApps) {
         ['icon' => 'money', 'tone' => 'warn', 'count' => $homeDues['children'] ?? null, 'title' => 'Children with overdue fees', 'meta' => $homeDues === null ? 'Summary unavailable' : $homeMoney($homeDues['amount']) . ' outstanding past its due date', 'href' => '/money.php', 'action' => 'View'],
         ['icon' => 'list', 'tone' => 'warn', 'count' => $homeExpenses['total'] ?? null, 'title' => 'Expense claims', 'meta' => $homeExpenses === null ? 'Summary unavailable' : $homeMoney($homeExpenses['amount']) . ' submitted for review', 'href' => '/expenses/index.php?status=submitted', 'action' => 'Review'],
     ];
+    if (!empty($homeMaintenance['total'])) {
+        $homeQueues[] = [
+            'icon' => 'wrench', 'tone' => $homeMaintenance['urgent'] || $homeMaintenance['overdue'] ? 'warn' : 'info',
+            'count' => $homeMaintenance['total'], 'title' => 'Open maintenance reports',
+            'meta' => (int)$homeMaintenance['urgent'] . ' urgent · ' . (int)$homeMaintenance['overdue'] . ' overdue · ' . (int)$homeMaintenance['awaiting_review'] . ' to verify',
+            'href' => '/maintenance/index.php', 'action' => 'Review',
+        ];
+    }
     $homeWaiting = array_values(array_filter($homeQueues, static fn(array $queue): bool => $queue['count'] === null || (int)$queue['count'] > 0));
     $homeHour = (int)date('G');
     $homeGreeting = $homeHour < 12 ? 'Good morning' : ($homeHour < 17 ? 'Good afternoon' : 'Good evening');
@@ -438,7 +449,9 @@ if ($hasStaff) {
 }
 
 // App catalog — each entry: icon SVG, gradient class, subtitle, stats builder.
-$apps = [];
+$apps = [
+    ['key' => 'maintenance', 'name' => 'Maintenance', 'subtitle' => 'Report issues · Track repairs and requests', 'href' => '/maintenance/index.php', 'stats' => []],
+];
 if ($user['role'] === 'admin') {
     $apps[] = ['key' => 'id_cards', 'name' => 'ID cards', 'subtitle' => 'Student and teacher photo IDs', 'href' => '/id_cards/index.php', 'stats' => []];
 }
@@ -604,6 +617,7 @@ foreach (external_apps_registry() as $appKey => $appMeta) {
 
 // SVG glyphs — simple line icons (24x24, 1.8 stroke). Each module key maps here.
 $icons = [
+    'maintenance' => '<path d="' . $navIcons['wrench'] . '"/>',
     'id_cards' => '<path d="' . $navIcons['id-card'] . '"/>',
     'attendance' => '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     'daycare' => '<path d="M3 11 12 3l9 8v10H3z"/><path d="M8 14q4 6 8 0"/>',
@@ -633,7 +647,7 @@ $GROUPS = [
     'children' => ['label' => 'Children', 'keys' => ['students', 'attendance', 'assessment', 'daycare', 'logbook', 'plans']],
     'communications' => ['label' => 'Admissions & communication', 'keys' => ['admissions', 'wacrm', 'postiz']],
     'people' => ['label' => 'People & duties', 'keys' => ['id_cards', 'staff', 'duties', 'duties_admin', 'tasks', 'recruitment']],
-    'ops' => ['label' => 'Operations', 'keys' => ['inventory', 'materials', 'transport', 'n8n']],
+    'ops' => ['label' => 'Operations', 'keys' => ['maintenance', 'inventory', 'materials', 'transport', 'n8n']],
     'money' => ['label' => 'Money', 'keys' => ['money', 'fees', 'expenses']],
 ];
 $grouped = array_fill_keys(array_keys($GROUPS), []);

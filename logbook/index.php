@@ -68,17 +68,18 @@ require __DIR__ . '/../includes/header.php';
         <p class="muted"><?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?><?= $fType ? ' · ' . e(logbook_type_label($fType)) : '' ?><?= $fUntold ? ' · parent not told yet' : '' ?></p>
     </div>
     <div class="actionbar">
-        <a class="btn btn-primary" href="/logbook/add.php<?= $fType ? '?type=' . e($fType) : '' ?>">+ New entry</a>
+        <?php if ($fType === 'maintenance'): ?><a class="btn" href="/maintenance/index.php">Track reports</a><?php endif; ?>
+        <a class="btn btn-primary" href="<?= e(logbook_add_url($fType)) ?>"><?= $fType === 'maintenance' ? '+ Report a problem' : '+ New entry' ?></a>
     </div>
 </div>
 
 <!-- Quick add chips per type -->
 <div class="log-type-chips">
     <?php foreach (logbook_types() as $code => $t): ?>
-        <a class="log-chip" href="/logbook/add.php?type=<?= e($code) ?>">
+        <a class="log-chip" href="<?= e(logbook_add_url($code)) ?>">
             <span class="log-chip-icon"><?= $t['icon'] ?></span>
             <span><?= e($t['label']) ?></span>
-            <?php if (!empty($todayCounts[$code])): ?><span class="pill"><?= (int)$todayCounts[$code] ?> today</span><?php endif; ?>
+            <?php if ($code !== 'maintenance' && !empty($todayCounts[$code])): ?><span class="pill"><?= (int)$todayCounts[$code] ?> today</span><?php endif; ?>
         </a>
     <?php endforeach; ?>
 </div>

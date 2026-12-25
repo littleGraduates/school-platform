@@ -12,6 +12,7 @@ $navPath = parse_url($_SERVER['REQUEST_URI'] ?? '/index.php', PHP_URL_PATH) ?: '
 if ($navPath === '/') $navPath = '/index.php';
 $navAllApps = $navPath === '/index.php' && isset($_GET['all']);
 $navIcons = [
+    'wrench' => 'M21 7a6 6 0 0 1-8 7L6 21a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7-8l-4 4 4 4z',
     'id-card' => 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM14 10h5m-5 4h3M5 16a3.5 3.5 0 0 1 7 0M10.5 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     'camera' => 'M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
     'grid' => 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -85,7 +86,7 @@ if ($user) {
             'Children' => array_merge($navTakeModules(['students']), [['Attendance', '/students/attendance.php', 'check'], ['Parents', '/parents.php', 'chat']], $navTakeModules(['montessori', 'plans', 'logbook', 'daycare'])),
             'Admissions' => $navTakeModules(['crm', 'wacrm', 'postiz']),
             'People' => array_merge($navTakeModules(['staff']), [['ID cards', '/id_cards/index.php', 'id-card'], ['Leave', '/staff/leave.php', 'calendar'], ['Payroll', '/staff/payroll.php', 'money']], $navTakeModules(['recruitment', 'tasks']), [['My duties', '/duties/index.php', 'check']]),
-            'Operations' => $navTakeModules(['transport', 'materials', 'inventory', 'n8n']),
+            'Operations' => array_merge([['Maintenance', '/maintenance/index.php', 'wrench']], $navTakeModules(['transport', 'materials', 'inventory', 'n8n'])),
             'Money' => array_merge([['Money overview', '/money.php', 'money']], $navTakeModules(['fees', 'expenses'])),
             'More' => [['Feedback', '/feedback/index.php', 'inbox'], ['Surveys', '/surveys/index.php', 'list'], ['Grades', '/grades.php', 'book'], ['MCP API', '/mcp_admin.php', 'list'], ['Users & access', '/admin.php', 'person']],
         ];
@@ -99,6 +100,7 @@ if ($user) {
         }
         if ($navIsTeacher) $navDaily = array_merge($navDaily, $navTakeModules(['plans', 'materials']));
         $navDaily[] = ['My duties', '/duties/index.php', 'check'];
+        $navDaily[] = ['Maintenance', '/maintenance/index.php', 'wrench'];
         $navDaily[] = ['My leave', '/staff/leave.php', 'calendar'];
         $navDaily[] = ['School calendar', '/parents.php', 'calendar'];
         $navUsedLinks = array_column($navDaily, 1);
@@ -172,6 +174,10 @@ if ($user) {
     <?php if (($bodyClass ?? '') === 'page-id-cards'): ?>
     <link rel="stylesheet" href="/assets/css/id-cards.css?v=<?= filemtime(__DIR__ . '/../assets/css/id-cards.css') ?>">
     <script src="/assets/js/id-cards.js?v=<?= filemtime(__DIR__ . '/../assets/js/id-cards.js') ?>" defer></script>
+    <?php endif; ?>
+    <?php if (($bodyClass ?? '') === 'page-maintenance'): ?>
+    <link rel="stylesheet" href="/assets/css/maintenance.css?v=<?= filemtime(__DIR__ . '/../assets/css/maintenance.css') ?>">
+    <script src="/assets/js/maintenance.js?v=<?= filemtime(__DIR__ . '/../assets/js/maintenance.js') ?>" defer></script>
     <?php endif; ?>
     <?php if (in_array($navPath, ['/postiz/index.php', '/postiz/'], true)): ?>
     <link rel="stylesheet" href="/assets/css/social.css?v=<?= e($v) ?>">

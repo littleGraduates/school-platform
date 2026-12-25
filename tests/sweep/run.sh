@@ -37,6 +37,7 @@ php "$ROOT/.github/scripts/prepare-fee-plans.php" "$SITE" "$PREFLIGHT" | grep -q
 rm -rf "$PREFLIGHT"
 PEOPLE="$(php "$SITE/tests/sweep/seed.php")"
 php "$SITE/tests/parent_page_test.php"
+php "$SITE/tests/sweep/maintenance.php"
 
 cd "$SITE"
 PHP_CLI_SERVER_WORKERS=4 php -d error_reporting=-1 -d log_errors=1 -S "127.0.0.1:$PORT" > "$SITE.log" 2>&1 &
